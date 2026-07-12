@@ -1,0 +1,288 @@
+<?php
+/**
+ * Overview page wrapper.
+ *
+ * Expected locals (set by Dashboard::render_overview_page):
+ *   $start, $end, $preset, $compare
+ *   $hero, $chart, $chart_prev, $pages, $referrers, $countries, $devices
+ *   $va_page_title
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside a render method; locals are method-scoped at runtime, not true globals.
+use VireoAnalytics\Dashboard;
+use VireoAnalytics\Filters;
+
+$presets = [
+	'today'      => __( 'Today', 'vireo-analytics' ),
+	'yesterday'  => __( 'Yesterday', 'vireo-analytics' ),
+	'last_7'     => __( 'Last 7', 'vireo-analytics' ),
+	'last_14'    => __( 'Last 14', 'vireo-analytics' ),
+	'last_30'    => __( 'Last 30', 'vireo-analytics' ),
+	'last_90'    => __( 'Last 90', 'vireo-analytics' ),
+	'this_month' => __( 'This month', 'vireo-analytics' ),
+	'last_month' => __( 'Last month', 'vireo-analytics' ),
+	'ytd'        => __( 'YTD', 'vireo-analytics' ),
+];
+
+$base_url = admin_url( 'admin.php?page=vireo-analytics' );
+
+// Nonce stamped onto every internal filter link so Dashboard honors the
+// read-only view params (date range, compare, segments). See
+// Dashboard::request_is_trusted().
+$view_nonce = Dashboard::view_nonce();
+
+// Carry the active filter chips + chart mode across preset clicks so the user
+// doesn't silently lose them when switching date range.
+$filter_args = ( isset( $va_filters ) && $va_filters instanceof Filters ) ? $va_filters->to_query_args() : [];
+$chart_mode  = isset( $va_chart_mode ) ? (string) $va_chart_mode : 'day';
+
+$build_preset_url = static function ( string $key ) use ( $compare, $filter_args, $chart_mode, $view_nonce ): string {
+	$args = [ 'page' => 'vireo-analytics', 'period' => $key, '_vrn' => $view_nonce ];
+	if ( $compare ) {
+		$args['compare'] = 1;
+	}
+	if ( 'hour' === $chart_mode ) {
+		$args['chart_mode'] = 'hour';
+	}
+	return add_query_arg( array_merge( $args, $filter_args ), admin_url( 'admin.php' ) );
+};
+
+// Build filter-chip URLs. Each chip's link toggles that dimension while
+// keeping everything else stable.
+$build_filter_url = static function ( array $overrides ) use ( $preset, $start, $end, $compare, $filter_args, $chart_mode, $view_nonce ): string {
+	$base = [ 'page' => 'vireo-analytics', '_vrn' => $view_nonce ];
+	if ( 'custom' === $preset ) {
+		$base['period']     = 'custom';
+		$base['start_date'] = $start;
+		$base['end_date']   = $end;
+	} else {
+		$base['period'] = $preset;
+	}
+	if ( $compare ) {
+		$base['compare'] = 1;
+	}
+	if ( 'hour' === $chart_mode ) {
+		$base['chart_mode'] = 'hour';
+	}
+	// Merge overrides — use null to clear a param.
+	$merged = array_merge( $base, $filter_args, $overrides );
+	foreach ( $merged as $k => $v ) {
+		if ( null === $v || '' === $v ) {
+			unset( $merged[ $k ] );
+		}
+	}
+	return add_query_arg( $merged, admin_url( 'admin.php' ) );
+};
+
+$filters_obj = ( isset( $va_filters ) && $va_filters instanceof Filters ) ? $va_filters : null;
+
+$toggle_compare_url = add_query_arg(
+	[
+		'page'       => 'vireo-analytics',
+		'_vrn'       => $view_nonce,
+		'period'     => 'custom',
+		'start_date' => $start,
+		'end_date'   => $end,
+		'compare'    => $compare ? null : 1,
+	],
+	admin_url( 'admin.php' )
+);
+?>
+<div class="wrap va-wrap">
+	<div class="va-root" data-va-start="<?php echo esc_attr( $start ); ?>" data-va-end="<?php echo esc_attr( $end ); ?>" data-va-compare="<?php echo $compare ? '1' : '0'; ?>">
+
+		<header class="va-page-head">
+			<h1 class="va-page-title"><?php echo esc_html( $va_page_title ); ?></h1>
+			<div class="va-page-sub">
+				<?php
+				echo esc_html(
+					sprintf(
+						/* translators: 1: start date, 2: end date */
+						__( '%1$s to %2$s', 'vireo-analytics' ),
+						vireo_display_date( (int) strtotime( $start . ' 00:00:00 UTC' ), 'M j, Y' ),
+						vireo_display_date( (int) strtotime( $end . ' 00:00:00 UTC' ), 'M j, Y' )
+					)
+				);
+				?>
+			</div>
+		</header>
+
+		<?php
+		$device_opts  = [ '' => __( 'All devices', 'vireo-analytics' ) ] + [
+			'mobile'  => __( 'Mobile',  'vireo-analytics' ),
+			'desktop' => __( 'Desktop', 'vireo-analytics' ),
+			'tablet'  => __( 'Tablet',  'vireo-analytics' ),
+		];
+		$source_opts  = [ '' => __( 'All sources', 'vireo-analytics' ) ] + [
+			'direct'   => __( 'Direct',   'vireo-analytics' ),
+			'search'   => __( 'Search',   'vireo-analytics' ),
+			'social'   => __( 'Social',   'vireo-analytics' ),
+			'referral' => __( 'Referral', 'vireo-analytics' ),
+		];
+		// Country list — build a Top 20 from whatever's in $countries.
+		$country_opts = [ '' => __( 'All countries', 'vireo-analytics' ) ];
+		foreach ( array_slice( (array) $countries, 0, 20 ) as $c ) {
+			$country_opts[ strtoupper( (string) $c['code'] ) ] = (string) $c['name'];
+		}
+		if ( $filters_obj && '' !== $filters_obj->country && ! isset( $country_opts[ $filters_obj->country ] ) ) {
+			$country_opts[ $filters_obj->country ] = Dashboard::country_name( $filters_obj->country );
+		}
+		$active_device  = $filters_obj ? $filters_obj->device  : '';
+		$active_country = $filters_obj ? $filters_obj->country : '';
+		$active_source  = $filters_obj ? $filters_obj->source  : '';
+		?>
+		<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" class="va-filter-bar" data-va-filter-bar>
+			<input type="hidden" name="page" value="vireo-analytics" />
+			<input type="hidden" name="_vrn" value="<?php echo esc_attr( $view_nonce ); ?>" />
+			<input type="hidden" name="period" value="<?php echo esc_attr( $preset ); ?>" />
+			<?php if ( 'custom' === $preset ) : ?>
+				<input type="hidden" name="start_date" value="<?php echo esc_attr( $start ); ?>" />
+				<input type="hidden" name="end_date"   value="<?php echo esc_attr( $end ); ?>" />
+			<?php endif; ?>
+			<?php if ( $compare ) : ?><input type="hidden" name="compare" value="1" /><?php endif; ?>
+			<?php if ( 'hour' === $chart_mode ) : ?><input type="hidden" name="chart_mode" value="hour" /><?php endif; ?>
+
+			<span class="va-filter-label"><?php esc_html_e( 'Filter:', 'vireo-analytics' ); ?></span>
+
+			<label class="va-filter-chip">
+				<span class="va-filter-chip-label"><?php esc_html_e( 'Device', 'vireo-analytics' ); ?></span>
+				<select name="device" data-va-filter>
+					<?php foreach ( $device_opts as $val => $label ) : ?>
+						<option value="<?php echo esc_attr( $val ); ?>" <?php selected( $active_device, $val ); ?>><?php echo esc_html( $label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</label>
+
+			<label class="va-filter-chip">
+				<span class="va-filter-chip-label"><?php esc_html_e( 'Country', 'vireo-analytics' ); ?></span>
+				<select name="country" data-va-filter>
+					<?php foreach ( $country_opts as $val => $label ) : ?>
+						<option value="<?php echo esc_attr( $val ); ?>" <?php selected( $active_country, $val ); ?>><?php echo esc_html( $label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</label>
+
+			<label class="va-filter-chip">
+				<span class="va-filter-chip-label"><?php esc_html_e( 'Source', 'vireo-analytics' ); ?></span>
+				<select name="source" data-va-filter>
+					<?php foreach ( $source_opts as $val => $label ) : ?>
+						<option value="<?php echo esc_attr( $val ); ?>" <?php selected( $active_source, $val ); ?>><?php echo esc_html( $label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</label>
+
+			<noscript><button type="submit" class="button"><?php esc_html_e( 'Apply', 'vireo-analytics' ); ?></button></noscript>
+
+			<?php if ( $filters_obj && $filters_obj->is_active() ) :
+				$clear_url = $build_filter_url( [ 'device' => null, 'country' => null, 'source' => null ] );
+			?>
+				<span class="va-filter-active">
+					<?php if ( '' !== $active_device ) : ?>
+						<a class="va-filter-tag" href="<?php echo esc_url( $build_filter_url( [ 'device' => null ] ) ); ?>" title="<?php esc_attr_e( 'Clear device filter', 'vireo-analytics' ); ?>">
+							<?php echo esc_html( $device_opts[ $active_device ] ?? $active_device ); ?> <span aria-hidden="true">&times;</span>
+						</a>
+					<?php endif; ?>
+					<?php if ( '' !== $active_country ) : ?>
+						<a class="va-filter-tag" href="<?php echo esc_url( $build_filter_url( [ 'country' => null ] ) ); ?>" title="<?php esc_attr_e( 'Clear country filter', 'vireo-analytics' ); ?>">
+							<?php echo esc_html( $country_opts[ $active_country ] ?? $active_country ); ?> <span aria-hidden="true">&times;</span>
+						</a>
+					<?php endif; ?>
+					<?php if ( '' !== $active_source ) : ?>
+						<a class="va-filter-tag" href="<?php echo esc_url( $build_filter_url( [ 'source' => null ] ) ); ?>" title="<?php esc_attr_e( 'Clear source filter', 'vireo-analytics' ); ?>">
+							<?php echo esc_html( $source_opts[ $active_source ] ?? $active_source ); ?> <span aria-hidden="true">&times;</span>
+						</a>
+					<?php endif; ?>
+					<a class="va-filter-clear" href="<?php echo esc_url( $clear_url ); ?>"><?php esc_html_e( 'Clear all', 'vireo-analytics' ); ?></a>
+				</span>
+			<?php endif; ?>
+		</form>
+
+		<div class="va-controls">
+			<div class="va-preset-bar" role="group" aria-label="<?php esc_attr_e( 'Date range', 'vireo-analytics' ); ?>">
+				<?php foreach ( $presets as $key => $label ) :
+					$is_active = ( $key === $preset );
+					$url       = $build_preset_url( $key );
+				?>
+					<a class="va-preset-btn<?php echo $is_active ? ' is-active' : ''; ?>" href="<?php echo esc_url( $url ); ?>"><?php echo esc_html( $label ); ?></a>
+				<?php endforeach; ?>
+				<a class="va-preset-btn<?php echo 'custom' === $preset ? ' is-active' : ''; ?>" href="#" data-va-custom>
+					<?php esc_html_e( 'Custom', 'vireo-analytics' ); ?>
+				</a>
+			</div>
+
+			<?php $va_pro_active = (bool) apply_filters( 'vireo_pro_is_active', false ); ?>
+			<?php if ( $va_pro_active ) : ?>
+				<a class="va-compare-toggle<?php echo $compare ? ' is-on' : ''; ?>" href="<?php echo esc_url( $toggle_compare_url ); ?>">
+					<span class="va-compare-check" aria-hidden="true"></span>
+					<span class="va-compare-label"><?php esc_html_e( 'Compare vs prior period', 'vireo-analytics' ); ?></span>
+				</a>
+			<?php else : ?>
+				<span class="va-compare-toggle is-locked" aria-disabled="true" title="<?php esc_attr_e( 'Pro feature', 'vireo-analytics' ); ?>" style="opacity:.55;cursor:not-allowed;">
+					<span class="va-compare-check" aria-hidden="true"></span>
+					<span class="va-compare-label"><?php esc_html_e( 'Compare vs prior period', 'vireo-analytics' ); ?></span>
+					<span class="va-compare-lock" aria-hidden="true" style="margin-left:6px;">&#128274;</span>
+					<span class="screen-reader-text"><?php esc_html_e( 'Pro feature', 'vireo-analytics' ); ?></span>
+				</span>
+			<?php endif; ?>
+		</div>
+
+		<div class="va-custom-panel" data-va-custom-panel hidden>
+			<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
+				<input type="hidden" name="page" value="vireo-analytics" />
+				<input type="hidden" name="_vrn" value="<?php echo esc_attr( $view_nonce ); ?>" />
+				<input type="hidden" name="period" value="custom" />
+				<label><span><?php esc_html_e( 'Start', 'vireo-analytics' ); ?></span><input type="date" name="start_date" value="<?php echo esc_attr( $start ); ?>" required /></label>
+				<label><span><?php esc_html_e( 'End', 'vireo-analytics' ); ?></span><input type="date" name="end_date" value="<?php echo esc_attr( $end ); ?>" required /></label>
+				<?php if ( $compare ) : ?><input type="hidden" name="compare" value="1" /><?php endif; ?>
+				<button type="submit" class="button button-primary"><?php esc_html_e( 'Apply', 'vireo-analytics' ); ?></button>
+			</form>
+		</div>
+
+		<?php
+		if ( ! empty( $va_show_onboarding ) && is_array( $va_onboarding_context ?? null ) ) {
+			$ctx = $va_onboarding_context;
+			include VIREO_DIR . 'templates/admin/import-onboarding.php';
+		}
+		include VIREO_DIR . 'templates/dashboard/hero-stats.php';
+		include VIREO_DIR . 'templates/dashboard/chart.php';
+		?>
+
+		<div class="va-row va-row-3">
+			<?php
+			include VIREO_DIR . 'templates/dashboard/top-pages.php';
+			include VIREO_DIR . 'templates/dashboard/top-referrers.php';
+			include VIREO_DIR . 'templates/dashboard/countries.php';
+			?>
+		</div>
+
+		<?php include VIREO_DIR . 'templates/dashboard/devices.php'; ?>
+
+		<?php
+		if ( isset( $events ) && is_array( $events ) ) {
+			include VIREO_DIR . 'templates/dashboard/events.php';
+		}
+		?>
+
+		<?php
+		if ( isset( $not_found ) && is_array( $not_found ) ) {
+			$rows          = $not_found['rows'] ?? [];
+			$prior_by_path = $not_found['prior_by_path'] ?? [];
+			include VIREO_DIR . 'templates/dashboard/404-table.php';
+		}
+		?>
+
+		<?php
+		/**
+		 * Slot for Pro components. Each Pro feature hooks in via its own
+		 * boot() method and renders one or more cards for the active range.
+		 *
+		 * Args: ( string $start, string $end, bool $compare ).
+		 */
+		do_action( 'vireo_overview_after_core', $start, $end, $compare );
+		?>
+
+	</div>
+</div>

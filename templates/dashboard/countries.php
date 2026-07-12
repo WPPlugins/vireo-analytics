@@ -1,0 +1,84 @@
+<?php
+/**
+ * Leaderboard — top countries. Renders as a heatmap by default with a
+ * toggle to a precise-numbers table. The map is a vendored SVG coloured
+ * by visitor quintile client-side.
+ *
+ * Locals: $countries (array of rows from Dashboard::get_countries).
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside a render method; locals are method-scoped at runtime, not true globals.
+use VireoAnalytics\Dashboard;
+
+// Build map payload: enrich rows with rank + ensure code case is consistent.
+$map_rows = [];
+foreach ( (array) $countries as $i => $row ) {
+	$map_rows[] = [
+		'code'      => strtoupper( (string) $row['code'] ),
+		'name'      => (string) $row['name'],
+		'visitors'  => (int) $row['visitors'],
+		'pageviews' => (int) $row['pageviews'],
+		'rank'      => $i + 1,
+	];
+}
+$map_src = VIREO_URL . 'assets/svg/world-map.svg';
+?>
+<div class="va-card va-board va-countries-card" data-va-map-toggle>
+	<div class="va-card-head">
+		<div class="va-card-title"><?php esc_html_e( 'Top countries', 'vireo-analytics' ); ?></div>
+		<div class="va-view-toggle" role="group" aria-label="<?php esc_attr_e( 'View', 'vireo-analytics' ); ?>">
+			<button type="button" class="va-view-btn is-active" data-va-view="map"><?php esc_html_e( 'Map', 'vireo-analytics' ); ?></button>
+			<button type="button" class="va-view-btn" data-va-view="table"><?php esc_html_e( 'Table', 'vireo-analytics' ); ?></button>
+		</div>
+	</div>
+
+	<?php if ( empty( $countries ) ) : ?>
+		<div class="va-empty va-empty-inline">
+			<div class="va-empty-title"><?php esc_html_e( 'No country data yet', 'vireo-analytics' ); ?></div>
+			<div class="va-empty-sub"><?php esc_html_e( 'Geo-located pageviews will appear here once visitors arrive.', 'vireo-analytics' ); ?></div>
+		</div>
+	<?php else : ?>
+
+		<div class="va-world-map"
+			data-va-map
+			data-va-map-src="<?php echo esc_attr( esc_url( $map_src ) ); ?>"
+			data-va-map-data="<?php echo esc_attr( wp_json_encode( $map_rows ) ); ?>"
+			aria-label="<?php esc_attr_e( 'World map of visitor distribution', 'vireo-analytics' ); ?>"
+			role="img">
+		</div>
+
+		<ul class="va-board-list va-countries-table" data-va-map-table hidden>
+			<?php foreach ( $countries as $row ) :
+				$code  = strtoupper( (string) $row['code'] );
+				$codeL = strtolower( $code );
+				$name  = (string) $row['name'];
+				$count = (int) $row['visitors'];
+				$chip  = Dashboard::delta_chip( $row['delta'] ?? null );
+			?>
+				<li class="va-board-row">
+					<span class="va-board-lead">
+						<span class="va-flag-wrap">
+							<?php $flag = vireo_country_flag_emoji( $code ); ?>
+							<?php if ( '' !== $flag ) : ?>
+								<span class="va-flag va-flag-emoji" role="img" aria-label="<?php echo esc_attr( $code ); ?>"><?php echo esc_html( $flag ); ?></span>
+							<?php else : ?>
+								<span class="va-flag-fallback" aria-hidden="true"><?php echo esc_html( $code ); ?></span>
+							<?php endif; ?>
+						</span>
+						<span class="va-board-label">
+							<span class="va-board-label-main" title="<?php echo esc_attr( $name ); ?>"><?php echo esc_html( $name ); ?></span>
+						</span>
+					</span>
+					<span class="va-board-tail">
+						<?php if ( '' !== $chip ) : ?><?php echo wp_kses_post( $chip ); ?><?php endif; ?>
+						<span class="va-board-count" title="<?php echo esc_attr( number_format_i18n( $count ) ); ?>"><?php echo esc_html( Dashboard::abbrev( $count ) ); ?></span>
+					</span>
+				</li>
+			<?php endforeach; ?>
+		</ul>
+
+	<?php endif; ?>
+</div>

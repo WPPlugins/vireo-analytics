@@ -1,0 +1,182 @@
+/*
+ * Vireo Analytics — front-end tracker beacon.
+ *
+ * Reads window.vireoTracker (set by wp_add_inline_script() before this file
+ * loads) and fires one pageview beacon via navigator.sendBeacon() with a
+ * fetch keepalive fallback. The visibilitychange + load pair covers
+ * bfcache / prerender / DCL-missing visitors; a single-shot flag stops
+ * double-firing.
+ *
+ * The `window.vireo` global is a queue stub that lets calling code do
+ * `vireo('event', name, value)` before this script has booted. The stub
+ * is replaced by a live function once the body runs; queued calls are
+ * replayed against the live function.
+ *
+ * Auto-event listeners (downloads / forms / mailto / tel / outbound)
+ * read window.vireoAutoEvents (also set via wp_add_inline_script() before
+ * load). Each handler is gated by its corresponding flag.
+ *
+ * The endpoint action name (`vireo_collect`) is routed through admin-ajax;
+ * the server hook registrations are keyed on it.
+ */
+( function () {
+	'use strict';
+
+	var cfg = window.vireoTracker || null;
+	if ( ! cfg || ! cfg.url ) {
+		return;
+	}
+
+	function send( body ) {
+		try {
+			if ( navigator.sendBeacon ) {
+				var blob = new Blob( [ body ], { type: 'application/x-www-form-urlencoded' } );
+				if ( navigator.sendBeacon( cfg.url, blob ) ) {
+					return;
+				}
+			}
+		} catch ( e ) {}
+		try {
+			fetch( cfg.url, {
+				method: 'POST',
+				credentials: 'omit',
+				headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+				body: body,
+				keepalive: true
+			} );
+		} catch ( e ) {}
+	}
+
+	function pageview() {
+		var b = new URLSearchParams();
+		b.set( 'action', 'vireo_collect' );
+		b.set( 'kind', 'pageview' );
+		b.set( 'path', cfg.path );
+		if ( cfg.postId ) {
+			b.set( 'post_id', cfg.postId );
+		}
+		b.set( 'referrer', document.referrer || '' );
+		send( b.toString() );
+	}
+
+	function event( name, value ) {
+		if ( ! name ) {
+			return;
+		}
+		var b = new URLSearchParams();
+		b.set( 'action', 'vireo_collect' );
+		b.set( 'kind', 'event' );
+		b.set( 'name', String( name ) );
+		if ( value !== undefined && value !== null ) {
+			b.set( 'value', String( value ) );
+		}
+		send( b.toString() );
+	}
+
+	// Replace the queue stub with the live dispatcher and drain any queued
+	// calls placed before this script loaded.
+	var live = function ( kind, a, b ) {
+		if ( 'event' === kind ) {
+			event( a, b );
+		} else if ( 'pageview' === kind ) {
+			pageview();
+		}
+	};
+	var queue = ( window.vireo && window.vireo.q ) || [];
+	window.vireo = live;
+	for ( var i = 0; i < queue.length; i++ ) {
+		try {
+			live.apply( null, queue[ i ] );
+		} catch ( e ) {}
+	}
+
+	// Fire the pageview on visibility (so bfcache / prerender pages count too)
+	// and again on load. Single-shot flag prevents double-firing.
+	var fired = false;
+	function firePv() {
+		if ( fired ) {
+			return;
+		}
+		fired = true;
+		pageview();
+	}
+
+	if ( 'visible' === document.visibilityState ) {
+		firePv();
+	} else {
+		document.addEventListener( 'visibilitychange', function () {
+			if ( 'visible' === document.visibilityState ) {
+				firePv();
+			}
+		}, { once: false } );
+	}
+	window.addEventListener( 'load', firePv, { once: true } );
+
+	// ---- Auto-event listeners ----
+	var flags = window.vireoAutoEvents || null;
+	if ( ! flags ) {
+		return;
+	}
+
+	function fire( name, value ) {
+		try {
+			window.vireo( 'event', name, value );
+		} catch ( e ) {}
+	}
+
+	var host = location.host;
+	var dlRe = flags.exts ? new RegExp( '\\.(' + flags.exts + ')(\\?|#|$)', 'i' ) : null;
+
+	if ( flags.dl || flags.ob || flags.ml || flags.tl ) {
+		document.addEventListener( 'click', function ( e ) {
+			var a = e.target && e.target.closest ? e.target.closest( 'a[href]' ) : null;
+			if ( ! a ) {
+				return;
+			}
+			var href = a.getAttribute( 'href' ) || '';
+			if ( ! href || '#' === href.charAt( 0 ) ) {
+				return;
+			}
+
+			if ( flags.ml && 0 === href.toLowerCase().indexOf( 'mailto:' ) ) {
+				// Mask local-part so we don't log raw PII.
+				var em = href.slice( 7 ).split( '?' )[ 0 ];
+				var at = em.indexOf( '@' );
+				fire( 'mailto_click', at > 0 ? em.slice( at ) : em );
+				return;
+			}
+			if ( flags.tl && 0 === href.toLowerCase().indexOf( 'tel:' ) ) {
+				fire( 'tel_click', href.slice( 4 ) );
+				return;
+			}
+
+			var url;
+			try {
+				url = new URL( href, location.href );
+			} catch ( er ) {
+				return;
+			}
+			var external = url.host && url.host !== host;
+
+			if ( flags.dl && dlRe && dlRe.test( url.pathname || '' ) ) {
+				var name = ( url.pathname || '' ).split( '/' ).pop() || url.pathname;
+				fire( 'download', name );
+				return;
+			}
+			if ( flags.ob && external ) {
+				fire( 'outbound', url.host );
+			}
+		}, true );
+	}
+
+	if ( flags.fm ) {
+		document.addEventListener( 'submit', function ( e ) {
+			var form = e.target;
+			if ( ! form || 'FORM' !== form.tagName ) {
+				return;
+			}
+			var id = form.id || form.getAttribute( 'name' ) || form.getAttribute( 'action' ) || 'form';
+			fire( 'form_submit', String( id ).slice( 0, 100 ) );
+		}, true );
+	}
+} )();

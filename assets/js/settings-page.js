@@ -1,0 +1,61 @@
+/*
+ * Vireo Analytics — Settings page bot-filter tester.
+ *
+ * Reads window.vireoSettingsPage (set via wp_add_inline_script before this
+ * file loads) for ajaxUrl + nonce, then posts to the vireo_test_bot_filter
+ * AJAX endpoint.
+ */
+( function () {
+	'use strict';
+
+	var cfg = window.vireoSettingsPage || null;
+	if ( ! cfg || ! cfg.ajaxUrl || ! cfg.nonce ) {
+		return;
+	}
+
+	var btn     = document.getElementById( 'va-bot-test-run' );
+	var ua      = document.getElementById( 'va-bot-test-ua' );
+	var out     = document.getElementById( 'va-bot-test-result' );
+	var verdict = document.getElementById( 'va-bot-test-verdict' );
+	var reason  = document.getElementById( 'va-bot-test-reason' );
+
+	if ( ! btn || ! ua || ! out ) {
+		return;
+	}
+
+	function show( classes, verdictText, reasonText ) {
+		out.className = 'va-bot-test-result ' + classes;
+		verdict.textContent = verdictText || '';
+		reason.textContent = reasonText || '';
+		out.hidden = false;
+	}
+
+	btn.addEventListener( 'click', function () {
+		var body = new URLSearchParams();
+		body.set( 'action', 'vireo_test_bot_filter' );
+		body.set( 'nonce', cfg.nonce );
+		body.set( 'ua', ua.value || '' );
+
+		btn.disabled = true;
+		fetch( cfg.ajaxUrl, {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+			body: body.toString()
+		} )
+			.then( function ( r ) { return r.json(); } )
+			.then( function ( resp ) {
+				btn.disabled = false;
+				if ( ! resp || ! resp.success || ! resp.data ) {
+					show( 'va-bot-test-error', ( resp && resp.data && resp.data.message ) || 'Request failed.', '' );
+					return;
+				}
+				var d = resp.data;
+				show( d.is_bot ? 'va-bot-test-blocked' : 'va-bot-test-ok', d.verdict || '', d.reason || '' );
+			} )
+			.catch( function () {
+				btn.disabled = false;
+				show( 'va-bot-test-error', 'Network error — try again.', '' );
+			} );
+	} );
+} )();

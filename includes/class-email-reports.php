@@ -1,0 +1,347 @@
+<?php
+/**
+ * Plain weekly email digest — Free tier.
+ *
+ * Pipeline:
+ *   Hourly cron `vireo_weekly_email` fires.
+ *   run_weekly() self-gates on the configured day+hour (site TZ) and
+ *   whether we've already sent this ISO week.
+ *   gather_week_data() pulls last 7 full days from the rollup tables.
+ *   templates/report-email-plain.php renders the HTML.
+ *   wp_mail() ships it.
+ */
+
+namespace VireoAnalytics;
+
+defined( 'ABSPATH' ) || exit;
+
+final class Email_Reports {
+
+	public const CRON_HOOK       = 'vireo_weekly_email';
+	public const HISTORY_OPTION  = 'vireo_weekly_email_history';
+	public const HISTORY_LIMIT   = 10;
+
+	private static ?self $instance = null;
+
+	public static function instance(): self {
+		if ( null === self::$instance ) {
+			self::$instance = new self();
+		}
+		return self::$instance;
+	}
+
+	private function __construct() {
+		add_action( self::CRON_HOOK, [ $this, 'run_weekly' ] );
+	}
+
+	/**
+	 * Cron entry point. Fires hourly; self-gates so we only send on the
+	 * configured day+hour and at most once per ISO week.
+	 */
+	public function run_weekly(): void {
+		$settings = vireo_get_settings();
+		if ( empty( $settings['email_enabled'] ) ) {
+			return;
+		}
+
+		$now_ts  = time();
+		$now_dow = (int) wp_date( 'N', $now_ts ); // 1 = Monday.
+		$now_h   = (int) wp_date( 'G', $now_ts );
+
+		$target_dow  = max( 1, min( 7, (int) ( $settings['email_day'] ?? 1 ) ) );
+		$target_hour = max( 0, min( 23, (int) ( $settings['email_hour'] ?? 9 ) ) );
+
+		if ( $now_dow !== $target_dow || $now_h !== $target_hour ) {
+			return;
+		}
+
+		$week_key = wp_date( 'o-W', $now_ts );
+		foreach ( $this->get_history() as $entry ) {
+			if ( ! empty( $entry['week_key'] ) && $entry['week_key'] === $week_key && ! empty( $entry['success'] ) ) {
+				return; // Already sent this week.
+			}
+		}
+
+		$recipients = $this->effective_recipients( $settings );
+		if ( empty( $recipients ) ) {
+			$this->record_history( [
+				'trigger'  => 'cron',
+				'week_key' => $week_key,
+				'success'  => false,
+				'error'    => 'No recipients configured.',
+			] );
+			return;
+		}
+
+		$sent = $this->build_and_send( $recipients );
+		$this->record_history( [
+			'trigger'  => 'cron',
+			'week_key' => $week_key,
+			'success'  => $sent,
+			'error'    => $sent ? '' : 'wp_mail() returned false.',
+		] );
+	}
+
+	/**
+	 * "Send test email" button from settings — always sends to the current
+	 * admin, bypasses schedule + dedupe. Returns wp_mail() success.
+	 */
+	public function send_test(): bool {
+		$user  = wp_get_current_user();
+		$email = ( $user && $user->user_email ) ? (string) $user->user_email : (string) get_option( 'admin_email' );
+		if ( '' === $email ) {
+			return false;
+		}
+		return $this->build_and_send( [ $email ] );
+	}
+
+	/**
+	 * @param string[] $recipients
+	 */
+	private function build_and_send( array $recipients ): bool {
+		if ( empty( $recipients ) ) {
+			return false;
+		}
+
+		$data = $this->gather_week_data();
+
+		$start_ts     = strtotime( $data['period']['start'] . ' 12:00:00 UTC' );
+		$end_ts       = strtotime( $data['period']['end'] . ' 12:00:00 UTC' );
+		$period_label = wp_date( 'M j', $start_ts ?: time() ) . ' – ' . wp_date( 'M j, Y', $end_ts ?: time() );
+
+		$site_name     = get_bloginfo( 'name' );
+		$site_url      = home_url();
+		$dashboard_url = admin_url( 'admin.php?page=vireo-analytics' );
+
+		ob_start();
+		include VIREO_DIR . 'templates/report-email-plain.php';
+		$html = (string) ob_get_clean();
+
+		$subject = sprintf(
+			/* translators: 1: site name, 2: period label. */
+			__( '[%1$s] Weekly Analytics: %2$s', 'vireo-analytics' ),
+			$site_name,
+			$period_label
+		);
+		$headers = [ 'Content-Type: text/html; charset=UTF-8' ];
+
+		return (bool) wp_mail( $recipients, $subject, $html, $headers );
+	}
+
+	/**
+	 * @return string[]
+	 */
+	private function effective_recipients( array $settings ): array {
+		$raw = (string) ( $settings['email_recipients'] ?? '' );
+		if ( '' === trim( $raw ) ) {
+			$admin = (string) get_option( 'admin_email' );
+			return $admin ? [ $admin ] : [];
+		}
+		$lines = preg_split( '/[\r\n,]+/', $raw );
+		$out   = [];
+		foreach ( (array) $lines as $line ) {
+			$email = sanitize_email( trim( (string) $line ) );
+			if ( $email ) {
+				$out[] = $email;
+			}
+		}
+		return array_values( array_unique( $out ) );
+	}
+
+	/**
+	 * Pull the last 7 full days (excluding today) from the daily rollup
+	 * tables and structure them for the template. Mirrors what the plain
+	 * email template expects — the AI template in Pro reuses this shape.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private function gather_week_data(): array {
+		global $wpdb;
+
+		$today      = gmdate( 'Y-m-d' );
+		$end        = gmdate( 'Y-m-d', (int) strtotime( '-1 day', (int) strtotime( $today ) ) );
+		$start      = gmdate( 'Y-m-d', (int) strtotime( '-7 days', (int) strtotime( $today ) ) );
+		$prev_end   = gmdate( 'Y-m-d', (int) strtotime( '-8 days', (int) strtotime( $today ) ) );
+		$prev_start = gmdate( 'Y-m-d', (int) strtotime( '-14 days', (int) strtotime( $today ) ) );
+
+		$site = $wpdb->prefix . 'va_site_stats';
+		$post = $wpdb->prefix . 'va_post_stats';
+		$path = $wpdb->prefix . 'va_paths';
+		$ref  = $wpdb->prefix . 'va_referrer_stats';
+		$refu = $wpdb->prefix . 'va_referrer_urls';
+		$geo  = $wpdb->prefix . 'va_geo_stats';
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- weekly digest, rendered once per week
+		$curr = (array) $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT COALESCE(SUM(visitors),0) AS visitors,
+					COALESCE(SUM(pageviews),0) AS pageviews
+				 FROM %i WHERE date BETWEEN %s AND %s',
+				$site,
+				$start,
+				$end
+			),
+			ARRAY_A
+		);
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- weekly digest, rendered once per week
+		$prev = (array) $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT COALESCE(SUM(visitors),0) AS visitors,
+					COALESCE(SUM(pageviews),0) AS pageviews
+				 FROM %i WHERE date BETWEEN %s AND %s',
+				$site,
+				$prev_start,
+				$prev_end
+			),
+			ARRAY_A
+		);
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- weekly digest, rendered once per week
+		$top_pages = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT p.path, s.post_id,
+					COALESCE(SUM(s.pageviews),0) AS pageviews,
+					COALESCE(SUM(s.visitors),0) AS visitors
+				 FROM %i s
+				 JOIN %i p ON p.id = s.path_id
+				 WHERE s.date BETWEEN %s AND %s
+				 GROUP BY p.path, s.post_id
+				 ORDER BY pageviews DESC
+				 LIMIT 10',
+				$post,
+				$path,
+				$start,
+				$end
+			),
+			ARRAY_A
+		);
+
+		$top_pages_out = [];
+		foreach ( $top_pages as $row ) {
+			$post_id = (int) $row['post_id'];
+			$title   = $post_id ? get_the_title( $post_id ) : '';
+			$top_pages_out[] = [
+				'path'      => (string) $row['path'],
+				'title'     => '' !== $title ? wp_strip_all_tags( $title ) : (string) $row['path'],
+				'pageviews' => (int) $row['pageviews'],
+				'visitors'  => (int) $row['visitors'],
+			];
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- weekly digest, rendered once per week
+		$top_refs = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT u.url,
+					COALESCE(SUM(s.pageviews),0) AS pageviews,
+					COALESCE(SUM(s.visitors),0) AS visitors
+				 FROM %i s
+				 JOIN %i u ON u.id = s.url_id
+				 WHERE s.date BETWEEN %s AND %s
+				 GROUP BY u.url
+				 ORDER BY visitors DESC
+				 LIMIT 10',
+				$ref,
+				$refu,
+				$start,
+				$end
+			),
+			ARRAY_A
+		);
+
+		$top_refs_out = [];
+		foreach ( $top_refs as $row ) {
+			$top_refs_out[] = [
+				'host'     => (string) $row['url'],
+				'visitors' => (int) $row['visitors'],
+			];
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- weekly digest, rendered once per week
+		$top_countries = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT country_code, COALESCE(SUM(visitors),0) AS visitors
+				 FROM %i
+				 WHERE date BETWEEN %s AND %s
+				 GROUP BY country_code
+				 ORDER BY visitors DESC
+				 LIMIT 10',
+				$geo,
+				$start,
+				$end
+			),
+			ARRAY_A
+		);
+
+		$top_countries_out = [];
+		foreach ( $top_countries as $row ) {
+			$top_countries_out[] = [
+				'code'     => (string) $row['country_code'],
+				'visitors' => (int) $row['visitors'],
+			];
+		}
+
+		return [
+			'period' => [
+				'start' => $start,
+				'end'   => $end,
+			],
+			'totals' => [
+				'visitors'        => (int) ( $curr['visitors'] ?? 0 ),
+				'pageviews'       => (int) ( $curr['pageviews'] ?? 0 ),
+				'prior_visitors'  => (int) ( $prev['visitors'] ?? 0 ),
+				'prior_pageviews' => (int) ( $prev['pageviews'] ?? 0 ),
+			],
+			'top_pages'     => $top_pages_out,
+			'top_referrers' => $top_refs_out,
+			'top_countries' => $top_countries_out,
+		];
+	}
+
+	/**
+	 * @return array<int,array<string,mixed>>
+	 */
+	public function get_history(): array {
+		$raw = get_option( self::HISTORY_OPTION, [] );
+		return is_array( $raw ) ? $raw : [];
+	}
+
+	private function record_history( array $entry ): void {
+		$entry['timestamp'] = time();
+		$history            = $this->get_history();
+		array_unshift( $history, $entry );
+		if ( count( $history ) > self::HISTORY_LIMIT ) {
+			$history = array_slice( $history, 0, self::HISTORY_LIMIT );
+		}
+		update_option( self::HISTORY_OPTION, $history, false );
+	}
+
+	/**
+	 * Minimal ISO-8859-1 country code → name map. Templates use this to show
+	 * human labels in the Top Countries section. Kept small (top ~60 codes)
+	 * to avoid shipping a big static file just for email rendering.
+	 */
+	public static function country_name( string $code ): string {
+		static $map = null;
+		if ( null === $map ) {
+			$map = [
+				'US' => 'United States', 'GB' => 'United Kingdom', 'DE' => 'Germany',
+				'FR' => 'France', 'IT' => 'Italy', 'ES' => 'Spain', 'NL' => 'Netherlands',
+				'BE' => 'Belgium', 'SE' => 'Sweden', 'NO' => 'Norway', 'FI' => 'Finland',
+				'DK' => 'Denmark', 'IE' => 'Ireland', 'CH' => 'Switzerland', 'AT' => 'Austria',
+				'PT' => 'Portugal', 'PL' => 'Poland', 'CZ' => 'Czechia', 'GR' => 'Greece',
+				'HU' => 'Hungary', 'RO' => 'Romania', 'MT' => 'Malta', 'LU' => 'Luxembourg',
+				'CA' => 'Canada', 'MX' => 'Mexico', 'BR' => 'Brazil', 'AR' => 'Argentina',
+				'CL' => 'Chile', 'CO' => 'Colombia', 'AU' => 'Australia', 'NZ' => 'New Zealand',
+				'JP' => 'Japan', 'KR' => 'South Korea', 'CN' => 'China', 'IN' => 'India',
+				'SG' => 'Singapore', 'HK' => 'Hong Kong', 'TW' => 'Taiwan', 'ID' => 'Indonesia',
+				'TH' => 'Thailand', 'VN' => 'Vietnam', 'PH' => 'Philippines', 'MY' => 'Malaysia',
+				'AE' => 'United Arab Emirates', 'SA' => 'Saudi Arabia', 'IL' => 'Israel',
+				'TR' => 'Turkey', 'RU' => 'Russia', 'UA' => 'Ukraine', 'ZA' => 'South Africa',
+				'NG' => 'Nigeria', 'EG' => 'Egypt', 'KE' => 'Kenya', 'MA' => 'Morocco',
+				'XX' => 'Unknown',
+			];
+		}
+		return $map[ strtoupper( $code ) ] ?? $code;
+	}
+}

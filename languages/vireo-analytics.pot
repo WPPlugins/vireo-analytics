@@ -1,0 +1,1034 @@
+# Copyright (C) 2026 RebelCode
+# This file is distributed under the GPL-3.0-or-later.
+msgid ""
+msgstr ""
+"Project-Id-Version: Vireo Analytics 0.2.0\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/vireo-analytics\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-04-22T21:31:37+00:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: WP-CLI 2.12.0\n"
+"X-Domain: vireo-analytics\n"
+
+#. Plugin Name of the plugin
+#: vireo-analytics.php
+#: includes/class-dashboard-widget.php:37
+#: includes/class-dashboard.php:57
+#: includes/class-dashboard.php:58
+msgid "Vireo Analytics"
+msgstr ""
+
+#. Plugin URI of the plugin
+#: vireo-analytics.php
+msgid "https://leananalytics.io"
+msgstr ""
+
+#. Description of the plugin
+#: vireo-analytics.php
+msgid "Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking."
+msgstr ""
+
+#. Author of the plugin
+#: vireo-analytics.php
+msgid "RebelCode"
+msgstr ""
+
+#. Author URI of the plugin
+#: vireo-analytics.php
+msgid "https://rebelcode.com"
+msgstr ""
+
+#: importers/class-jetpack-importer.php:42
+msgid "Jetpack Stats"
+msgstr ""
+
+#. translators: 1: chunk start date, 2: chunk end date
+#. translators: 1: range start, 2: range end
+#: importers/class-jetpack-importer.php:170
+#: importers/class-koko-importer.php:163
+#, php-format
+msgid "Importing %1$s — %2$s"
+msgstr ""
+
+#: importers/class-jetpack-importer.php:184
+msgid "Missing import parameters. Please submit the form again."
+msgstr ""
+
+#: importers/class-jetpack-importer.php:196
+msgid "Invalid date range — please use YYYY-MM-DD."
+msgstr ""
+
+#: importers/class-jetpack-importer.php:200
+msgid "End date must be on or after start date."
+msgstr ""
+
+#: importers/class-jetpack-importer.php:224
+msgid "Complete"
+msgstr ""
+
+#. translators: %s: HTTP error detail returned by WP_Error.
+#: importers/class-jetpack-importer.php:370
+#, php-format
+msgid "Could not reach Jetpack Stats API: %s"
+msgstr ""
+
+#: importers/class-jetpack-importer.php:389
+msgid "Unexpected (non-JSON) response from Jetpack Stats API."
+msgstr ""
+
+#: importers/class-jetpack-importer.php:405
+msgid "Invalid or unauthorized API key. Copy your WordPress.com API key from Jetpack → Settings → Security → Akismet."
+msgstr ""
+
+#: importers/class-jetpack-importer.php:409
+msgid "Jetpack Stats API is rate-limiting — please wait a minute and try again."
+msgstr ""
+
+#: importers/class-jetpack-importer.php:413
+msgid "Jetpack Stats API is unavailable right now. Please retry in a few minutes."
+msgstr ""
+
+#. translators: %d: HTTP status code returned by the Jetpack API.
+#: importers/class-jetpack-importer.php:420
+#, php-format
+msgid "Jetpack Stats API returned an error (HTTP %d). Check your API key and blog URI."
+msgstr ""
+
+#: importers/class-koko-importer.php:39
+msgid "Koko Analytics"
+msgstr ""
+
+#: importers/class-koko-importer.php:113
+#: importers/class-koko-importer.php:124
+msgid "No Koko Analytics data found."
+msgstr ""
+
+#: includes/class-admin-bar.php:59
+msgid "Pageviews today (Vireo Analytics)"
+msgstr ""
+
+#: includes/class-csv-export.php:36
+#: includes/class-import-controller.php:150
+#: includes/class-import-controller.php:163
+#: includes/class-import-controller.php:189
+#: includes/class-settings.php:217
+msgid "Forbidden."
+msgstr ""
+
+#: includes/class-csv-export.php:67
+msgid "Failed to open output stream."
+msgstr ""
+
+#: includes/class-dashboard-widget.php:68
+msgid "Pageviews today"
+msgstr ""
+
+#: includes/class-dashboard-widget.php:75
+msgid "Visitors today"
+msgstr ""
+
+#: includes/class-dashboard-widget.php:83
+msgid "Right now"
+msgstr ""
+
+#: includes/class-dashboard-widget.php:92
+msgid "Last 14 days"
+msgstr ""
+
+#: includes/class-dashboard-widget.php:94
+#: templates/admin/import-koko.php:32
+#: templates/dashboard/chart.php:28
+#: templates/dashboard/hero-stats.php:25
+#: templates/dashboard/post-detail.php:111
+msgid "Pageviews"
+msgstr ""
+
+#: includes/class-dashboard-widget.php:95
+#: templates/admin/import-koko.php:36
+#: templates/dashboard/chart.php:29
+#: templates/dashboard/hero-stats.php:37
+#: templates/dashboard/post-detail.php:112
+msgid "Visitors"
+msgstr ""
+
+#: includes/class-dashboard-widget.php:102
+msgid "7 days"
+msgstr ""
+
+#: includes/class-dashboard-widget.php:103
+msgid "30 days"
+msgstr ""
+
+#: includes/class-dashboard-widget.php:104
+msgid "90 days"
+msgstr ""
+
+#: includes/class-dashboard-widget.php:110
+msgid "Top pages · last 7 days"
+msgstr ""
+
+#: includes/class-dashboard-widget.php:114
+msgid "Top referrers · last 7 days"
+msgstr ""
+
+#: includes/class-dashboard-widget.php:119
+msgid "View full dashboard →"
+msgstr ""
+
+#: includes/class-dashboard-widget.php:155
+msgid "No data yet."
+msgstr ""
+
+#: includes/class-dashboard-widget.php:165
+#: templates/dashboard/top-pages.php:27
+msgid "Home"
+msgstr ""
+
+#: includes/class-dashboard-widget.php:193
+msgid "No traffic data yet."
+msgstr ""
+
+#: includes/class-dashboard.php:68
+#: includes/class-dashboard.php:69
+msgid "Overview"
+msgstr ""
+
+#: includes/class-dashboard.php:149
+#: includes/class-import-controller.php:135
+msgid "Starting…"
+msgstr ""
+
+#: includes/class-dashboard.php:150
+#: includes/class-import-controller.php:136
+msgid "Import complete."
+msgstr ""
+
+#: includes/class-dashboard.php:151
+#: includes/class-import-controller.php:137
+msgid "Something went wrong:"
+msgstr ""
+
+#: includes/class-dashboard.php:152
+#: includes/class-import-controller.php:138
+msgid "Import cancelled."
+msgstr ""
+
+#: includes/class-dashboard.php:319
+msgid "today"
+msgstr ""
+
+#: includes/class-dashboard.php:320
+msgid "yesterday"
+msgstr ""
+
+#: includes/class-dashboard.php:321
+msgid "last 7 days"
+msgstr ""
+
+#: includes/class-dashboard.php:322
+msgid "last 14 days"
+msgstr ""
+
+#: includes/class-dashboard.php:323
+msgid "last 30 days"
+msgstr ""
+
+#: includes/class-dashboard.php:324
+msgid "last 90 days"
+msgstr ""
+
+#: includes/class-dashboard.php:325
+msgid "this month"
+msgstr ""
+
+#: includes/class-dashboard.php:326
+msgid "last month"
+msgstr ""
+
+#: includes/class-dashboard.php:327
+msgid "year to date"
+msgstr ""
+
+#. translators: %s: a date-range label such as "last 7 days" or "this month".
+#: includes/class-dashboard.php:332
+#, php-format
+msgid "Traffic overview · %s"
+msgstr ""
+
+#. translators: 1: start date (short format), 2: end date (short format, with year).
+#: includes/class-dashboard.php:337
+#, php-format
+msgid "Traffic overview · %1$s – %2$s"
+msgstr ""
+
+#: includes/class-dashboard.php:550
+msgid "(no path)"
+msgstr ""
+
+#: includes/class-dashboard.php:813
+msgid "Unknown"
+msgstr ""
+
+#: includes/class-dashboard.php:925
+msgid "No prior-period data"
+msgstr ""
+
+#: includes/class-dashboard.php:925
+msgid "new"
+msgstr ""
+
+#. translators: 1: site name, 2: period label.
+#: includes/class-email-reports.php:122
+#, php-format
+msgid "[%1$s] Weekly Analytics: %2$s"
+msgstr ""
+
+#. translators: %d: HTTP status code.
+#: includes/class-endpoint-installer.php:95
+#, php-format
+msgid "Unexpected HTTP status %d from tracker endpoint."
+msgstr ""
+
+#: includes/class-import-controller.php:82
+#: includes/class-import-controller.php:83
+#: templates/admin/import-koko.php:18
+#: templates/admin/settings-page.php:192
+msgid "Import from Koko Analytics"
+msgstr ""
+
+#: includes/class-import-controller.php:91
+#: includes/class-import-controller.php:92
+#: templates/admin/import-jetpack.php:26
+#: templates/admin/settings-page.php:195
+msgid "Import from Jetpack Stats"
+msgstr ""
+
+#: includes/class-import-controller.php:207
+msgid "All fields are required."
+msgstr ""
+
+#: includes/class-import-controller.php:223
+msgid "Invalid Blog URI."
+msgstr ""
+
+#: includes/class-import-controller.php:236
+msgid "Dates must be in YYYY-MM-DD format."
+msgstr ""
+
+#: includes/class-post-columns.php:39
+msgid "Views (30d)"
+msgstr ""
+
+#: includes/class-post-detail.php:50
+#: includes/class-rest-api.php:366
+msgid "Post not found."
+msgstr ""
+
+#. translators: %s: post title
+#: includes/class-post-detail.php:69
+#, php-format
+msgid "Post stats · %s"
+msgstr ""
+
+#: includes/class-rest-api.php:227
+msgid "Invalid start or end date."
+msgstr ""
+
+#: includes/class-rest-api.php:230
+msgid "end must be on or after start."
+msgstr ""
+
+#: includes/class-rest-api.php:393
+#: includes/class-rest-api.php:425
+msgid "Goals feature unavailable."
+msgstr ""
+
+#: includes/class-rest-api.php:431
+msgid "Goal not found."
+msgstr ""
+
+#: includes/class-settings.php:39
+#: templates/admin/settings-page.php:34
+msgid "Vireo Analytics Settings"
+msgstr ""
+
+#: includes/class-settings.php:40
+msgid "Settings"
+msgstr ""
+
+#: includes/class-settings.php:67
+msgid "You do not have permission to access this page."
+msgstr ""
+
+#: includes/class-settings.php:133
+msgid "Settings saved."
+msgstr ""
+
+#: includes/class-settings.php:207
+msgid "Vireo Analytics:"
+msgstr ""
+
+#: includes/class-settings.php:208
+msgid "Geo-location database is missing. Countries will show as unknown until you install it."
+msgstr ""
+
+#: includes/class-settings.php:209
+msgid "Setup instructions"
+msgstr ""
+
+#: vireo-analytics.php:103
+msgid "Every minute (Vireo Analytics)"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:16
+msgid "Today"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:17
+msgid "Yesterday"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:18
+msgid "Last 7"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:19
+msgid "Last 14"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:20
+msgid "Last 30"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:21
+msgid "Last 90"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:22
+msgid "This month"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:23
+msgid "Last month"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:24
+msgid "YTD"
+msgstr ""
+
+#. translators: 1: start date, 2: end date
+#: templates/admin/dashboard-page.php:58
+#, php-format
+msgid "%1$s to %2$s"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:68
+#: templates/admin/import-koko.php:41
+msgid "Date range"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:76
+msgid "Custom"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:84
+#: templates/admin/dashboard-page.php:89
+msgid "Compare vs prior period"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:87
+#: templates/admin/dashboard-page.php:91
+msgid "Pro feature"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:100
+msgid "Start"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:101
+msgid "End"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:103
+msgid "Apply"
+msgstr ""
+
+#: templates/admin/import-jetpack.php:35
+msgid "Jetpack plugin is not active on this site. You can still import if you have a valid WordPress.com API key."
+msgstr ""
+
+#: templates/admin/import-jetpack.php:42
+msgid "Pulls daily pageviews and referrers from the Jetpack / WordPress.com stats API. Country and device data isn't available in this API — Vireo Analytics will start tracking those from installation onward."
+msgstr ""
+
+#: templates/admin/import-jetpack.php:51
+msgid "WordPress.com API key"
+msgstr ""
+
+#: templates/admin/import-jetpack.php:57
+msgid "Find this under <strong>Jetpack → Settings → Security → Akismet</strong>, or in your WordPress.com account under <strong>Security → Application Passwords</strong>."
+msgstr ""
+
+#: templates/admin/import-jetpack.php:66
+msgid "Blog URI"
+msgstr ""
+
+#: templates/admin/import-jetpack.php:69
+msgid "The domain Jetpack is tracking. Usually your site's host."
+msgstr ""
+
+#: templates/admin/import-jetpack.php:74
+msgid "Start date"
+msgstr ""
+
+#: templates/admin/import-jetpack.php:78
+msgid "End date"
+msgstr ""
+
+#: templates/admin/import-jetpack.php:85
+#: templates/admin/import-koko.php:59
+msgid "Re-running is additive."
+msgstr ""
+
+#: templates/admin/import-jetpack.php:86
+msgid "Running the import over an overlapping date range will double-count those days."
+msgstr ""
+
+#: templates/admin/import-jetpack.php:92
+#: templates/admin/import-koko.php:74
+msgid "Start import"
+msgstr ""
+
+#: templates/admin/import-jetpack.php:95
+#: templates/admin/import-koko.php:77
+msgid "Cancel"
+msgstr ""
+
+#: templates/admin/import-jetpack.php:98
+#: templates/admin/import-koko.php:80
+msgid "Back to Overview"
+msgstr ""
+
+#: templates/admin/import-koko.php:22
+msgid "No Koko Analytics data found in this database. If you just activated Koko Analytics, let it collect some pageviews first and come back."
+msgstr ""
+
+#: templates/admin/import-koko.php:28
+msgid "Days of data"
+msgstr ""
+
+#: templates/admin/import-koko.php:49
+msgid "Koko Analytics Plus data detected — geo + device stats will also be imported."
+msgstr ""
+
+#: templates/admin/import-koko.php:55
+msgid "What this does:"
+msgstr ""
+
+#: templates/admin/import-koko.php:56
+msgid "Copies Koko's daily rollups into Vireo Analytics's tables. Koko's data is not modified."
+msgstr ""
+
+#: templates/admin/import-koko.php:60
+msgid "Running the import a second time will double-count — only do it once per Koko install."
+msgstr ""
+
+#: templates/admin/import-koko.php:68
+msgid "Also import Koko Analytics Plus (geo + device) data"
+msgstr ""
+
+#: templates/admin/import-koko.php:99
+msgid "Import complete. You can deactivate Koko Analytics from the Plugins screen when you're ready — Vireo Analytics is now tracking on its own."
+msgstr ""
+
+#: templates/admin/import-koko.php:101
+msgid "Go to Plugins"
+msgstr ""
+
+#: templates/admin/import-onboarding.php:20
+msgid "Dismiss"
+msgstr ""
+
+#: templates/admin/import-onboarding.php:22
+msgid "Welcome to Vireo Analytics."
+msgstr ""
+
+#. translators: %d: number of days of Koko Analytics data available to import.
+#: templates/admin/import-onboarding.php:30
+#, php-format
+msgid "We noticed you have Koko Analytics (%d days of data) and Jetpack Stats. Import your existing data in a single click — takes about 30 seconds, non-destructive."
+msgstr ""
+
+#: templates/admin/import-onboarding.php:34
+msgid "We noticed you have Koko Analytics and Jetpack Stats. Import your existing data in a single click — takes about 30 seconds, non-destructive."
+msgstr ""
+
+#. translators: %d: number of days of Koko Analytics data available to import.
+#: templates/admin/import-onboarding.php:44
+#, php-format
+msgid "We noticed you have Koko Analytics with %d days of data. Import it in one click — takes about 30 seconds, non-destructive."
+msgstr ""
+
+#: templates/admin/import-onboarding.php:48
+msgid "We noticed you have Koko Analytics. Import your data in one click — takes about 30 seconds, non-destructive."
+msgstr ""
+
+#: templates/admin/import-onboarding.php:54
+msgid "We noticed you have Jetpack Stats. Import your historical pageviews and referrers — takes a few minutes depending on the date range."
+msgstr ""
+
+#: templates/admin/import-onboarding.php:60
+msgid "Import from Koko"
+msgstr ""
+
+#: templates/admin/import-onboarding.php:63
+msgid "Import from Jetpack"
+msgstr ""
+
+#: templates/admin/import-onboarding.php:65
+msgid "Start fresh"
+msgstr ""
+
+#: templates/admin/settings-page.php:17
+msgid "Monday"
+msgstr ""
+
+#: templates/admin/settings-page.php:18
+msgid "Tuesday"
+msgstr ""
+
+#: templates/admin/settings-page.php:19
+msgid "Wednesday"
+msgstr ""
+
+#: templates/admin/settings-page.php:20
+msgid "Thursday"
+msgstr ""
+
+#: templates/admin/settings-page.php:21
+msgid "Friday"
+msgstr ""
+
+#: templates/admin/settings-page.php:22
+msgid "Saturday"
+msgstr ""
+
+#: templates/admin/settings-page.php:23
+msgid "Sunday"
+msgstr ""
+
+#: templates/admin/settings-page.php:39
+msgid "Test email sent."
+msgstr ""
+
+#: templates/admin/settings-page.php:41
+msgid "Test email failed. Check wp_mail() configuration and error logs."
+msgstr ""
+
+#: templates/admin/settings-page.php:43
+msgid "Email reports class is not loaded."
+msgstr ""
+
+#: templates/admin/settings-page.php:49
+msgid "General"
+msgstr ""
+
+#: templates/admin/settings-page.php:52
+msgid "Track logged-in admins"
+msgstr ""
+
+#: templates/admin/settings-page.php:56
+msgid "Count pageviews from users who can manage options."
+msgstr ""
+
+#: templates/admin/settings-page.php:58
+msgid "Off by default so your own browsing does not pollute the stats."
+msgstr ""
+
+#: templates/admin/settings-page.php:62
+msgid "Data retention"
+msgstr ""
+
+#: templates/admin/settings-page.php:65
+msgid "days"
+msgstr ""
+
+#: templates/admin/settings-page.php:66
+msgid "Daily rollups older than this are purged. Default 730 (2 years)."
+msgstr ""
+
+#: templates/admin/settings-page.php:71
+msgid "Exclusions"
+msgstr ""
+
+#: templates/admin/settings-page.php:72
+msgid "Skip pageviews from known bots, your own IPs, or internal paths. Bot UAs are filtered automatically; these rules run on top."
+msgstr ""
+
+#: templates/admin/settings-page.php:75
+msgid "Excluded IPs / CIDR"
+msgstr ""
+
+#: templates/admin/settings-page.php:78
+msgid "One entry per line. IPv4, IPv6, and CIDR ranges are supported."
+msgstr ""
+
+#: templates/admin/settings-page.php:82
+msgid "Excluded paths"
+msgstr ""
+
+#: templates/admin/settings-page.php:85
+msgid "One path pattern per line. Use <code>*</code> for any chars except <code>/</code>, <code>**</code> for any chars."
+msgstr ""
+
+#: templates/admin/settings-page.php:90
+msgid "Geo-location"
+msgstr ""
+
+#: templates/admin/settings-page.php:93
+msgid "MaxMind database"
+msgstr ""
+
+#: templates/admin/settings-page.php:96
+msgid "Found"
+msgstr ""
+
+#: templates/admin/settings-page.php:97
+msgid "Country lookups are running against your local GeoLite2-Country database."
+msgstr ""
+
+#: templates/admin/settings-page.php:99
+msgid "Missing"
+msgstr ""
+
+#: templates/admin/settings-page.php:100
+msgid "Until the file is installed, every lookup records XX (unknown)."
+msgstr ""
+
+#: templates/admin/settings-page.php:103
+msgid "Expected path:"
+msgstr ""
+
+#: templates/admin/settings-page.php:109
+msgid "Setup"
+msgstr ""
+
+#: templates/admin/settings-page.php:112
+msgid "Create a free account at <a href=\"https://www.maxmind.com/en/geolite2/signup\" target=\"_blank\" rel=\"noopener\">maxmind.com</a> and generate a license key."
+msgstr ""
+
+#: templates/admin/settings-page.php:113
+msgid "Download <code>GeoLite2-Country.mmdb</code> (the Country edition is enough)."
+msgstr ""
+
+#. translators: %s: filesystem path.
+#: templates/admin/settings-page.php:117
+#, php-format
+msgid "Upload it to <code>%s/</code> on this server."
+msgstr ""
+
+#: templates/admin/settings-page.php:121
+msgid "MaxMind's terms prohibit automatic downloads, so installation is manual. Once the file is in place this status flips to green on the next page load."
+msgstr ""
+
+#: templates/admin/settings-page.php:129
+msgid "Weekly email digest"
+msgstr ""
+
+#: templates/admin/settings-page.php:130
+msgid "A plain, data-only snapshot of the last seven days — top pages, referrers, and country mix. No LLM, no external calls."
+msgstr ""
+
+#: templates/admin/settings-page.php:133
+msgid "Enable"
+msgstr ""
+
+#: templates/admin/settings-page.php:137
+msgid "Send the weekly digest"
+msgstr ""
+
+#: templates/admin/settings-page.php:142
+msgid "Recipients"
+msgstr ""
+
+#. translators: %s: site admin email.
+#: templates/admin/settings-page.php:148
+#, php-format
+msgid "One email per line. Leave blank to fall back to the site admin (%s)."
+msgstr ""
+
+#: templates/admin/settings-page.php:154
+msgid "Day"
+msgstr ""
+
+#: templates/admin/settings-page.php:164
+msgid "Hour"
+msgstr ""
+
+#. translators: %s: site timezone string.
+#: templates/admin/settings-page.php:174
+#, php-format
+msgid "Site timezone (%s)."
+msgstr ""
+
+#: templates/admin/settings-page.php:181
+msgid "Save settings"
+msgstr ""
+
+#: templates/admin/settings-page.php:186
+msgid "Import data"
+msgstr ""
+
+#: templates/admin/settings-page.php:188
+msgid "Bring your history into Vireo Analytics in a single click. Importing is non-destructive — your source data is not modified."
+msgstr ""
+
+#: templates/admin/settings-page.php:201
+msgid "REST API"
+msgstr ""
+
+#: templates/admin/settings-page.php:203
+msgid "Read-only endpoints under /wp-json/vireo-analytics/v1. Authenticate with WordPress Application Passwords or a logged-in session nonce. Requires the view_vireo_analytics capability."
+msgstr ""
+
+#: templates/admin/settings-page.php:212
+msgid "Base URL"
+msgstr ""
+
+#: templates/admin/settings-page.php:218
+msgid "Endpoints"
+msgstr ""
+
+#: templates/admin/settings-page.php:233
+msgid "Example"
+msgstr ""
+
+#: templates/admin/settings-page.php:243
+msgid "Test email"
+msgstr ""
+
+#. translators: %s: current user email.
+#: templates/admin/settings-page.php:248
+#, php-format
+msgid "Sends the current digest to %s right now (bypasses the schedule)."
+msgstr ""
+
+#: templates/admin/settings-page.php:254
+msgid "Send test email"
+msgstr ""
+
+#: templates/dashboard/404-table.php:14
+msgid "404 errors"
+msgstr ""
+
+#: templates/dashboard/404-table.php:17
+msgid "No 404 errors in this period"
+msgstr ""
+
+#: templates/dashboard/404-table.php:18
+msgid "Broken links and missing pages hit by visitors will appear here."
+msgstr ""
+
+#: templates/dashboard/404-table.php:24
+msgid "Path"
+msgstr ""
+
+#: templates/dashboard/404-table.php:25
+msgid "Top referrer"
+msgstr ""
+
+#: templates/dashboard/404-table.php:26
+msgid "Hits"
+msgstr ""
+
+#: templates/dashboard/chart.php:26
+msgid "Daily traffic"
+msgstr ""
+
+#: templates/dashboard/chart.php:31
+msgid "Prior period"
+msgstr ""
+
+#: templates/dashboard/chart.php:49
+msgid "No traffic yet"
+msgstr ""
+
+#: templates/dashboard/chart.php:50
+msgid "Pageviews for the selected range will plot here as they are recorded."
+msgstr ""
+
+#: templates/dashboard/countries.php:29
+msgid "Top countries"
+msgstr ""
+
+#: templates/dashboard/countries.php:30
+msgid "View"
+msgstr ""
+
+#: templates/dashboard/countries.php:31
+msgid "Map"
+msgstr ""
+
+#: templates/dashboard/countries.php:32
+msgid "Table"
+msgstr ""
+
+#: templates/dashboard/countries.php:38
+msgid "No country data yet"
+msgstr ""
+
+#: templates/dashboard/countries.php:39
+msgid "Geo-located pageviews will appear here once visitors arrive."
+msgstr ""
+
+#: templates/dashboard/countries.php:47
+msgid "World map of visitor distribution"
+msgstr ""
+
+#: templates/dashboard/devices.php:13
+msgid "Browsers"
+msgstr ""
+
+#: templates/dashboard/devices.php:14
+msgid "Operating systems"
+msgstr ""
+
+#: templates/dashboard/devices.php:15
+msgid "Device types"
+msgstr ""
+
+#: templates/dashboard/devices.php:24
+msgid "No data for this period."
+msgstr ""
+
+#: templates/dashboard/devices.php:40
+msgid "visitor"
+msgid_plural "visitors"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: event name
+#: templates/dashboard/events.php:42
+#, php-format
+msgid "Event · %s"
+msgstr ""
+
+#: templates/dashboard/events.php:47
+msgid "&larr; back to all events"
+msgstr ""
+
+#: templates/dashboard/events.php:50
+msgid "Top events"
+msgstr ""
+
+#: templates/dashboard/events.php:54
+msgid "Count"
+msgstr ""
+
+#: templates/dashboard/events.php:55
+msgid "Unique"
+msgstr ""
+
+#: templates/dashboard/events.php:61
+msgid "No events recorded"
+msgstr ""
+
+#: templates/dashboard/events.php:65
+msgid "Fire events from your site with <code>la('event', 'name')</code> and they'll appear here."
+msgstr ""
+
+#: templates/dashboard/events.php:80
+msgid "(no value)"
+msgstr ""
+
+#: templates/dashboard/hero-stats.php:33
+msgid "in the selected range"
+msgstr ""
+
+#: templates/dashboard/hero-stats.php:45
+msgid "unique this period"
+msgstr ""
+
+#: templates/dashboard/hero-stats.php:49
+msgid "Average daily traffic"
+msgstr ""
+
+#: templates/dashboard/post-detail.php:28
+msgid "&larr; Overview"
+msgstr ""
+
+#: templates/dashboard/post-detail.php:46
+msgid "Lifetime pageviews"
+msgstr ""
+
+#. translators: %s: first-seen date
+#: templates/dashboard/post-detail.php:57
+#, php-format
+msgid "since %s"
+msgstr ""
+
+#: templates/dashboard/post-detail.php:66
+msgid "Lifetime visitors"
+msgstr ""
+
+#: templates/dashboard/post-detail.php:72
+msgid "unique, all-time"
+msgstr ""
+
+#: templates/dashboard/post-detail.php:76
+msgid "Best day"
+msgstr ""
+
+#: templates/dashboard/post-detail.php:91
+msgid "no traffic yet"
+msgstr ""
+
+#. translators: 1: start date, 2: end date
+#: templates/dashboard/post-detail.php:104
+#, php-format
+msgid "Daily traffic · %1$s &ndash; %2$s"
+msgstr ""
+
+#: templates/dashboard/post-detail.php:126
+msgid "No traffic in this range"
+msgstr ""
+
+#: templates/dashboard/post-detail.php:127
+msgid "Pageviews for this post will plot here as they are recorded."
+msgstr ""
+
+#: templates/dashboard/post-detail.php:135
+msgid "pageviews in range"
+msgstr ""
+
+#: templates/dashboard/post-detail.php:139
+msgid "visitors in range"
+msgstr ""
+
+#: templates/dashboard/top-pages.php:13
+msgid "Top pages"
+msgstr ""
+
+#: templates/dashboard/top-pages.php:16
+msgid "No pages tracked yet"
+msgstr ""
+
+#: templates/dashboard/top-pages.php:17
+msgid "Top posts and pages will appear here after the first few visits."
+msgstr ""
+
+#: templates/dashboard/top-referrers.php:13
+msgid "Top referrers"
+msgstr ""
+
+#: templates/dashboard/top-referrers.php:16
+msgid "No referrers yet"
+msgstr ""
+
+#: templates/dashboard/top-referrers.php:17
+msgid "When someone clicks through from another site, they'll show up here."
+msgstr ""

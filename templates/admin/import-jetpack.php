@@ -1,0 +1,122 @@
+<?php
+/**
+ * Import from Jetpack Stats — page template.
+ *
+ * Expected in scope:
+ *   $importer         Jetpack_Importer
+ *   $is_available     bool        Jetpack plugin currently active?
+ *   $home_host        string      Default value for blog_uri.
+ *   $saved            array       Previously-saved params (if any).
+ *   $default_start    string      YYYY-MM-DD, 365 days ago.
+ *   $default_end      string      YYYY-MM-DD, today.
+ *   $vireo_import_error  string      Error from the form-post redirect.
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside a render method; locals are method-scoped at runtime, not true globals.
+use VireoAnalytics\Import_Controller;
+
+// Auto-start flag from the nonce-checked import handler's redirect-back.
+$running_nonce = isset( $_GET['_vrn'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['_vrn'] ) ) : '';
+$running       = '' !== $running_nonce
+	&& false !== wp_verify_nonce( $running_nonce, 'vireo_import_running' )
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified on the line above
+	&& isset( $_GET['running'] ) && '1' === sanitize_key( (string) $_GET['running'] );
+$blog_uri  = '' !== $saved['blog_uri'] ? $saved['blog_uri'] : $home_host;
+$api_key   = $saved['api_key'];
+$start_val = '' !== $saved['date_start'] ? $saved['date_start'] : $default_start;
+$end_val   = '' !== $saved['date_end'] ? $saved['date_end'] : $default_end;
+?>
+<div class="wrap va-import">
+	<h1><?php esc_html_e( 'Import from Jetpack Stats', 'vireo-analytics' ); ?></h1>
+
+	<?php if ( '' !== $vireo_import_error ) : ?>
+		<div class="notice notice-error is-dismissible"><p><?php echo esc_html( $vireo_import_error ); ?></p></div>
+	<?php endif; ?>
+
+	<?php if ( ! $is_available ) : ?>
+		<div class="notice notice-warning">
+			<p>
+				<?php esc_html_e( 'Jetpack plugin is not active on this site. You can still import if you have a valid WordPress.com API key.', 'vireo-analytics' ); ?>
+			</p>
+		</div>
+	<?php endif; ?>
+
+	<div class="va-import-card">
+		<p class="va-import-info">
+			<?php esc_html_e( 'Pulls daily pageviews and referrers from the Jetpack / WordPress.com stats API. Country and device data isn\'t available in this API — Vireo Analytics will start tracking those from installation onward.', 'vireo-analytics' ); ?>
+		</p>
+
+		<form id="va-import-jetpack-form" class="va-import-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="vireo_start_jetpack_import" />
+			<?php wp_nonce_field( 'vireo_start_jetpack_import' ); ?>
+
+			<div class="va-import-field">
+				<label for="va-jetpack-api-key">
+					<strong><?php esc_html_e( 'WordPress.com API key', 'vireo-analytics' ); ?></strong>
+				</label>
+				<input type="password" id="va-jetpack-api-key" name="api_key" value="<?php echo esc_attr( $api_key ); ?>" class="regular-text" autocomplete="off" required />
+				<p class="description">
+					<?php
+					echo wp_kses(
+						__( 'Find this under <strong>Jetpack → Settings → Security → Akismet</strong>, or in your WordPress.com account under <strong>Security → Application Passwords</strong>.', 'vireo-analytics' ),
+						[ 'strong' => [] ]
+					);
+					?>
+				</p>
+			</div>
+
+			<div class="va-import-field">
+				<label for="va-jetpack-blog-uri">
+					<strong><?php esc_html_e( 'Blog URI', 'vireo-analytics' ); ?></strong>
+				</label>
+				<input type="text" id="va-jetpack-blog-uri" name="blog_uri" value="<?php echo esc_attr( $blog_uri ); ?>" class="regular-text" required />
+				<p class="description"><?php esc_html_e( 'The domain Jetpack is tracking. Usually your site\'s host.', 'vireo-analytics' ); ?></p>
+			</div>
+
+			<div class="va-import-field-row">
+				<div class="va-import-field">
+					<label for="va-jetpack-start"><strong><?php esc_html_e( 'Start date', 'vireo-analytics' ); ?></strong></label>
+					<input type="date" id="va-jetpack-start" name="date_start" value="<?php echo esc_attr( $start_val ); ?>" required />
+				</div>
+				<div class="va-import-field">
+					<label for="va-jetpack-end"><strong><?php esc_html_e( 'End date', 'vireo-analytics' ); ?></strong></label>
+					<input type="date" id="va-jetpack-end" name="date_end" value="<?php echo esc_attr( $end_val ); ?>" required />
+				</div>
+			</div>
+
+			<div class="va-import-warnings">
+				<p>
+					<strong><?php esc_html_e( 'Re-running is additive.', 'vireo-analytics' ); ?></strong>
+					<?php esc_html_e( 'Running the import over an overlapping date range will double-count those days.', 'vireo-analytics' ); ?>
+				</p>
+			</div>
+
+			<div class="va-import-actions">
+				<button type="submit" class="button button-primary" id="va-import-start">
+					<?php esc_html_e( 'Start import', 'vireo-analytics' ); ?>
+				</button>
+				<button type="button" class="button" id="va-import-cancel" hidden>
+					<?php esc_html_e( 'Cancel', 'vireo-analytics' ); ?>
+				</button>
+				<a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=vireo-analytics' ) ); ?>">
+					<?php esc_html_e( 'Back to Overview', 'vireo-analytics' ); ?>
+				</a>
+			</div>
+		</form>
+
+		<div id="va-import-progress" class="va-import-progress" <?php echo $running ? '' : 'hidden'; ?>>
+			<div class="va-import-progress-bar">
+				<div class="va-import-progress-fill" id="va-import-progress-fill"></div>
+			</div>
+			<div class="va-import-progress-text">
+				<span id="va-import-progress-label"></span>
+				<span id="va-import-progress-pct">0%</span>
+			</div>
+		</div>
+
+		<div id="va-import-result" class="va-import-result" hidden></div>
+	</div>
+</div>

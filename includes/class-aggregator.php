@@ -1,0 +1,910 @@
+<?php
+
+namespace VireoAnalytics;
+
+use wpdb;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Per-minute batch job that drains the pageview buffer file and folds its
+ * contents into the five daily rollup tables: site totals, per-post, referrer
+ * hosts, country, and device.
+ *
+ * Flow:
+ *   1. Rename buffer file to `.busy` so concurrent tracker writes create a
+ *      fresh buffer.
+ *   2. Read the `.busy` file line by line; each line is a serialized pageview
+ *      record. Accumulate counts in memory, keyed by rollup.
+ *   3. Bulk-upsert each rollup table. The string-keyed dimensions (paths,
+ *      referrer hosts) go through Upserter first to turn strings into ids.
+ *
+ * All date bucketing happens in UTC so everything downstream uses the same
+ * gmdate('Y-m-d') convention (admin bar, query layer, importer). We used to
+ * bucket in site-local time but that produced off-by-one visitor counts
+ * near midnight when the site timezone wasn't UTC.
+ */
+final class Aggregator {
+
+	/** Marker line we write at the top of each buffer file — skip it silently. */
+	private const BUFFER_MARKER = '<?php exit; ?>';
+
+	private static ?Aggregator $instance = null;
+
+	/** @var array<string, object{pageviews:int, visitors:int}> date => counts */
+	private array $site_rollup = [];
+
+	/** @var array<string, array<string, object{pageviews:int, visitors:int, post_id:int}>> date => path => counts */
+	private array $post_rollup = [];
+
+	/** @var array<string, array<string, object{pageviews:int, visitors:int}>> date => host => counts */
+	private array $referrer_rollup = [];
+
+	/** @var array<string, array<string, object{pageviews:int, visitors:int}>> date => country => counts */
+	private array $geo_rollup = [];
+
+	/** @var array<string, array<string, object{pageviews:int, visitors:int, browser:string, os:string, device_type:string}>> date => bucket_key => counts */
+	private array $device_rollup = [];
+
+	/** @var array<string, array<string, object{count:int, unique_count:int, name:string, value:string}>> date => event_key => counts */
+	private array $event_rollup = [];
+
+	/** @var array<string, array<int, object{completions:int, unique_completions:int, total_value:float}>> date => goal_id => counts */
+	private array $goal_rollup = [];
+
+	/** @var array<string, array<int, object{pageviews:int, visitors:int, hour:int}>> date => hour => counts */
+	private array $hour_rollup = [];
+
+	/** @var array<string, array<string, object{pageviews:int, visitors:int, post_id:int, host:string}>> date => "post_id|host" => counts */
+	private array $post_referrer_rollup = [];
+
+	/**
+	 * First-seen guards. Each keeps "date|dimension|visitor_token" keys; we
+	 * only increment the visitor counter on the first occurrence per run. We
+	 * keep them in separate arrays (rather than one keyed-by-rollup array)
+	 * so lookups stay a single isset() without any string parsing.
+	 *
+	 * @var array<string, true>
+	 */
+	private array $seen_site     = [];
+	private array $seen_post     = [];
+	private array $seen_referrer = [];
+	private array $seen_geo      = [];
+	private array $seen_device   = [];
+	private array $seen_event    = [];
+	private array $seen_goal     = [];
+	private array $seen_hour     = [];
+	private array $seen_post_referrer = [];
+
+	public static function instance(): self {
+		if ( self::$instance === null ) {
+			self::$instance = new self();
+		}
+		return self::$instance;
+	}
+
+	private function __construct() {
+		add_action( 'vireo_flush_buffer', [ $this, 'run' ] );
+		add_action( 'vireo_purge_hour_stats', [ $this, 'purge_hour_stats' ] );
+	}
+
+	/**
+	 * Daily job. Drops hourly rows older than the retention window (default 7
+	 * days). Daily rollups remain the long-term store; the hourly chart is
+	 * only meaningful for recent ranges.
+	 */
+	public function purge_hour_stats(): void {
+		global $wpdb;
+		$table = $wpdb->prefix . 'va_hour_stats';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe, uncacheable
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
+			return;
+		}
+		$days   = (int) apply_filters( 'vireo_hour_stats_retention_days', 7 );
+		$days   = max( 1, min( 90, $days ) );
+		$cutoff = gmdate( 'Y-m-d', time() - ( $days * DAY_IN_SECONDS ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- maintenance delete
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE date < %s', $table, $cutoff ) );
+	}
+
+	/**
+	 * Cron entry point. Hooked to `vireo_flush_buffer` (every minute).
+	 */
+	public function run(): void {
+		update_option( 'vireo_last_aggregation_at', time(), false );
+
+		$live_buffer = Collector::buffer_filename();
+		if ( ! is_file( $live_buffer ) ) {
+			return;
+		}
+
+		// Swap the live buffer out of the way so new pageviews land in a
+		// fresh file while we process this snapshot. We keep the rename +
+		// open tightly coupled: if either step fails we bail early. Using
+		// rename() (atomic POSIX) rather than WP_Filesystem::move() (not
+		// atomic) so concurrent writers can't interleave with our read.
+		$snapshot = $live_buffer . '.busy';
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename,Generic.PHP.NoSilencedErrors.Discouraged -- benign on race; we just skip this tick
+		if ( ! @rename( $live_buffer, $snapshot ) ) {
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				error_log( '[vireo-analytics] buffer rename failed; aggregation skipped this tick' );
+			}
+			return;
+		}
+
+		// Streaming line-by-line read of a multi-MB buffer. file_get_contents()
+		// would force the whole file into memory; WP_Filesystem has no stream
+		// API. Raw fopen/fgets is the correct tool here.
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		$handle = fopen( $snapshot, 'r' );
+		if ( $handle === false ) {
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				error_log( '[vireo-analytics] could not open buffer snapshot for reading' );
+			}
+			// Drop the snapshot — the next run will produce a fresh one. If
+			// we left it around, a stale file would sit there forever.
+			wp_delete_file( $snapshot );
+			return;
+		}
+
+		try {
+			$this->drain_buffer( $handle );
+		} finally {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+			fclose( $handle );
+			wp_delete_file( $snapshot );
+		}
+
+		$this->flush_to_db();
+		$this->reset_state();
+	}
+
+	/**
+	 * Read every record from the open buffer file, folding counts into the
+	 * in-memory rollups. Malformed lines are logged and skipped — a single
+	 * bad write shouldn't abort the whole batch.
+	 *
+	 * @param resource $handle
+	 */
+	private function drain_buffer( $handle ): void {
+		for ( $line = fgets( $handle ); $line !== false; $line = fgets( $handle ) ) {
+			$line = trim( $line );
+			if ( $line === '' || $line === self::BUFFER_MARKER ) {
+				continue;
+			}
+
+			// phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged -- malformed line is recoverable; skip and move on
+			$record = @unserialize( $line, [ 'allowed_classes' => false ] );
+			if ( ! is_array( $record ) || $record === [] ) {
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+					error_log( '[vireo-analytics] skipping unparseable buffer line' );
+				}
+				continue;
+			}
+
+			// Record shape: [ type, ...payload ]. 'p' = pageview, 'e' = event.
+			// The leading type byte leaves room for future kinds without
+			// breaking existing buffers.
+			$type    = array_shift( $record );
+			if ( $type === 'p' ) {
+				$this->fold_pageview( $record );
+			} elseif ( $type === 'e' ) {
+				$this->fold_event( $record );
+			} elseif ( $type === 'g' ) {
+				$this->fold_goal( $record );
+			}
+		}
+	}
+
+	/**
+	 * Apply a single goal-completion record to the goal rollup.
+	 *
+	 * @param array<int, mixed> $payload [ts, visitor_hash, goal_id, value]
+	 */
+	private function fold_goal( array $payload ): void {
+		if ( count( $payload ) < 3 ) {
+			return;
+		}
+
+		$ts           = (int) ( $payload[0] ?? 0 );
+		$visitor_hash = (string) ( $payload[1] ?? '' );
+		$goal_id      = (int) ( $payload[2] ?? 0 );
+		$value        = isset( $payload[3] ) ? (float) $payload[3] : 0.0;
+
+		if ( $goal_id <= 0 ) {
+			return;
+		}
+
+		$date = gmdate( 'Y-m-d', $ts );
+
+		$bucket = $this->goal_rollup[ $date ][ $goal_id ] ??= (object) [
+			'completions'        => 0,
+			'unique_completions' => 0,
+			'total_value'        => 0.0,
+		];
+		$bucket->completions++;
+		$bucket->total_value += $value;
+
+		if ( '' !== $visitor_hash ) {
+			$seen_key = $date . '|' . $goal_id . '|' . $visitor_hash;
+			if ( ! isset( $this->seen_goal[ $seen_key ] ) ) {
+				$this->seen_goal[ $seen_key ] = true;
+				$bucket->unique_completions++;
+			}
+		}
+	}
+
+	/**
+	 * Apply a single event record to the event rollup.
+	 *
+	 * @param array<int, mixed> $payload [ts, visitor_hash, name, value]
+	 */
+	private function fold_event( array $payload ): void {
+		if ( count( $payload ) < 3 ) {
+			return;
+		}
+
+		$ts           = (int) ( $payload[0] ?? 0 );
+		$visitor_hash = (string) ( $payload[1] ?? '' );
+		$name         = (string) ( $payload[2] ?? '' );
+		$value        = isset( $payload[3] ) ? (string) $payload[3] : '';
+
+		if ( '' === $name ) {
+			return;
+		}
+
+		$date = gmdate( 'Y-m-d', $ts );
+		$key  = $name . '|' . $value;
+
+		$bucket = $this->event_rollup[ $date ][ $key ] ??= (object) [
+			'count'        => 0,
+			'unique_count' => 0,
+			'name'         => $name,
+			'value'        => $value,
+		];
+		$bucket->count++;
+
+		if ( '' !== $visitor_hash ) {
+			$seen_key = $date . '|' . $key . '|' . $visitor_hash;
+			if ( ! isset( $this->seen_event[ $seen_key ] ) ) {
+				$this->seen_event[ $seen_key ] = true;
+				$bucket->unique_count++;
+			}
+		}
+	}
+
+	/**
+	 * Apply a single pageview record to every relevant rollup.
+	 *
+	 * @param array<int, mixed> $payload [ts, path, post_id, new_visitor, unique_pageview, referrer, ua?, ip?, visitor_hash?]
+	 */
+	private function fold_pageview( array $payload ): void {
+		if ( count( $payload ) < 6 ) {
+			return;
+		}
+
+		$ts              = (int) ( $payload[0] ?? 0 );
+		$raw_path        = (string) ( $payload[1] ?? '' );
+		$post_id         = (int) ( $payload[2] ?? 0 );
+		$new_visitor     = (bool) ( $payload[3] ?? false );
+		$unique_pageview = (bool) ( $payload[4] ?? false );
+		$raw_referrer    = (string) ( $payload[5] ?? '' );
+		$ua              = isset( $payload[6] ) ? (string) $payload[6] : '';
+		$ip              = isset( $payload[7] ) ? (string) $payload[7] : '';
+		$visitor_hash    = isset( $payload[8] ) ? (string) $payload[8] : '';
+
+		$date          = gmdate( 'Y-m-d', $ts );
+		$path          = self::canonicalize_path( $raw_path );
+		$referrer_host = self::canonicalize_referrer( $raw_referrer );
+
+		$this->apply_site_totals( $date, $visitor_hash, $new_visitor );
+		$this->apply_post_totals( $date, $path, $post_id, $visitor_hash, $unique_pageview );
+		$this->apply_hour_totals( $date, (int) gmdate( 'G', $ts ), $visitor_hash, $new_visitor );
+
+		if ( $referrer_host !== '' ) {
+			$this->apply_referrer_totals( $date, $referrer_host, $visitor_hash, $new_visitor );
+			if ( $post_id > 0 ) {
+				$this->apply_post_referrer_totals( $date, $post_id, $referrer_host, $visitor_hash, $new_visitor );
+			}
+		}
+
+		if ( $ua !== '' ) {
+			$this->apply_device_totals( $date, $ua, $visitor_hash, $ip );
+		}
+
+		if ( $ip !== '' && filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			$this->apply_geo_totals( $date, $ip, $visitor_hash );
+		}
+	}
+
+	// -----------------------------------------------------------------------
+	//  Per-rollup fold helpers
+	//
+	//  Each helper owns one rollup and understands how to:
+	//    * increment the pageview counter unconditionally
+	//    * increment the visitor counter conditionally, using either the
+	//      server-side visitor_hash (preferred) or a client-provided flag as
+	//      a fallback for legacy buffer lines without a hash.
+	// -----------------------------------------------------------------------
+
+	private function apply_site_totals( string $date, string $visitor_hash, bool $new_visitor ): void {
+		$bucket = $this->site_rollup[ $date ] ??= (object) [
+			'pageviews' => 0,
+			'visitors'  => 0,
+		];
+		$bucket->pageviews++;
+
+		if ( $visitor_hash !== '' ) {
+			$seen_key = $date . '|' . $visitor_hash;
+			if ( ! isset( $this->seen_site[ $seen_key ] ) ) {
+				$this->seen_site[ $seen_key ] = true;
+				$bucket->visitors++;
+			}
+			return;
+		}
+
+		// Pre-hash buffer entries — defer to whatever the client reported.
+		$bucket->visitors += (int) $new_visitor;
+	}
+
+	private function apply_post_totals( string $date, string $path, int $post_id, string $visitor_hash, bool $unique_pageview ): void {
+		$bucket = $this->post_rollup[ $date ][ $path ] ??= (object) [
+			'pageviews' => 0,
+			'visitors'  => 0,
+			'post_id'   => $post_id,
+		];
+		$bucket->pageviews++;
+
+		if ( $visitor_hash !== '' ) {
+			$seen_key = $date . '|' . $path . '|' . $visitor_hash;
+			if ( ! isset( $this->seen_post[ $seen_key ] ) ) {
+				$this->seen_post[ $seen_key ] = true;
+				$bucket->visitors++;
+			}
+			return;
+		}
+
+		$bucket->visitors += (int) $unique_pageview;
+	}
+
+	private function apply_referrer_totals( string $date, string $host, string $visitor_hash, bool $new_visitor ): void {
+		$bucket = $this->referrer_rollup[ $date ][ $host ] ??= (object) [
+			'pageviews' => 0,
+			'visitors'  => 0,
+		];
+		$bucket->pageviews++;
+
+		if ( $visitor_hash !== '' ) {
+			$seen_key = $date . '|' . $host . '|' . $visitor_hash;
+			if ( ! isset( $this->seen_referrer[ $seen_key ] ) ) {
+				$this->seen_referrer[ $seen_key ] = true;
+				$bucket->visitors++;
+			}
+			return;
+		}
+
+		$bucket->visitors += (int) $new_visitor;
+	}
+
+	private function apply_hour_totals( string $date, int $hour, string $visitor_hash, bool $new_visitor ): void {
+		$hour = max( 0, min( 23, $hour ) );
+
+		$bucket = $this->hour_rollup[ $date ][ $hour ] ??= (object) [
+			'pageviews' => 0,
+			'visitors'  => 0,
+			'hour'      => $hour,
+		];
+		$bucket->pageviews++;
+
+		if ( $visitor_hash !== '' ) {
+			$seen_key = $date . '|' . $hour . '|' . $visitor_hash;
+			if ( ! isset( $this->seen_hour[ $seen_key ] ) ) {
+				$this->seen_hour[ $seen_key ] = true;
+				$bucket->visitors++;
+			}
+			return;
+		}
+
+		$bucket->visitors += (int) $new_visitor;
+	}
+
+	private function apply_post_referrer_totals( string $date, int $post_id, string $host, string $visitor_hash, bool $new_visitor ): void {
+		$key = $post_id . '|' . $host;
+
+		$bucket = $this->post_referrer_rollup[ $date ][ $key ] ??= (object) [
+			'pageviews' => 0,
+			'visitors'  => 0,
+			'post_id'   => $post_id,
+			'host'      => $host,
+		];
+		$bucket->pageviews++;
+
+		if ( $visitor_hash !== '' ) {
+			$seen_key = $date . '|' . $key . '|' . $visitor_hash;
+			if ( ! isset( $this->seen_post_referrer[ $seen_key ] ) ) {
+				$this->seen_post_referrer[ $seen_key ] = true;
+				$bucket->visitors++;
+			}
+			return;
+		}
+
+		$bucket->visitors += (int) $new_visitor;
+	}
+
+	private function apply_device_totals( string $date, string $ua, string $visitor_hash, string $ip ): void {
+		$parsed = UA_Parser::parse( $ua );
+		$key    = $parsed['browser'] . '|' . $parsed['os'] . '|' . $parsed['device_type'];
+
+		$bucket = $this->device_rollup[ $date ][ $key ] ??= (object) [
+			'pageviews'   => 0,
+			'visitors'    => 0,
+			'browser'     => $parsed['browser'],
+			'os'          => $parsed['os'],
+			'device_type' => $parsed['device_type'],
+		];
+		$bucket->pageviews++;
+
+		// For device dedupe we prefer the visitor hash, but fall back to an
+		// IP-derived token — the pre-hash buffer lines didn't carry a hash
+		// at all, and an empty ip would just mean "can't dedupe".
+		$token = $this->dedupe_token( $visitor_hash, $ip );
+		if ( $token === '' ) {
+			return;
+		}
+
+		$seen_key = $date . '|' . $key . '|' . $token;
+		if ( ! isset( $this->seen_device[ $seen_key ] ) ) {
+			$this->seen_device[ $seen_key ] = true;
+			$bucket->visitors++;
+		}
+	}
+
+	private function apply_geo_totals( string $date, string $ip, string $visitor_hash ): void {
+		$country = Geo_Lookup::lookup( $ip );
+
+		$bucket = $this->geo_rollup[ $date ][ $country ] ??= (object) [
+			'pageviews' => 0,
+			'visitors'  => 0,
+		];
+		$bucket->pageviews++;
+
+		// Geo always has an IP by construction, so the fallback token here
+		// is always available.
+		$token    = $this->dedupe_token( $visitor_hash, $ip );
+		$seen_key = $date . '|' . $country . '|' . $token;
+		if ( ! isset( $this->seen_geo[ $seen_key ] ) ) {
+			$this->seen_geo[ $seen_key ] = true;
+			$bucket->visitors++;
+		}
+	}
+
+	/**
+	 * Pick a dedupe token, preferring the server-side visitor hash. Falls
+	 * back to a salted md5 of the IP. Returns '' if neither is available.
+	 */
+	private function dedupe_token( string $visitor_hash, string $ip ): string {
+		if ( $visitor_hash !== '' ) {
+			return $visitor_hash;
+		}
+		if ( $ip !== '' ) {
+			return md5( 'vireo_' . $ip );
+		}
+		return '';
+	}
+
+	// -----------------------------------------------------------------------
+	//  DB write phase
+	// -----------------------------------------------------------------------
+
+	private function flush_to_db(): void {
+		$this->write_site_rollup();
+		$this->write_post_rollup();
+		$this->write_referrer_rollup();
+		$this->write_geo_rollup();
+		$this->write_device_rollup();
+		$this->write_event_rollup();
+		$this->write_goal_rollup();
+		$this->write_hour_rollup();
+		$this->write_post_referrer_rollup();
+	}
+
+	private function reset_state(): void {
+		$this->site_rollup          = [];
+		$this->post_rollup          = [];
+		$this->referrer_rollup      = [];
+		$this->geo_rollup           = [];
+		$this->device_rollup        = [];
+		$this->event_rollup         = [];
+		$this->goal_rollup          = [];
+		$this->hour_rollup          = [];
+		$this->post_referrer_rollup = [];
+
+		$this->seen_site          = [];
+		$this->seen_post          = [];
+		$this->seen_referrer      = [];
+		$this->seen_geo           = [];
+		$this->seen_device        = [];
+		$this->seen_event         = [];
+		$this->seen_goal          = [];
+		$this->seen_hour          = [];
+		$this->seen_post_referrer = [];
+	}
+
+	private function write_site_rollup(): void {
+		global $wpdb;
+		if ( $this->site_rollup === [] ) {
+			return;
+		}
+
+		$table = $wpdb->prefix . 'va_site_stats';
+
+		foreach ( $this->site_rollup as $date => $bucket ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator writes, cache not applicable
+			$wpdb->query(
+				$wpdb->prepare(
+					'INSERT INTO %i (date, pageviews, visitors) VALUES (%s, %d, %d)
+					ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)',
+					$table,
+					$date,
+					$bucket->pageviews,
+					$bucket->visitors
+				)
+			);
+		}
+	}
+
+	private function write_post_rollup(): void {
+		global $wpdb;
+		if ( $this->post_rollup === [] ) {
+			return;
+		}
+
+		$upserter = new Upserter( 'paths', 'path' );
+		$table    = $wpdb->prefix . 'va_post_stats';
+
+		foreach ( $this->post_rollup as $date => $by_path ) {
+			$path_ids = $upserter->upsert( array_keys( $by_path ) );
+
+			$bind = [];
+			$rows = 0;
+			foreach ( $by_path as $path => $bucket ) {
+				if ( ! isset( $path_ids[ $path ] ) ) {
+					continue;
+				}
+				$bind[] = $date;
+				$bind[] = (int) $bucket->post_id;
+				$bind[] = (int) $path_ids[ $path ];
+				$bind[] = (int) $bucket->pageviews;
+				$bind[] = (int) $bucket->visitors;
+				$rows++;
+			}
+			if ( $rows === 0 ) {
+				continue;
+			}
+
+			// $values_sql is composed from literal placeholder tuples — safe for
+			// $wpdb->prepare() even though the sniffer can't prove it.
+			$values_sql = implode( ',', array_fill( 0, $rows, '(%s,%d,%d,%d,%d)' ) );
+			$sql        = "INSERT INTO %i (date, post_id, path_id, pageviews, visitors) VALUES {$values_sql}
+				ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)";
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- safe; SQL composed from literal placeholders
+			$wpdb->query( $wpdb->prepare( $sql, array_merge( [ $table ], $bind ) ) );
+		}
+	}
+
+	private function write_referrer_rollup(): void {
+		global $wpdb;
+		if ( $this->referrer_rollup === [] ) {
+			return;
+		}
+
+		$upserter = new Upserter( 'referrer_urls', 'url' );
+		$table    = $wpdb->prefix . 'va_referrer_stats';
+
+		foreach ( $this->referrer_rollup as $date => $by_host ) {
+			$url_ids = $upserter->upsert( array_keys( $by_host ) );
+
+			$bind = [];
+			$rows = 0;
+			foreach ( $by_host as $host => $bucket ) {
+				if ( ! isset( $url_ids[ $host ] ) ) {
+					continue;
+				}
+				$bind[] = $date;
+				$bind[] = (int) $url_ids[ $host ];
+				$bind[] = (int) $bucket->pageviews;
+				$bind[] = (int) $bucket->visitors;
+				$rows++;
+			}
+			if ( $rows === 0 ) {
+				continue;
+			}
+
+			// $values_sql is composed from literal placeholder tuples — safe for
+			// $wpdb->prepare() even though the sniffer can't prove it.
+			$values_sql = implode( ',', array_fill( 0, $rows, '(%s,%d,%d,%d)' ) );
+			$sql        = "INSERT INTO %i (date, url_id, pageviews, visitors) VALUES {$values_sql}
+				ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)";
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- safe; SQL composed from literal placeholders
+			$wpdb->query( $wpdb->prepare( $sql, array_merge( [ $table ], $bind ) ) );
+		}
+	}
+
+	private function write_geo_rollup(): void {
+		global $wpdb;
+		if ( $this->geo_rollup === [] ) {
+			return;
+		}
+
+		$table = $wpdb->prefix . 'va_geo_stats';
+
+		foreach ( $this->geo_rollup as $date => $by_country ) {
+			foreach ( $by_country as $country => $bucket ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator writes, cache not applicable
+				$wpdb->query(
+					$wpdb->prepare(
+						'INSERT INTO %i (date, country_code, pageviews, visitors) VALUES (%s, %s, %d, %d)
+						ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)',
+						$table,
+						$date,
+						$country,
+						$bucket->pageviews,
+						$bucket->visitors
+					)
+				);
+			}
+		}
+	}
+
+	private function write_event_rollup(): void {
+		global $wpdb;
+		if ( $this->event_rollup === [] ) {
+			return;
+		}
+
+		$table = $wpdb->prefix . 'va_event_stats';
+
+		foreach ( $this->event_rollup as $date => $by_key ) {
+			foreach ( $by_key as $bucket ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator writes, cache not applicable
+				$wpdb->query(
+					$wpdb->prepare(
+						'INSERT INTO %i (date, event_name, event_value, count, unique_count) VALUES (%s, %s, %s, %d, %d)
+						ON DUPLICATE KEY UPDATE count = count + VALUES(count), unique_count = unique_count + VALUES(unique_count)',
+						$table,
+						$date,
+						$bucket->name,
+						$bucket->value,
+						$bucket->count,
+						$bucket->unique_count
+					)
+				);
+			}
+		}
+	}
+
+	private function write_goal_rollup(): void {
+		global $wpdb;
+		if ( $this->goal_rollup === [] ) {
+			return;
+		}
+
+		// Goal_completions table is owned by the Pro Goals feature; if Pro
+		// isn't active the table doesn't exist and the rollup is moot. Guard
+		// rather than fatal so a license lapse doesn't break aggregation.
+		$table = $wpdb->prefix . 'va_goal_completions';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe, uncacheable
+		$exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) );
+		if ( $exists !== $table ) {
+			return;
+		}
+
+		foreach ( $this->goal_rollup as $date => $by_goal ) {
+			foreach ( $by_goal as $goal_id => $bucket ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator writes, cache not applicable
+				$wpdb->query(
+					$wpdb->prepare(
+						'INSERT INTO %i (date, goal_id, completions, unique_completions, total_value)
+						VALUES (%s, %d, %d, %d, %f)
+						ON DUPLICATE KEY UPDATE
+							completions = completions + VALUES(completions),
+							unique_completions = unique_completions + VALUES(unique_completions),
+							total_value = total_value + VALUES(total_value)',
+						$table,
+						$date,
+						(int) $goal_id,
+						(int) $bucket->completions,
+						(int) $bucket->unique_completions,
+						(float) $bucket->total_value
+					)
+				);
+			}
+		}
+	}
+
+	private function write_hour_rollup(): void {
+		global $wpdb;
+		if ( $this->hour_rollup === [] ) {
+			return;
+		}
+
+		$table = $wpdb->prefix . 'va_hour_stats';
+		// Older installs that haven't run the migration yet won't have this
+		// table. Skip silently rather than error-log-spam — the upgrade path
+		// creates it on next admin load.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe, uncacheable
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
+			return;
+		}
+
+		foreach ( $this->hour_rollup as $date => $by_hour ) {
+			foreach ( $by_hour as $bucket ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator writes, cache not applicable
+				$wpdb->query(
+					$wpdb->prepare(
+						'INSERT INTO %i (date, hour, pageviews, visitors) VALUES (%s, %d, %d, %d)
+						ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)',
+						$table,
+						$date,
+						(int) $bucket->hour,
+						(int) $bucket->pageviews,
+						(int) $bucket->visitors
+					)
+				);
+			}
+		}
+	}
+
+	private function write_post_referrer_rollup(): void {
+		global $wpdb;
+		if ( $this->post_referrer_rollup === [] ) {
+			return;
+		}
+
+		$table = $wpdb->prefix . 'va_post_referrer_stats';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe, uncacheable
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
+			return;
+		}
+
+		$upserter = new Upserter( 'referrer_urls', 'url' );
+
+		foreach ( $this->post_referrer_rollup as $date => $by_key ) {
+			$hosts = [];
+			foreach ( $by_key as $bucket ) {
+				$hosts[ $bucket->host ] = true;
+			}
+			$url_ids = $upserter->upsert( array_keys( $hosts ) );
+
+			$bind = [];
+			$rows = 0;
+			foreach ( $by_key as $bucket ) {
+				if ( ! isset( $url_ids[ $bucket->host ] ) ) {
+					continue;
+				}
+				$bind[] = $date;
+				$bind[] = (int) $bucket->post_id;
+				$bind[] = (int) $url_ids[ $bucket->host ];
+				$bind[] = (int) $bucket->pageviews;
+				$bind[] = (int) $bucket->visitors;
+				$rows++;
+			}
+			if ( $rows === 0 ) {
+				continue;
+			}
+
+			$values_sql = implode( ',', array_fill( 0, $rows, '(%s,%d,%d,%d,%d)' ) );
+			$sql        = "INSERT INTO %i (date, post_id, url_id, pageviews, visitors) VALUES {$values_sql}
+				ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)";
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- safe; SQL composed from literal placeholders
+			$wpdb->query( $wpdb->prepare( $sql, array_merge( [ $table ], $bind ) ) );
+		}
+	}
+
+	private function write_device_rollup(): void {
+		global $wpdb;
+		if ( $this->device_rollup === [] ) {
+			return;
+		}
+
+		$table = $wpdb->prefix . 'va_device_stats';
+
+		foreach ( $this->device_rollup as $date => $by_key ) {
+			foreach ( $by_key as $bucket ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator writes, cache not applicable
+				$wpdb->query(
+					$wpdb->prepare(
+						'INSERT INTO %i (date, browser, os, device_type, pageviews, visitors) VALUES (%s, %s, %s, %s, %d, %d)
+						ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)',
+						$table,
+						$date,
+						$bucket->browser,
+						$bucket->os,
+						$bucket->device_type,
+						$bucket->pageviews,
+						$bucket->visitors
+					)
+				);
+			}
+		}
+	}
+
+	// -----------------------------------------------------------------------
+	//  Normalization helpers
+	// -----------------------------------------------------------------------
+
+	/**
+	 * Trim a raw request path down to something suitable for the `paths`
+	 * table:
+	 *   - strip the fragment (`#…`)
+	 *   - strip query params except a short allowlist (p, cat, page_id, …)
+	 *   - strip the WP subdirectory prefix if any
+	 *   - fold `/amp/` suffix to the canonical URL
+	 *
+	 * The query-var allowlist is filterable via `vireo_allowed_query_vars` for
+	 * sites that use custom rewrite params they care to preserve.
+	 */
+	private static function canonicalize_path( string $raw ): string {
+		$path = $raw;
+
+		$fragment_pos = strpos( $path, '#' );
+		if ( $fragment_pos !== false ) {
+			$path = substr( $path, 0, $fragment_pos );
+		}
+
+		$qpos = strpos( $path, '?' );
+		if ( $qpos !== false ) {
+			$query_string = substr( $path, $qpos + 1 );
+			$path         = substr( $path, 0, $qpos + 1 );
+
+			$parsed = [];
+			parse_str( $query_string, $parsed );
+
+			$allowed_keys = (array) apply_filters(
+				'vireo_allowed_query_vars',
+				[ 'page_id', 'p', 'tag', 'cat', 'product', 'attachment_id' ]
+			);
+			$kept         = array_intersect_key( $parsed, array_flip( $allowed_keys ) );
+
+			$path  = rtrim( $path . http_build_query( $kept ), '?' );
+		}
+
+		$home_prefix = wp_parse_url( home_url( '' ), PHP_URL_PATH );
+		if ( $home_prefix && $home_prefix !== '/' && str_starts_with( $path, $home_prefix ) ) {
+			$path = substr( $path, strlen( $home_prefix ) );
+		}
+
+		if ( str_ends_with( $path, '/amp/' ) ) {
+			$path = substr( $path, 0, -4 );
+		}
+
+		return $path;
+	}
+
+	/**
+	 * Turn a referrer URL into a bare host (lowercase, sans www). Returns ''
+	 * for empty input or anything that won't parse.
+	 */
+	private static function canonicalize_referrer( string $raw ): string {
+		if ( $raw === '' ) {
+			return '';
+		}
+
+		$parts = wp_parse_url( $raw );
+		if ( ! is_array( $parts ) || empty( $parts['host'] ) ) {
+			return '';
+		}
+
+		$host = strtolower( (string) $parts['host'] );
+		if ( str_starts_with( $host, 'www.' ) ) {
+			$host = substr( $host, 4 );
+		}
+		return $host;
+	}
+}

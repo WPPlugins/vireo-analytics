@@ -1,0 +1,179 @@
+<?php
+/**
+ * Frontend tracking script injector.
+ *
+ * Enqueues a tiny external tracker on the front end. It POSTs to admin-ajax
+ * (action=vireo_collect) once per page load via navigator.sendBeacon() with a
+ * fetch keepalive fallback. The dynamic per-request config (URL, current
+ * path, post id) and the auto-event toggle flags are injected via
+ * wp_add_inline_script() before the external file runs.
+ */
+
+namespace VireoAnalytics;
+
+defined( 'ABSPATH' ) || exit;
+
+final class Script_Loader {
+
+	private const SCRIPT_HANDLE = 'va-tracker';
+
+	private static ?self $instance = null;
+
+	public static function instance(): self {
+		if ( null === self::$instance ) {
+			self::$instance = new self();
+		}
+		return self::$instance;
+	}
+
+	private function __construct() {
+		// Frontend only — never inject on admin/login.
+		if ( is_admin() ) {
+			return;
+		}
+		// Late priority so the tracker enqueue happens after themes/plugins
+		// have wired their own assets. WP still emits everything together at
+		// wp_print_footer_scripts.
+		add_action( 'wp_enqueue_scripts', [ $this, 'enqueue_tracker' ], 99 );
+	}
+
+	/**
+	 * Enqueue the external tracker + inject the per-request dynamic config.
+	 * Filter-, bot-, exclusion-gated identically to the previous inline
+	 * implementation; if any gate trips, we don't enqueue at all so the
+	 * tracker file is never even fetched.
+	 */
+	public function enqueue_tracker(): void {
+		if ( ! $this->should_track() ) {
+			return;
+		}
+
+		$settings = vireo_get_settings();
+
+		$ua = isset( $_SERVER['HTTP_USER_AGENT'] )
+			? sanitize_text_field( wp_unslash( (string) $_SERVER['HTTP_USER_AGENT'] ) )
+			: '';
+
+		// Server-side bot filter — don't even print the script for bots.
+		// Saves the HTTP round-trip and keeps server logs cleaner.
+		if ( class_exists( Bot_Filter::class ) && Bot_Filter::is_bot_request( $ua, $_SERVER ) ) {
+			return;
+		}
+
+		$path = isset( $_SERVER['REQUEST_URI'] )
+			? sanitize_text_field( wp_unslash( (string) $_SERVER['REQUEST_URI'] ) )
+			: '';
+		$path = (string) wp_parse_url( $path, PHP_URL_PATH );
+		if ( '' === $path ) {
+			$path = '/';
+		}
+		if ( function_exists( 'vireo_path_matches_rules' ) ) {
+			$excluded_paths = vireo_parse_lines( (string) ( $settings['excluded_paths'] ?? '' ) );
+			if ( $excluded_paths && vireo_path_matches_rules( $path, $excluded_paths ) ) {
+				return;
+			}
+		}
+
+		$post_id = is_singular() ? (int) get_queried_object_id() : 0;
+
+		$config = [
+			'url'    => esc_url_raw( admin_url( 'admin-ajax.php' ) ),
+			'path'   => $path,
+			'postId' => $post_id,
+		];
+
+		$auto_events = $this->resolve_auto_events( $settings );
+
+		// JSON_HEX_* flags so the encoded blob can't break out of the <script>
+		// tag even if a config value ever contains quotes or ampersands.
+		$config_json = wp_json_encode( $config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
+		if ( false === $config_json ) {
+			return;
+		}
+
+		// Register + enqueue the external tracker. The queue stub on
+		// `window.vireo` plus the dynamic config + auto-event flags are
+		// injected with `before` position so they're guaranteed to run
+		// before tracker.js executes.
+		$ver = (int) @filemtime( VIREO_DIR . 'assets/js/tracker.js' ) ?: VIREO_VERSION;
+		wp_register_script(
+			self::SCRIPT_HANDLE,
+			VIREO_URL . 'assets/js/tracker.js',
+			[],
+			$ver,
+			true
+		);
+
+		// Queue stub — lets earlier-in-page la('event', …) calls queue until
+		// tracker.js boots and drains them. Mirrors the previous inline shim.
+		$stub = 'window.vireo=window.vireo||function(){(window.vireo.q=window.vireo.q||[]).push(arguments)};';
+
+		$inline = $stub . 'window.vireoTracker=' . $config_json . ';';
+		if ( null !== $auto_events ) {
+			$flags_json = wp_json_encode( $auto_events, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
+			if ( false !== $flags_json ) {
+				$inline .= 'window.vireoAutoEvents=' . $flags_json . ';';
+			}
+		}
+
+		wp_add_inline_script( self::SCRIPT_HANDLE, $inline, 'before' );
+		wp_enqueue_script( self::SCRIPT_HANDLE );
+	}
+
+	/**
+	 * Resolve which auto-event handlers should run for this request. Returns
+	 * null when every handler is off — tracker.js skips the entire delegation
+	 * block in that case.
+	 *
+	 * @param array<string,mixed> $settings
+	 * @return array<string,mixed>|null
+	 */
+	private function resolve_auto_events( array $settings ): ?array {
+		$pro_on = (bool) apply_filters( 'vireo_pro_is_active', false );
+
+		$downloads = ! empty( $settings['auto_event_downloads'] );
+		$forms     = ! empty( $settings['auto_event_forms'] );
+		$mailto    = ! empty( $settings['auto_event_mailto'] );
+		$tel       = ! empty( $settings['auto_event_tel'] );
+		// Pro's Outbound_Tracker writes to a dedicated table when active —
+		// skip the Free handler to avoid double-fires.
+		$outbound = ! empty( $settings['auto_event_outbound'] ) && ! $pro_on;
+
+		if ( ! $downloads && ! $forms && ! $mailto && ! $tel && ! $outbound ) {
+			return null;
+		}
+
+		return [
+			'dl'   => $downloads,
+			'fm'   => $forms,
+			'ml'   => $mailto,
+			'tl'   => $tel,
+			'ob'   => $outbound,
+			// File-extension regex surfaced to JS so admins can override via
+			// the vireo_auto_event_download_exts filter without patching JS.
+			'exts' => (string) apply_filters(
+				'vireo_auto_event_download_exts',
+				'pdf|zip|rar|7z|doc|docx|xls|xlsx|ppt|pptx|csv|mp3|mp4|mov|wav|dmg|pkg|exe|apk'
+			),
+		];
+	}
+
+	/**
+	 * Filter-gate for deciding whether to enqueue the script at all. Site
+	 * owners can override via the `vireo_load_tracking_script` filter.
+	 */
+	private function should_track(): bool {
+		if ( is_preview() || is_feed() || is_robots() || is_trackback() ) {
+			return false;
+		}
+
+		$settings = vireo_get_settings();
+
+		// Logged-in admin check — match the existing Bot_Filter convention.
+		if ( ! empty( $settings['exclude_logged_in_admins'] ) && is_user_logged_in() && current_user_can( 'manage_options' ) ) {
+			return false;
+		}
+
+		return (bool) apply_filters( 'vireo_load_tracking_script', true );
+	}
+}

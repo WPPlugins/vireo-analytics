@@ -1,0 +1,405 @@
+<?php
+/**
+ * Vireo Analytics → Settings page markup.
+ *
+ * Expected in scope (provided by Settings::render_page):
+ *   $settings  array  Merged settings from vireo_get_settings().
+ *   $mmdb_path string Expected absolute path to the MMDB file.
+ *   $mmdb_ok   bool   Whether the MMDB file is installed + readable.
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside a render method; locals are method-scoped at runtime, not true globals.
+use VireoAnalytics\Settings;
+use VireoAnalytics\Email_Reports;
+use VireoAnalytics\Retention;
+use VireoAnalytics\CSV_Export;
+
+$day_labels = [
+	1 => __( 'Monday', 'vireo-analytics' ),
+	2 => __( 'Tuesday', 'vireo-analytics' ),
+	3 => __( 'Wednesday', 'vireo-analytics' ),
+	4 => __( 'Thursday', 'vireo-analytics' ),
+	5 => __( 'Friday', 'vireo-analytics' ),
+	6 => __( 'Saturday', 'vireo-analytics' ),
+	7 => __( 'Sunday', 'vireo-analytics' ),
+];
+
+$recipients_default = get_option( 'admin_email' );
+$recipients_value   = (string) ( $settings['email_recipients'] ?? '' );
+
+// Surface the result of a Send-test redirect. The redirect (from a
+// nonce-checked handler) stamps `_vrn`; honor the notice only when it verifies.
+$test_nonce = isset( $_GET['_vrn'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['_vrn'] ) ) : '';
+$test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'vireo_test_email_result' ) && isset( $_GET['vireo_test_email'] ) )
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified on the line above
+	? sanitize_text_field( wp_unslash( (string) $_GET['vireo_test_email'] ) )
+	: '';
+?>
+<div class="wrap va-root va-settings">
+
+	<h1><?php esc_html_e( 'Vireo Analytics Settings', 'vireo-analytics' ); ?></h1>
+
+	<?php settings_errors( Settings::OPTION_KEY ); ?>
+
+	<?php if ( 'ok' === $test_flag ) : ?>
+		<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Test email sent.', 'vireo-analytics' ); ?></p></div>
+	<?php elseif ( 'fail' === $test_flag ) : ?>
+		<div class="notice notice-error is-dismissible"><p><?php esc_html_e( 'Test email failed. Check wp_mail() configuration and error logs.', 'vireo-analytics' ); ?></p></div>
+	<?php elseif ( 'missing' === $test_flag ) : ?>
+		<div class="notice notice-error is-dismissible"><p><?php esc_html_e( 'Email reports class is not loaded.', 'vireo-analytics' ); ?></p></div>
+	<?php endif; ?>
+
+	<form method="post" action="options.php" novalidate>
+		<?php settings_fields( 'vireo_settings_group' ); ?>
+
+		<h2 class="va-section-title"><?php esc_html_e( 'General', 'vireo-analytics' ); ?></h2>
+		<table class="form-table" role="presentation">
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Track logged-in admins', 'vireo-analytics' ); ?></th>
+				<td>
+					<label>
+						<input type="checkbox" name="vireo_settings[track_logged_in_admins]" value="1" <?php checked( ! empty( $settings['track_logged_in_admins'] ) ); ?> />
+						<?php esc_html_e( 'Count pageviews from users who can manage options.', 'vireo-analytics' ); ?>
+					</label>
+					<p class="description"><?php esc_html_e( 'Off by default so your own browsing does not pollute the stats.', 'vireo-analytics' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="va_retention_days"><?php esc_html_e( 'Data retention', 'vireo-analytics' ); ?></label></th>
+				<td>
+					<?php
+					$retention_current = (int) ( $settings['retention_days'] ?? 730 );
+					$retention_presets = class_exists( Retention::class ) ? Retention::presets() : [ 730 => __( '2 years', 'vireo-analytics' ) ];
+					$db_usage          = class_exists( Retention::class ) ? Retention::database_usage() : [ 'mb' => 0.0, 'table_count' => 0 ];
+					// If the stored value isn't one of the presets, include it as
+					// a "Custom (N days)" option so the dropdown round-trips.
+					$has_preset = array_key_exists( $retention_current, $retention_presets );
+					?>
+					<select id="va_retention_days" name="vireo_settings[retention_days]">
+						<?php foreach ( $retention_presets as $days => $label ) : ?>
+							<option value="<?php echo (int) $days; ?>" <?php selected( $retention_current, $days ); ?>><?php echo esc_html( $label ); ?></option>
+						<?php endforeach; ?>
+						<?php if ( ! $has_preset ) : ?>
+							<option value="<?php echo (int) $retention_current; ?>" selected>
+								<?php
+								/* translators: %d: number of days. */
+								echo esc_html( sprintf( __( 'Custom (%d days)', 'vireo-analytics' ), (int) $retention_current ) );
+								?>
+							</option>
+						<?php endif; ?>
+					</select>
+					<p class="description">
+						<?php esc_html_e( 'Rows in daily rollup tables older than this are purged by a daily cron job.', 'vireo-analytics' ); ?>
+						<br />
+						<?php
+						/* translators: 1: disk usage in MB, 2: number of tables. */
+						echo esc_html( sprintf( __( 'Current usage: %1$s MB across %2$d analytics tables.', 'vireo-analytics' ), number_format_i18n( (float) $db_usage['mb'], 1 ), (int) $db_usage['table_count'] ) );
+						?>
+					</p>
+				</td>
+			</tr>
+		</table>
+
+		<h2 class="va-section-title"><?php esc_html_e( 'Exclusions', 'vireo-analytics' ); ?></h2>
+		<p class="description"><?php esc_html_e( 'Skip pageviews from known bots, your own IPs, or internal paths. Bot UAs are filtered automatically; these rules run on top.', 'vireo-analytics' ); ?></p>
+		<table class="form-table" role="presentation">
+			<tr>
+				<th scope="row"><label for="va_excluded_ips"><?php esc_html_e( 'Excluded IPs / CIDR', 'vireo-analytics' ); ?></label></th>
+				<td>
+					<textarea id="va_excluded_ips" name="vireo_settings[excluded_ips]" rows="4" cols="50" class="large-text code" placeholder="203.0.113.42&#10;198.51.100.0/24"><?php echo esc_textarea( (string) $settings['excluded_ips'] ); ?></textarea>
+					<p class="description"><?php esc_html_e( 'One entry per line. IPv4, IPv6, and CIDR ranges are supported.', 'vireo-analytics' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="va_excluded_paths"><?php esc_html_e( 'Excluded paths', 'vireo-analytics' ); ?></label></th>
+				<td>
+					<textarea id="va_excluded_paths" name="vireo_settings[excluded_paths]" rows="4" cols="50" class="large-text code" placeholder="/wp-admin/*&#10;/wp-login.php"><?php echo esc_textarea( (string) $settings['excluded_paths'] ); ?></textarea>
+					<p class="description"><?php echo wp_kses( __( 'One path pattern per line. Use <code>*</code> for any chars except <code>/</code>, <code>**</code> for any chars.', 'vireo-analytics' ), [ 'code' => [] ] ); ?></p>
+				</td>
+			</tr>
+		</table>
+
+		<h2 class="va-section-title"><?php esc_html_e( 'Geo-location', 'vireo-analytics' ); ?></h2>
+		<table class="form-table" role="presentation">
+			<tr>
+				<th scope="row"><?php esc_html_e( 'MaxMind database', 'vireo-analytics' ); ?></th>
+				<td>
+					<?php if ( $mmdb_ok ) : ?>
+						<span class="va-status va-status--ok"><?php esc_html_e( 'Found', 'vireo-analytics' ); ?></span>
+						<p class="description"><?php esc_html_e( 'Country lookups are running against your local GeoLite2-Country database.', 'vireo-analytics' ); ?></p>
+					<?php else : ?>
+						<span class="va-status va-status--missing"><?php esc_html_e( 'Missing', 'vireo-analytics' ); ?></span>
+						<p class="description"><?php esc_html_e( 'Until the file is installed, every lookup records XX (unknown).', 'vireo-analytics' ); ?></p>
+					<?php endif; ?>
+					<p class="description">
+						<?php esc_html_e( 'Expected path:', 'vireo-analytics' ); ?>
+						<code><?php echo esc_html( $mmdb_path ); ?></code>
+					</p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Setup', 'vireo-analytics' ); ?></th>
+				<td>
+					<ol class="va-setup-list">
+						<li><?php echo wp_kses( __( 'Create a free account at <a href="https://www.maxmind.com/en/geolite2/signup" target="_blank" rel="noopener">maxmind.com</a> and generate a license key.', 'vireo-analytics' ), [ 'a' => [ 'href' => [], 'target' => [], 'rel' => [] ] ] ); ?></li>
+						<li><?php echo wp_kses( __( 'Download <code>GeoLite2-Country.mmdb</code> (the Country edition is enough).', 'vireo-analytics' ), [ 'code' => [] ] ); ?></li>
+						<li>
+							<?php
+							/* translators: %s: filesystem path. */
+							echo wp_kses( sprintf( __( 'Upload it to <code>%s/</code> on this server.', 'vireo-analytics' ), esc_html( dirname( $mmdb_path ) ) ), [ 'code' => [] ] );
+							?>
+						</li>
+					</ol>
+					<p class="description"><?php esc_html_e( 'MaxMind\'s terms prohibit automatic downloads, so installation is manual. Once the file is in place this status flips to green on the next page load.', 'vireo-analytics' ); ?></p>
+				</td>
+			</tr>
+		</table>
+
+		<?php $pro_active = (bool) apply_filters( 'vireo_pro_is_active', false ); ?>
+		<h2 class="va-section-title"><?php esc_html_e( 'Auto-events', 'vireo-analytics' ); ?></h2>
+		<p class="description"><?php esc_html_e( 'Automatically track common interactions without writing custom JS. Each option enables a delegated listener on the page that fires an event through the standard pipeline.', 'vireo-analytics' ); ?></p>
+		<table class="form-table" role="presentation">
+			<tr>
+				<th scope="row"><?php esc_html_e( 'File downloads', 'vireo-analytics' ); ?></th>
+				<td>
+					<label>
+						<input type="checkbox" name="vireo_settings[auto_event_downloads]" value="1" <?php checked( ! empty( $settings['auto_event_downloads'] ) ); ?> />
+						<?php esc_html_e( 'Record clicks on links to files (PDF, ZIP, DOC, MP3, MP4, etc.).', 'vireo-analytics' ); ?>
+					</label>
+					<p class="description"><?php esc_html_e( 'Fires a "download" event with the filename as the value.', 'vireo-analytics' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Form submissions', 'vireo-analytics' ); ?></th>
+				<td>
+					<label>
+						<input type="checkbox" name="vireo_settings[auto_event_forms]" value="1" <?php checked( ! empty( $settings['auto_event_forms'] ) ); ?> />
+						<?php esc_html_e( 'Record every form submit.', 'vireo-analytics' ); ?>
+					</label>
+					<p class="description"><?php esc_html_e( 'Fires a "form_submit" event with the form id, name, or action URL.', 'vireo-analytics' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Email links', 'vireo-analytics' ); ?></th>
+				<td>
+					<label>
+						<input type="checkbox" name="vireo_settings[auto_event_mailto]" value="1" <?php checked( ! empty( $settings['auto_event_mailto'] ) ); ?> />
+						<?php esc_html_e( 'Record clicks on mailto: links.', 'vireo-analytics' ); ?>
+					</label>
+					<p class="description"><?php esc_html_e( 'The address is masked (only the @domain part is logged) to avoid storing raw PII.', 'vireo-analytics' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Phone links', 'vireo-analytics' ); ?></th>
+				<td>
+					<label>
+						<input type="checkbox" name="vireo_settings[auto_event_tel]" value="1" <?php checked( ! empty( $settings['auto_event_tel'] ) ); ?> />
+						<?php esc_html_e( 'Record clicks on tel: links.', 'vireo-analytics' ); ?>
+					</label>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Outbound links', 'vireo-analytics' ); ?></th>
+				<td>
+					<label<?php echo $pro_active ? ' style="opacity:.55;"' : ''; ?>>
+						<input type="checkbox" name="vireo_settings[auto_event_outbound]" value="1" <?php checked( ! empty( $settings['auto_event_outbound'] ) ); ?> <?php disabled( $pro_active ); ?> />
+						<?php esc_html_e( 'Record clicks on links to external domains.', 'vireo-analytics' ); ?>
+					</label>
+					<?php if ( $pro_active ) : ?>
+						<p class="description"><?php esc_html_e( 'Handled by the Pro Outbound Tracker (dedicated table + richer reporting). This Free-tier handler is disabled to prevent double-counting.', 'vireo-analytics' ); ?></p>
+					<?php else : ?>
+						<p class="description"><?php esc_html_e( 'Fires an "outbound" event with the external host as the value.', 'vireo-analytics' ); ?></p>
+					<?php endif; ?>
+				</td>
+			</tr>
+		</table>
+
+		<?php
+		$tz_label = function_exists( 'wp_timezone_string' ) ? wp_timezone_string() : 'UTC';
+		?>
+		<h2 class="va-section-title"><?php esc_html_e( 'Weekly email digest', 'vireo-analytics' ); ?></h2>
+		<p class="description"><?php esc_html_e( 'A plain, data-only snapshot of the last seven days — top pages, referrers, and country mix. No LLM, no external calls.', 'vireo-analytics' ); ?></p>
+		<table class="form-table" role="presentation">
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Enable', 'vireo-analytics' ); ?></th>
+				<td>
+					<label>
+						<input type="checkbox" name="vireo_settings[email_enabled]" value="1" <?php checked( ! empty( $settings['email_enabled'] ) ); ?> />
+						<?php esc_html_e( 'Send the weekly digest', 'vireo-analytics' ); ?>
+					</label>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="va_email_recipients"><?php esc_html_e( 'Recipients', 'vireo-analytics' ); ?></label></th>
+				<td>
+					<textarea id="va_email_recipients" name="vireo_settings[email_recipients]" rows="3" cols="50" class="large-text code" placeholder="<?php echo esc_attr( (string) $recipients_default ); ?>"><?php echo esc_textarea( $recipients_value ); ?></textarea>
+					<p class="description">
+						<?php
+						/* translators: %s: site admin email. */
+						echo esc_html( sprintf( __( 'One email per line. Leave blank to fall back to the site admin (%s).', 'vireo-analytics' ), (string) $recipients_default ) );
+						?>
+					</p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="va_email_day"><?php esc_html_e( 'Day', 'vireo-analytics' ); ?></label></th>
+				<td>
+					<select id="va_email_day" name="vireo_settings[email_day]">
+						<?php foreach ( $day_labels as $d => $label ) : ?>
+							<option value="<?php echo (int) $d; ?>" <?php selected( (int) $settings['email_day'], $d ); ?>><?php echo esc_html( $label ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="va_email_hour"><?php esc_html_e( 'Hour', 'vireo-analytics' ); ?></label></th>
+				<td>
+					<select id="va_email_hour" name="vireo_settings[email_hour]">
+						<?php for ( $h = 0; $h <= 23; $h++ ) : ?>
+							<option value="<?php echo (int) $h; ?>" <?php selected( (int) $settings['email_hour'], $h ); ?>><?php echo esc_html( sprintf( '%02d:00', $h ) ); ?></option>
+						<?php endfor; ?>
+					</select>
+					<p class="description">
+						<?php
+						/* translators: %s: site timezone string. */
+						echo esc_html( sprintf( __( 'Site timezone (%s).', 'vireo-analytics' ), $tz_label ) );
+						?>
+					</p>
+				</td>
+			</tr>
+		</table>
+
+		<?php submit_button( __( 'Save settings', 'vireo-analytics' ) ); ?>
+	</form>
+
+	<hr class="va-divider">
+
+	<h2 class="va-section-title"><?php esc_html_e( 'Import data', 'vireo-analytics' ); ?></h2>
+	<p class="description">
+		<?php esc_html_e( 'Bring your history into Vireo Analytics in a single click. Importing is non-destructive — your source data is not modified.', 'vireo-analytics' ); ?>
+	</p>
+	<p>
+		<a class="button" href="<?php echo esc_url( add_query_arg( 'page', \VireoAnalytics\Import_Controller::PAGE_KOKO, admin_url( 'admin.php' ) ) ); ?>">
+			<?php esc_html_e( 'Import from Koko Analytics', 'vireo-analytics' ); ?>
+		</a>
+		<a class="button" href="<?php echo esc_url( add_query_arg( 'page', \VireoAnalytics\Import_Controller::PAGE_JETPACK, admin_url( 'admin.php' ) ) ); ?>">
+			<?php esc_html_e( 'Import from Jetpack Stats', 'vireo-analytics' ); ?>
+		</a>
+	</p>
+
+	<hr class="va-divider">
+
+	<h2 class="va-section-title"><?php esc_html_e( 'REST API', 'vireo-analytics' ); ?></h2>
+	<p class="description">
+		<?php esc_html_e( 'Read-only endpoints under /wp-json/vireo-analytics/v1. Authenticate with WordPress Application Passwords or a logged-in session nonce. Requires the view_vireo_analytics capability.', 'vireo-analytics' ); ?>
+	</p>
+	<?php
+	$rest_base = esc_url( rest_url( \VireoAnalytics\REST_API::NAMESPACE ) );
+	$rest_example_start = gmdate( 'Y-m-d', strtotime( '-29 days' ) );
+	$rest_example_end   = gmdate( 'Y-m-d' );
+	?>
+	<table class="form-table" role="presentation">
+		<tr>
+			<th scope="row"><?php esc_html_e( 'Base URL', 'vireo-analytics' ); ?></th>
+			<td>
+				<code class="va-code-block"><?php echo esc_html( $rest_base ); ?></code>
+			</td>
+		</tr>
+		<tr>
+			<th scope="row"><?php esc_html_e( 'Endpoints', 'vireo-analytics' ); ?></th>
+			<td>
+				<ul class="va-rest-endpoints">
+					<li><code>GET /stats/totals?start=YYYY-MM-DD&amp;end=YYYY-MM-DD</code></li>
+					<li><code>GET /stats/daily?start=...&amp;end=...</code></li>
+					<li><code>GET /stats/top-pages?start=...&amp;end=...&amp;limit=10</code></li>
+					<li><code>GET /stats/top-referrers?start=...&amp;end=...&amp;limit=10</code></li>
+					<li><code>GET /stats/countries?start=...&amp;end=...&amp;limit=20</code></li>
+					<li><code>GET /stats/devices?start=...&amp;end=...</code></li>
+					<li><code>GET /stats/events?start=...&amp;end=...&amp;name=X&amp;limit=10</code></li>
+					<li><code>GET /stats/post/{id}?start=...&amp;end=...</code></li>
+				</ul>
+			</td>
+		</tr>
+		<tr>
+			<th scope="row"><?php esc_html_e( 'Example', 'vireo-analytics' ); ?></th>
+			<td>
+<pre class="va-code-block"><code>curl -u user:app_password \
+  "<?php echo esc_html( $rest_base . '/stats/totals?start=' . $rest_example_start . '&end=' . $rest_example_end ); ?>"</code></pre>
+			</td>
+		</tr>
+	</table>
+
+	<hr class="va-divider">
+
+	<h2 class="va-section-title"><?php esc_html_e( 'Export CSV', 'vireo-analytics' ); ?></h2>
+	<p class="description">
+		<?php esc_html_e( 'Download your analytics as CSV for the last 30 days. Streams directly — no external service, nothing leaves your server.', 'vireo-analytics' ); ?>
+	</p>
+	<?php
+	$csv_end   = gmdate( 'Y-m-d', strtotime( '-1 day' ) );
+	$csv_start = gmdate( 'Y-m-d', strtotime( '-30 days' ) );
+	$csv_types = [
+		'site'      => __( 'Site totals', 'vireo-analytics' ),
+		'pages'     => __( 'Pages', 'vireo-analytics' ),
+		'referrers' => __( 'Referrers', 'vireo-analytics' ),
+		'countries' => __( 'Countries', 'vireo-analytics' ),
+		'devices'   => __( 'Devices', 'vireo-analytics' ),
+		'404s'      => __( '404 errors', 'vireo-analytics' ),
+		'events'    => __( 'Events', 'vireo-analytics' ),
+	];
+	?>
+	<form method="get" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="va-csv-export-form">
+		<input type="hidden" name="action" value="vireo_export_csv">
+		<?php wp_nonce_field( 'vireo_export_csv', '_wpnonce', false ); ?>
+		<label><span><?php esc_html_e( 'Start', 'vireo-analytics' ); ?></span>
+			<input type="date" name="start" value="<?php echo esc_attr( $csv_start ); ?>" />
+		</label>
+		<label><span><?php esc_html_e( 'End', 'vireo-analytics' ); ?></span>
+			<input type="date" name="end" value="<?php echo esc_attr( $csv_end ); ?>" />
+		</label>
+		<label><span><?php esc_html_e( 'Type', 'vireo-analytics' ); ?></span>
+			<select name="type">
+				<?php foreach ( $csv_types as $type_key => $type_label ) : ?>
+					<option value="<?php echo esc_attr( $type_key ); ?>"><?php echo esc_html( $type_label ); ?></option>
+				<?php endforeach; ?>
+			</select>
+		</label>
+		<?php submit_button( __( 'Download CSV', 'vireo-analytics' ), 'secondary', 'submit', false ); ?>
+	</form>
+
+	<hr class="va-divider">
+
+	<h2 class="va-section-title"><?php esc_html_e( 'Bot filter test', 'vireo-analytics' ); ?></h2>
+	<p class="description">
+		<?php esc_html_e( 'Paste a User-Agent to see whether Vireo Analytics would filter it as a bot. Useful when debugging why a visitor (or monitoring tool) isn\'t showing up in stats.', 'vireo-analytics' ); ?>
+	</p>
+	<div class="va-bot-test">
+		<textarea id="va-bot-test-ua" rows="2" cols="80" class="large-text code" placeholder="Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"></textarea>
+		<p>
+			<button type="button" class="button" id="va-bot-test-run"><?php esc_html_e( 'Test User-Agent', 'vireo-analytics' ); ?></button>
+		</p>
+		<div id="va-bot-test-result" class="va-bot-test-result" hidden>
+			<strong id="va-bot-test-verdict"></strong>
+			<span class="va-bot-test-reason" id="va-bot-test-reason"></span>
+		</div>
+	</div>
+
+	<hr class="va-divider">
+
+	<h2 class="va-section-title"><?php esc_html_e( 'Test email', 'vireo-analytics' ); ?></h2>
+	<p class="description">
+		<?php
+		$current_user_email = wp_get_current_user()->user_email ?: (string) $recipients_default;
+		/* translators: %s: current user email. */
+		echo esc_html( sprintf( __( 'Sends the current digest to %s right now (bypasses the schedule).', 'vireo-analytics' ), $current_user_email ) );
+		?>
+	</p>
+	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<input type="hidden" name="action" value="vireo_send_test_email">
+		<?php wp_nonce_field( 'vireo_send_test_email' ); ?>
+		<?php submit_button( __( 'Send test email', 'vireo-analytics' ), 'secondary', 'submit', false ); ?>
+	</form>
+</div>
