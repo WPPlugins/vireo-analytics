@@ -52,6 +52,10 @@ final class Installer {
 		if ( class_exists( Endpoint_Installer::class ) ) {
 			Endpoint_Installer::install();
 		}
+		// Sweep the stylesheet copies the old uploads-served scheme left behind.
+		if ( class_exists( CSS_Hash::class ) ) {
+			CSS_Hash::cleanup_legacy();
+		}
 		update_option( 'vireo_db_version', VIREO_VERSION, false );
 	}
 

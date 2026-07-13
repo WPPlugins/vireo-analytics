@@ -118,6 +118,11 @@ final class Collector {
 			substr( (string) ( $pageview['ua'] ?? '' ), 0, 500 ),
 			(string) ( $pageview['ip'] ?? '' ),
 			(string) ( $pageview['visitor_hash'] ?? '' ),
+			// Country from the host, when the host knows it. Only meaningful at
+			// request time, so it has to travel with the record; the aggregator
+			// runs later on cron and can't ask again. Appended last so older
+			// buffer files still parse.
+			(string) ( $pageview['country'] ?? '' ),
 		];
 
 		return self::append_line( $line );

@@ -143,6 +143,9 @@ function vireo_collect_request(): void {
 			'ua'              => $ua,
 			'ip'              => $ip,
 			'visitor_hash'    => $visitor_hash,
+			// Ask the host before we ask MaxMind. Cloudflare and friends already
+			// know the country and tell us for free.
+			'country'         => \VireoAnalytics\Geo_Lookup::country_from_headers( $_SERVER ),
 		]
 	);
 

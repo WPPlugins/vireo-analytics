@@ -347,6 +347,9 @@ final class Aggregator {
 		$ua              = isset( $payload[6] ) ? (string) $payload[6] : '';
 		$ip              = isset( $payload[7] ) ? (string) $payload[7] : '';
 		$visitor_hash    = isset( $payload[8] ) ? (string) $payload[8] : '';
+		// Country the host resolved at request time. Absent on records written
+		// before this field existed, and on hosts that don't provide one.
+		$country         = isset( $payload[9] ) ? (string) $payload[9] : '';
 
 		$date          = vireo_bucket_date( $ts );
 		$path          = self::canonicalize_path( $raw_path );
@@ -367,8 +370,8 @@ final class Aggregator {
 			$this->apply_device_totals( $date, $ua, $visitor_hash, $ip );
 		}
 
-		if ( $ip !== '' && filter_var( $ip, FILTER_VALIDATE_IP ) ) {
-			$this->apply_geo_totals( $date, $ip, $visitor_hash );
+		if ( '' !== $country || ( $ip !== '' && filter_var( $ip, FILTER_VALIDATE_IP ) ) ) {
+			$this->apply_geo_totals( $date, $ip, $visitor_hash, $country );
 		}
 	}
 
@@ -539,8 +542,12 @@ final class Aggregator {
 		}
 	}
 
-	private function apply_geo_totals( string $date, string $ip, string $visitor_hash ): void {
-		$country = Geo_Lookup::lookup( $ip );
+	private function apply_geo_totals( string $date, string $ip, string $visitor_hash, string $country = '' ): void {
+		// Trust the host's answer when it gave one; only reach for the MaxMind
+		// database when it didn't.
+		if ( '' === $country ) {
+			$country = Geo_Lookup::lookup( $ip );
+		}
 
 		$bucket = $this->geo_rollup[ $date ][ $country ] ??= (object) [
 			'pageviews' => 0,

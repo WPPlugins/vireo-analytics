@@ -41,6 +41,50 @@ final class Geo_Lookup {
 	/**
 	 * Look up a single IP. Returns a two-letter country code, or 'XX' if unknown.
 	 */
+	/**
+	 * Country the host already worked out for us, if it did.
+	 *
+	 * Cloudflare, and several managed hosts and CDNs, resolve the visitor's
+	 * country at the edge and hand it over in a request header. On those sites
+	 * that's better than anything we can do locally: it's free, it's current,
+	 * and it needs no database. Requiring every user to go and fetch a MaxMind
+	 * licence key before they can see a single country was a poor default.
+	 *
+	 * Only valid during the request that produced it, so the collector stores it
+	 * with the pageview rather than leaving it for the cron to figure out.
+	 *
+	 * @param array<string, mixed> $server $_SERVER, or an equivalent map.
+	 */
+	public static function country_from_headers( array $server ): string {
+		$headers = (array) apply_filters(
+			'vireo_geo_country_headers',
+			[
+				'HTTP_CF_IPCOUNTRY',      // Cloudflare
+				'HTTP_X_GEOIP_COUNTRY',   // various CDNs / reverse proxies
+				'HTTP_X_COUNTRY_CODE',
+				'HTTP_GEOIP_COUNTRY_CODE',// nginx GeoIP module
+				'HTTP_CLOUDFRONT_VIEWER_COUNTRY', // AWS CloudFront
+			]
+		);
+
+		foreach ( $headers as $key ) {
+			if ( empty( $server[ $key ] ) ) {
+				continue;
+			}
+
+			$code = strtoupper( substr( preg_replace( '/[^A-Za-z]/', '', (string) $server[ $key ] ) ?? '', 0, 2 ) );
+
+			// Cloudflare sends XX for unknown and T1 for Tor. Neither is a country.
+			if ( 2 !== strlen( $code ) || in_array( $code, [ 'XX', 'T1' ], true ) ) {
+				continue;
+			}
+
+			return $code;
+		}
+
+		return '';
+	}
+
 	public static function lookup( string $ip ): string {
 		if ( '' === $ip ) {
 			return 'XX';

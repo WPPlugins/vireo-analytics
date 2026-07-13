@@ -160,13 +160,15 @@ final class Dashboard {
 
 		$js_ver = @filemtime( VIREO_DIR . 'assets/js/dashboard.js' ) ?: VIREO_VERSION;
 
-		// Version is null because the hash lives in the filename — prevents WP
-		// appending ?ver= which CF strips on static assets anyway.
+		// Served from the plugin folder, same as the JS below, with the content
+		// hash as the version. The stylesheet used to be served from a copy in
+		// uploads, which meant a host rule or a CDN rewrite could take it out and
+		// leave the whole dashboard unstyled.
 		wp_enqueue_style(
 			'va-dashboard',
 			CSS_Hash::dashboard_url(),
 			[],
-			null // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.MissingVersion -- Cache-bust hash is baked into the filename via CSS_Hash::dashboard_url().
+			CSS_Hash::dashboard_version()
 		);
 
 		wp_enqueue_script(
