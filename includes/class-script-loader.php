@@ -88,15 +88,18 @@ final class Script_Loader {
 
 		$settings = vireo_get_settings();
 
-		$ua = isset( $_SERVER['HTTP_USER_AGENT'] )
-			? sanitize_text_field( wp_unslash( (string) $_SERVER['HTTP_USER_AGENT'] ) )
-			: '';
-
-		// Server-side bot filter — don't even print the script for bots.
-		// Saves the HTTP round-trip and keeps server logs cleaner.
-		if ( class_exists( Bot_Filter::class ) && Bot_Filter::is_bot_request( $ua, $_SERVER ) ) {
-			return;
-		}
+		// Deliberately NOT gated on the bot filter here.
+		//
+		// Whether this particular request is a bot is a fact about the request,
+		// but the HTML we print gets cached and replayed to everyone else. On a
+		// full-page-cached site, if a crawler is the one that fills the cache,
+		// omitting the tracker for it omits the tracker for every human served
+		// that cached page afterwards, and the site silently stops counting.
+		//
+		// So the page always carries the tracker, and the per-visitor decision
+		// happens where it can't be cached: the beacon endpoint runs the bot
+		// filter on the real request and drops it there. The only cost is that
+		// bots fetch a static JS file they never execute.
 
 		$path = isset( $_SERVER['REQUEST_URI'] )
 			? sanitize_text_field( wp_unslash( (string) $_SERVER['REQUEST_URI'] ) )
@@ -205,9 +208,12 @@ final class Script_Loader {
 			return false;
 		}
 
-		if ( vireo_visitor_opted_out( $_SERVER ) ) {
-			return false;
-		}
+		// Do Not Track is checked at the beacon and again in tracker.js, not here,
+		// for the same reason as the bot filter above: this decision would be
+		// baked into cached HTML. One visitor sending DNT would otherwise strip
+		// the tracker from the cached page for everybody. The opt-out is still
+		// honoured — the script refuses to fire for them, and the endpoint
+		// refuses the pageview even if it somehow arrives.
 
 		$settings = vireo_get_settings();
 
