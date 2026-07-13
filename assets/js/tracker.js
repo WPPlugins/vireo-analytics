@@ -27,6 +27,19 @@
 		return;
 	}
 
+	// Do Not Track / Global Privacy Control. The server declines to emit this
+	// script for opted-out visitors, but a page cached for someone else still
+	// carries it, so check here too and never send the beacon. The endpoint
+	// rejects it regardless; this just avoids the pointless request.
+	if (
+		navigator.globalPrivacyControl === true ||
+		navigator.doNotTrack === '1' ||
+		window.doNotTrack === '1' ||
+		navigator.msDoNotTrack === '1'
+	) {
+		return;
+	}
+
 	function send( body ) {
 		try {
 			if ( navigator.sendBeacon ) {

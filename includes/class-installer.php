@@ -92,6 +92,19 @@ final class Installer {
 			) {$charset_collate};"
 		);
 
+		// Working state, not history: which (date, scope, visitor) combinations
+		// have already been counted. The aggregator flushes in batches, so an
+		// in-memory set only dedupes within one flush — a visitor whose views
+		// land in different flushes would be counted again. Retention keeps
+		// only the last couple of days here; see Retention::purge_visitor_seen().
+		dbDelta(
+			"CREATE TABLE {$wpdb->prefix}va_visitor_seen (
+				date date NOT NULL,
+				dedupe_key char(32) NOT NULL,
+				PRIMARY KEY  (date,dedupe_key)
+			) {$charset_collate};"
+		);
+
 		dbDelta(
 			"CREATE TABLE {$wpdb->prefix}va_paths (
 				id int unsigned NOT NULL AUTO_INCREMENT,

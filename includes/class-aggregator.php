@@ -59,22 +59,13 @@ final class Aggregator {
 	private array $post_referrer_rollup = [];
 
 	/**
-	 * First-seen guards. Each keeps "date|dimension|visitor_token" keys; we
-	 * only increment the visitor counter on the first occurrence per run. We
-	 * keep them in separate arrays (rather than one keyed-by-rollup array)
-	 * so lookups stay a single isset() without any string parsing.
+	 * Within-run cache in front of the va_visitor_seen table, so repeat hits
+	 * from the same visitor in one batch don't re-query. The table, not this
+	 * array, decides whether a visitor is new — see first_sighting().
 	 *
-	 * @var array<string, true>
+	 * @var array<string, bool>
 	 */
-	private array $seen_site     = [];
-	private array $seen_post     = [];
-	private array $seen_referrer = [];
-	private array $seen_geo      = [];
-	private array $seen_device   = [];
-	private array $seen_event    = [];
-	private array $seen_goal     = [];
-	private array $seen_hour     = [];
-	private array $seen_post_referrer = [];
+	private array $seen_cache = [];
 
 	public static function instance(): self {
 		if ( self::$instance === null ) {
@@ -229,9 +220,7 @@ final class Aggregator {
 		$bucket->total_value += $value;
 
 		if ( '' !== $visitor_hash ) {
-			$seen_key = $date . '|' . $goal_id . '|' . $visitor_hash;
-			if ( ! isset( $this->seen_goal[ $seen_key ] ) ) {
-				$this->seen_goal[ $seen_key ] = true;
+			if ( $this->first_sighting( 'goal', $date, (string) $goal_id, $visitor_hash ) ) {
 				$bucket->unique_completions++;
 			}
 		}
@@ -268,9 +257,7 @@ final class Aggregator {
 		$bucket->count++;
 
 		if ( '' !== $visitor_hash ) {
-			$seen_key = $date . '|' . $key . '|' . $visitor_hash;
-			if ( ! isset( $this->seen_event[ $seen_key ] ) ) {
-				$this->seen_event[ $seen_key ] = true;
+			if ( $this->first_sighting( 'event', $date, $key, $visitor_hash ) ) {
 				$bucket->unique_count++;
 			}
 		}
@@ -330,6 +317,43 @@ final class Aggregator {
 	//      a fallback for legacy buffer lines without a hash.
 	// -----------------------------------------------------------------------
 
+	/**
+	 * Has this visitor already been counted for this date and dimension?
+	 *
+	 * The buffer is flushed in batches, so a per-run set can't answer this: a
+	 * visitor whose pageviews land in different flushes would be counted as new
+	 * each time. We record every counted (date, scope, key, visitor) in
+	 * va_visitor_seen and let the primary key arbitrate.
+	 *
+	 * INSERT IGNORE rather than SELECT-then-INSERT because cron runs can
+	 * overlap and nothing here holds a lock: rows_affected === 1 means this
+	 * process won the insert and owns the increment. A concurrent run that
+	 * loses gets 0 and correctly declines to count the visitor twice.
+	 */
+	private function first_sighting( string $scope, string $date, string $scope_key, string $visitor_hash ): bool {
+		global $wpdb;
+
+		$cache_key = $scope . '|' . $date . '|' . $scope_key . '|' . $visitor_hash;
+		if ( isset( $this->seen_cache[ $cache_key ] ) ) {
+			return false;
+		}
+		$this->seen_cache[ $cache_key ] = true;
+
+		$dedupe_key = md5( $scope . '|' . $scope_key . '|' . $visitor_hash );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- counter state, no cache layer applies
+		$wpdb->query(
+			$wpdb->prepare(
+				'INSERT IGNORE INTO %i (date, dedupe_key) VALUES (%s, %s)',
+				$wpdb->prefix . 'va_visitor_seen',
+				$date,
+				$dedupe_key
+			)
+		);
+
+		return 1 === (int) $wpdb->rows_affected;
+	}
+
 	private function apply_site_totals( string $date, string $visitor_hash, bool $new_visitor ): void {
 		$bucket = $this->site_rollup[ $date ] ??= (object) [
 			'pageviews' => 0,
@@ -338,9 +362,7 @@ final class Aggregator {
 		$bucket->pageviews++;
 
 		if ( $visitor_hash !== '' ) {
-			$seen_key = $date . '|' . $visitor_hash;
-			if ( ! isset( $this->seen_site[ $seen_key ] ) ) {
-				$this->seen_site[ $seen_key ] = true;
+			if ( $this->first_sighting( 'site', $date, '', $visitor_hash ) ) {
 				$bucket->visitors++;
 			}
 			return;
@@ -359,9 +381,7 @@ final class Aggregator {
 		$bucket->pageviews++;
 
 		if ( $visitor_hash !== '' ) {
-			$seen_key = $date . '|' . $path . '|' . $visitor_hash;
-			if ( ! isset( $this->seen_post[ $seen_key ] ) ) {
-				$this->seen_post[ $seen_key ] = true;
+			if ( $this->first_sighting( 'post', $date, $path, $visitor_hash ) ) {
 				$bucket->visitors++;
 			}
 			return;
@@ -378,9 +398,7 @@ final class Aggregator {
 		$bucket->pageviews++;
 
 		if ( $visitor_hash !== '' ) {
-			$seen_key = $date . '|' . $host . '|' . $visitor_hash;
-			if ( ! isset( $this->seen_referrer[ $seen_key ] ) ) {
-				$this->seen_referrer[ $seen_key ] = true;
+			if ( $this->first_sighting( 'ref', $date, $host, $visitor_hash ) ) {
 				$bucket->visitors++;
 			}
 			return;
@@ -400,9 +418,7 @@ final class Aggregator {
 		$bucket->pageviews++;
 
 		if ( $visitor_hash !== '' ) {
-			$seen_key = $date . '|' . $hour . '|' . $visitor_hash;
-			if ( ! isset( $this->seen_hour[ $seen_key ] ) ) {
-				$this->seen_hour[ $seen_key ] = true;
+			if ( $this->first_sighting( 'hour', $date, (string) $hour, $visitor_hash ) ) {
 				$bucket->visitors++;
 			}
 			return;
@@ -423,9 +439,7 @@ final class Aggregator {
 		$bucket->pageviews++;
 
 		if ( $visitor_hash !== '' ) {
-			$seen_key = $date . '|' . $key . '|' . $visitor_hash;
-			if ( ! isset( $this->seen_post_referrer[ $seen_key ] ) ) {
-				$this->seen_post_referrer[ $seen_key ] = true;
+			if ( $this->first_sighting( 'postref', $date, $key, $visitor_hash ) ) {
 				$bucket->visitors++;
 			}
 			return;
@@ -455,9 +469,7 @@ final class Aggregator {
 			return;
 		}
 
-		$seen_key = $date . '|' . $key . '|' . $token;
-		if ( ! isset( $this->seen_device[ $seen_key ] ) ) {
-			$this->seen_device[ $seen_key ] = true;
+		if ( $this->first_sighting( 'device', $date, $key, $token ) ) {
 			$bucket->visitors++;
 		}
 	}
@@ -474,9 +486,7 @@ final class Aggregator {
 		// Geo always has an IP by construction, so the fallback token here
 		// is always available.
 		$token    = $this->dedupe_token( $visitor_hash, $ip );
-		$seen_key = $date . '|' . $country . '|' . $token;
-		if ( ! isset( $this->seen_geo[ $seen_key ] ) ) {
-			$this->seen_geo[ $seen_key ] = true;
+		if ( $this->first_sighting( 'geo', $date, $country, $token ) ) {
 			$bucket->visitors++;
 		}
 	}
@@ -512,6 +522,7 @@ final class Aggregator {
 	}
 
 	private function reset_state(): void {
+		$this->seen_cache = [];
 		$this->site_rollup          = [];
 		$this->post_rollup          = [];
 		$this->referrer_rollup      = [];
@@ -522,15 +533,6 @@ final class Aggregator {
 		$this->hour_rollup          = [];
 		$this->post_referrer_rollup = [];
 
-		$this->seen_site          = [];
-		$this->seen_post          = [];
-		$this->seen_referrer      = [];
-		$this->seen_geo           = [];
-		$this->seen_device        = [];
-		$this->seen_event         = [];
-		$this->seen_goal          = [];
-		$this->seen_hour          = [];
-		$this->seen_post_referrer = [];
 	}
 
 	private function write_site_rollup(): void {

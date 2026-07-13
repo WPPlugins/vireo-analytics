@@ -34,6 +34,7 @@ function vireo_uninstall(): void {
 		'va_event_stats',
 		'va_hour_stats',
 		'va_post_referrer_stats',
+		'va_visitor_seen',
 		// Pro — Goals. Other Pro tables are dropped by their owners' unregister_tables().
 		'va_goals',
 		'va_goal_completions',

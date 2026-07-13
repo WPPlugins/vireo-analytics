@@ -5,7 +5,7 @@
  *
  * The canonical file is `{plugin}/assets/css/dashboard.css` — read-only,
  * ships in the plugin. On first enqueue we copy it to
- * `{uploads}/vireo-analytics/css/dashboard.{md5[0,8]}.css` and serve from
+ * `{uploads}/vireo-analytics-assets/dashboard.{md5[0,8]}.css` and serve from
  * there. When the canonical file changes, we build a new hashed copy and
  * prune stale ones. The current hash is cached in an option keyed by the
  * canonical file's mtime so we don't hash on every request.
@@ -22,6 +22,14 @@ defined( 'ABSPATH' ) || exit;
 final class CSS_Hash {
 
 	private const OPTION = 'vireo_css_hash';
+
+	/**
+	 * Sibling of the data dir, never under it: `vireo_data_dir()` is hardened
+	 * with a deny-all .htaccess, and Apache applies that to every child, so a
+	 * stylesheet written inside it would 403 and the dashboard would render
+	 * unstyled.
+	 */
+	private const DIR_NAME = 'vireo-analytics-assets';
 
 	/**
 	 * Resolve the URL to serve for the dashboard CSS. Returns the canonical
@@ -112,7 +120,7 @@ final class CSS_Hash {
 	 */
 	private static function write_dir(): string {
 		$base = function_exists( 'vireo_uploads_basedir' ) ? vireo_uploads_basedir() : '';
-		return '' === $base ? '' : $base . '/vireo-analytics/css';
+		return '' === $base ? '' : $base . '/' . self::DIR_NAME;
 	}
 
 	/**
@@ -124,7 +132,7 @@ final class CSS_Hash {
 		if ( ! is_array( $uploads ) || ! empty( $uploads['error'] ) || empty( $uploads['baseurl'] ) ) {
 			return '';
 		}
-		return rtrim( (string) $uploads['baseurl'], '/' ) . '/vireo-analytics/css';
+		return rtrim( (string) $uploads['baseurl'], '/' ) . '/' . self::DIR_NAME;
 	}
 
 	/**

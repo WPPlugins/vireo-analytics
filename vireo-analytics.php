@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Vireo Analytics
  * Description: Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking.
- * Version: 0.2.2
+ * Version: 0.2.4
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: RebelCode
@@ -17,7 +17,7 @@ declare( strict_types=1 );
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'VIREO_VERSION', '0.2.2' );
+define( 'VIREO_VERSION', '0.2.4' );
 define( 'VIREO_FILE', __FILE__ );
 define( 'VIREO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'VIREO_URL', plugin_dir_url( __FILE__ ) );
@@ -63,6 +63,29 @@ if ( ! function_exists( 'vireo_data_dir' ) ) {
 	function vireo_data_dir(): string {
 		$base = vireo_uploads_basedir();
 		return '' === $base ? '' : $base . '/vireo-analytics';
+	}
+}
+
+if ( ! function_exists( 'vireo_visitor_opted_out' ) ) {
+	/**
+	 * Has this visitor asked not to be tracked?
+	 *
+	 * Do Not Track (`DNT: 1`) and Global Privacy Control (`Sec-GPC: 1`) are both
+	 * sent as request headers, so one check covers the page request and the
+	 * beacon. Honoured by default: a site owner who needs the pageviews more
+	 * than the signal can return false from `vireo_honor_opt_out`.
+	 *
+	 * @param array<string, mixed> $server $_SERVER, or an equivalent map.
+	 */
+	function vireo_visitor_opted_out( array $server ): bool {
+		if ( ! apply_filters( 'vireo_honor_opt_out', true ) ) {
+			return false;
+		}
+
+		$dnt = isset( $server['HTTP_DNT'] ) ? trim( (string) $server['HTTP_DNT'] ) : '';
+		$gpc = isset( $server['HTTP_SEC_GPC'] ) ? trim( (string) $server['HTTP_SEC_GPC'] ) : '';
+
+		return '1' === $dnt || '1' === $gpc;
 	}
 }
 

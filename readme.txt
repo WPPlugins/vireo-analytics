@@ -4,7 +4,7 @@ Tags: analytics, statistics, privacy, gdpr, stats
 Requires at least: 6.9
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 0.2.2
+Stable tag: 0.2.4
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -20,7 +20,7 @@ It's designed to be a drop-in replacement for Jetpack Stats or Google Analytics 
 
 **Features**
 
-* Clean, fast dashboard with pageviews, unique visitors, bounce-adjacent metrics, and trend charts.
+* Clean, fast dashboard with pageviews, unique visitors, and trend charts.
 * Top content, top referrers, countries, and device breakdowns.
 * Cookie-free tracking — no consent banner needed for basic analytics.
 * Daily-rotating salted hashes for visitor identity — GDPR-compatible out of the box.
@@ -33,7 +33,8 @@ It's designed to be a drop-in replacement for Jetpack Stats or Google Analytics 
 * CSV export of any dashboard view.
 * One-click import from Koko Analytics and Jetpack Stats.
 * Bot filtering via an up-to-date user-agent database.
-* Honours Do Not Track, Global Privacy Control, and a per-site "exclude logged-in admins" setting.
+* Honours Do Not Track and Global Privacy Control: visitors who ask not to be tracked are not tracked, with no setting to turn on.
+* Per-site "exclude logged-in admins" setting.
 
 
 == Installation ==
@@ -48,7 +49,11 @@ If you already have analytics data from Koko Analytics or Jetpack Stats, you'll 
 
 = Is this GDPR-compliant? =
 
-Yes. Vireo Analytics doesn't set cookies, doesn't use localStorage for tracking, and hashes visitor identifiers with a salt that rotates every 24 hours. No consent banner is required for basic analytics. Country-level geolocation is derived from the IP on the server and the raw IP is never stored. You should still mention the plugin in your privacy policy — the plugin generates suggested wording for you.
+Yes. Vireo Analytics doesn't set cookies, doesn't use localStorage for tracking, and hashes visitor identifiers with a salt that rotates every 24 hours. No consent banner is required for basic analytics. Country-level geolocation is derived from the IP on the server; the raw IP is never written to the analytics tables, and the short-lived buffer file holding it is deleted as soon as the aggregator processes it, usually within a minute. You should still mention the plugin in your privacy policy.
+
+= Does it honour Do Not Track and Global Privacy Control? =
+
+Yes, and it's on by default. If a visitor's browser sends `DNT: 1` or `Sec-GPC: 1`, Vireo Analytics doesn't load the tracker for them and the collection endpoint refuses the pageview even if a beacon reaches it from a cached page. Those visits are not counted anywhere. This costs you some traffic in the dashboard, which is the point: an opt-out you can switch off isn't an opt-out. If you have a specific reason to override it, the `vireo_honor_opt_out` filter can return false.
 
 = How does it compare to Koko Analytics? =
 
@@ -116,6 +121,16 @@ The importer is entirely optional. Sites that never run it never contact any thi
 5. Admin bar sparkline — traffic at a glance on every admin page.
 
 == Changelog ==
+
+= 0.2.4 =
+* Fixed: unique visitor counts were inflated. The aggregator processes pageviews in batches, and it only recognised a repeat visitor within a single batch, so someone reading several pages was often counted as several visitors. Visitors are now tracked across the whole day, so the count is a real unique count. This affects every visitor figure: site, per-post, per-referrer, country, device, and hourly.
+* Note: your visitor numbers will drop after this update, on some sites by a lot. Nothing has been lost. The old numbers were counting the same people more than once. Pageviews are unchanged and were always correct.
+* Fixed: the per-post referrer table was never covered by the retention setting and grew without limit.
+
+= 0.2.3 =
+* Fixed: the tracker is no longer held back by delay-JavaScript optimisers. Perfmatters, WP Rocket, LiteSpeed Cache, and FlyingPress delay scripts until the visitor interacts with the page, so visits that ended without a click or scroll were never counted. Vireo now excludes its own scripts from those optimisers automatically, no configuration needed. If you run one of them, expect your numbers to rise: that is traffic you always had and were not seeing.
+* Fixed: the dashboard rendered unstyled on Apache. The hashed dashboard stylesheet was written inside the plugin's data directory, which carries a deny-all rule that Apache also applies to everything beneath it, so the stylesheet was blocked. It now lives in its own directory outside the protected one.
+* Fixed: the dashboard overflowed horizontally at 1280px wide, clipping the countries card.
 
 = 0.2.2 =
 * Beacon rate limiter now keeps its per-IP state in a persistent object cache only, so public tracker requests never write to the options table.

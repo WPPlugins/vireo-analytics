@@ -25,11 +25,18 @@ final class Retention {
 		'va_site_stats',
 		'va_post_stats',
 		'va_referrer_stats',
+		'va_post_referrer_stats',
 		'va_geo_stats',
 		'va_device_stats',
 		'va_404_stats',
 		'va_event_stats',
 	];
+
+	/**
+	 * Days of visitor-dedupe state to keep. Only today's rows are consulted;
+	 * yesterday's are kept as slack for late buffer flushes and timezone edges.
+	 */
+	private const VISITOR_SEEN_DAYS = 2;
 
 	private static ?self $instance = null;
 
@@ -67,6 +74,12 @@ final class Retention {
 		$settings = vireo_get_settings();
 		$days     = (int) ( $settings['retention_days'] ?? 730 );
 
+		// Dedupe state is working memory, not analytics history, so it expires on
+		// its own short clock. This runs before the "never purge" check below:
+		// that setting is about keeping stats, and letting it pin visitor-seen
+		// rows forever would grow the table without bound for no benefit.
+		$this->purge_visitor_seen();
+
 		// 0 / negative means "never purge" — users selecting the "Never purge"
 		// preset save 0. Default/fallback is 730.
 		if ( $days <= 0 ) {
@@ -86,6 +99,23 @@ final class Retention {
 		}
 
 		update_option( 'vireo_retention_last_run', time(), false );
+	}
+
+	/**
+	 * Drop visitor-dedupe rows the aggregator will never consult again.
+	 */
+	private function purge_visitor_seen(): void {
+		global $wpdb;
+
+		$table = $wpdb->prefix . 'va_visitor_seen';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
+			return;
+		}
+
+		$cutoff = gmdate( 'Y-m-d', time() - ( self::VISITOR_SEEN_DAYS * DAY_IN_SECONDS ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- destructive write; no caching applies
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE date < %s', $table, $cutoff ) );
 	}
 
 	/**

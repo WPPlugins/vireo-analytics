@@ -65,6 +65,15 @@ function vireo_collect_request(): void {
 		: '';
 	$ip   = vireo_get_client_ip();
 
+	// Do Not Track / Global Privacy Control. The tracker isn't emitted for these
+	// visitors in the first place; this is the backstop for a beacon that
+	// reaches us anyway (a cached page served before the header was set, or a
+	// hand-rolled request). Silent 200 — an opted-out visitor is not an error.
+	if ( vireo_visitor_opted_out( $_SERVER ) ) {
+		vireo_respond( 200 );
+		return;
+	}
+
 	// Bot + salt guards are shared by both pageview + event paths.
 	if ( \VireoAnalytics\Bot_Filter::is_bot_request( $ua, $_SERVER ) ) {
 		vireo_respond( 200 );

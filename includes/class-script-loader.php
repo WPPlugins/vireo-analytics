@@ -26,7 +26,25 @@ final class Script_Loader {
 		return self::$instance;
 	}
 
+	/**
+	 * Tokens an optimizer can match against to leave the tracker alone. Covers
+	 * the script src, the registered handles, and the inline config var.
+	 */
+	private const OPTIMIZER_EXCLUSIONS = [
+		'vireo-analytics',
+		'va-tracker',
+		'va-collect',
+		'va-live',
+		'va-outbound',
+		'window.va',
+	];
+
 	private function __construct() {
+		// Delay-JS optimizers hold every script until the first user
+		// interaction. A delayed tracker never fires for visitors who read and
+		// leave, so those pageviews vanish. Opt out wherever we can.
+		$this->exclude_from_optimizers();
+
 		// Frontend only — never inject on admin/login.
 		if ( is_admin() ) {
 			return;
@@ -35,6 +53,26 @@ final class Script_Loader {
 		// have wired their own assets. WP still emits everything together at
 		// wp_print_footer_scripts.
 		add_action( 'wp_enqueue_scripts', [ $this, 'enqueue_tracker' ], 99 );
+	}
+
+	private function exclude_from_optimizers(): void {
+		$merge = static function ( $excluded ) {
+			return array_merge( (array) $excluded, self::OPTIMIZER_EXCLUSIONS );
+		};
+
+		// Perfmatters.
+		add_filter( 'perfmatters_delay_js_exclusions', $merge );
+		add_filter( 'perfmatters_defer_js_exclusions', $merge );
+
+		// WP Rocket.
+		add_filter( 'rocket_delay_js_exclusions', $merge );
+		add_filter( 'rocket_exclude_defer_js', $merge );
+
+		// LiteSpeed Cache.
+		add_filter( 'litespeed_optm_js_defer_exc', $merge );
+
+		// FlyingPress.
+		add_filter( 'flying_press_delay_js:exclude_keywords', $merge );
 	}
 
 	/**
@@ -164,6 +202,10 @@ final class Script_Loader {
 	 */
 	private function should_track(): bool {
 		if ( is_preview() || is_feed() || is_robots() || is_trackback() ) {
+			return false;
+		}
+
+		if ( vireo_visitor_opted_out( $_SERVER ) ) {
 			return false;
 		}
 
