@@ -95,7 +95,7 @@ final class Admin_Bar {
 
 		global $wpdb;
 		$table = $wpdb->prefix . 'va_site_stats';
-		$today = gmdate( 'Y-m-d' );
+		$today = vireo_bucket_date();
 		$start = gmdate( 'Y-m-d', strtotime( '-13 days', strtotime( $today ) ) );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator output, transient-cached at caller

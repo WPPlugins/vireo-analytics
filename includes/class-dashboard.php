@@ -69,6 +69,44 @@ final class Dashboard {
 		return $trusted;
 	}
 
+	/**
+	 * The read-only params `request_is_trusted()` guards.
+	 */
+	private const VIEW_PARAMS = [
+		'period',
+		'start_date',
+		'end_date',
+		'compare',
+		'chart_metric',
+		'chart_mode',
+		'device',
+		'country',
+		'source',
+	];
+
+	/**
+	 * Whether the request asked for a view we then refused to honor — i.e. it
+	 * carries view params but no valid nonce (a bookmark, or a link shared with
+	 * a colleague, whose nonce has since expired).
+	 *
+	 * Falling back to the default view is right; doing it silently is not. The
+	 * URL goes on saying `period=last_month` while the screen shows the last 30
+	 * days, so the numbers quietly stop matching the link that produced them.
+	 * Callers use this to say so out loud.
+	 */
+	public static function view_request_was_ignored(): bool {
+		if ( self::request_is_trusted() ) {
+			return false;
+		}
+		foreach ( self::VIEW_PARAMS as $key ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- testing for presence only; the value is never read here, which is the point.
+			if ( isset( $_GET[ $key ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private function __construct() {
 		// Priority 5 so the top-level menu is in place before Settings (default
 		// priority 10) registers its submenu under the `vireo-analytics` parent.

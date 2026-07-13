@@ -158,7 +158,7 @@ final class Email_Reports {
 	private function gather_week_data(): array {
 		global $wpdb;
 
-		$today      = gmdate( 'Y-m-d' );
+		$today      = vireo_bucket_date();
 		$end        = gmdate( 'Y-m-d', (int) strtotime( '-1 day', (int) strtotime( $today ) ) );
 		$start      = gmdate( 'Y-m-d', (int) strtotime( '-7 days', (int) strtotime( $today ) ) );
 		$prev_end   = gmdate( 'Y-m-d', (int) strtotime( '-8 days', (int) strtotime( $today ) ) );

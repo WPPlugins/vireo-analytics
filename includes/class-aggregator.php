@@ -19,10 +19,10 @@ defined( 'ABSPATH' ) || exit;
  *   3. Bulk-upsert each rollup table. The string-keyed dimensions (paths,
  *      referrer hosts) go through Upserter first to turn strings into ids.
  *
- * All date bucketing happens in UTC so everything downstream uses the same
- * gmdate('Y-m-d') convention (admin bar, query layer, importer). We used to
- * bucket in site-local time but that produced off-by-one visitor counts
- * near midnight when the site timezone wasn't UTC.
+ * Date bucketing uses the site's timezone (vireo_bucket_date), because the
+ * dashboard's date pickers do. Bucketing in UTC while the ranges were built in
+ * site time filed evening traffic under the next day for every site east of
+ * UTC, so "today" was missing hours it should have had.
  */
 final class Aggregator {
 
@@ -104,17 +104,23 @@ final class Aggregator {
 	public function run(): void {
 		update_option( 'vireo_last_aggregation_at', time(), false );
 
+		// Anything a previous run left behind: a cron that died between taking a
+		// snapshot and writing it to the DB. Those hits are still on disk (with
+		// IP and UA in them), so replay them before doing anything else rather
+		// than leaving them to rot in uploads.
+		$this->replay_abandoned_snapshots();
+
 		$live_buffer = Collector::buffer_filename();
 		if ( ! is_file( $live_buffer ) ) {
 			return;
 		}
 
-		// Swap the live buffer out of the way so new pageviews land in a
-		// fresh file while we process this snapshot. We keep the rename +
-		// open tightly coupled: if either step fails we bail early. Using
-		// rename() (atomic POSIX) rather than WP_Filesystem::move() (not
-		// atomic) so concurrent writers can't interleave with our read.
-		$snapshot = $live_buffer . '.busy';
+		// Swap the live buffer out of the way so new pageviews land in a fresh
+		// file while we process this snapshot. rename() is atomic on POSIX (unlike
+		// WP_Filesystem::move()), so concurrent writers can't interleave with our
+		// read. The name is unique per run so two overlapping crons can never
+		// fight over the same snapshot.
+		$snapshot = $live_buffer . '.' . wp_generate_password( 8, false ) . '.busy';
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename,Generic.PHP.NoSilencedErrors.Discouraged -- benign on race; we just skip this tick
 		if ( ! @rename( $live_buffer, $snapshot ) ) {
 			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
@@ -124,6 +130,19 @@ final class Aggregator {
 			return;
 		}
 
+		$this->process_snapshot( $snapshot );
+	}
+
+	/**
+	 * Drain one snapshot into the rollup tables.
+	 *
+	 * The snapshot is deleted only once the database has taken the writes. It
+	 * used to be deleted as soon as it had been read, which meant any failure in
+	 * flush_to_db() — a deadlock, a timeout, a dropped connection — silently
+	 * threw away that minute of traffic with no way to replay it. On failure we
+	 * leave the file alone; the next run picks it up.
+	 */
+	private function process_snapshot( string $snapshot ): void {
 		// Streaming line-by-line read of a multi-MB buffer. file_get_contents()
 		// would force the whole file into memory; WP_Filesystem has no stream
 		// API. Raw fopen/fgets is the correct tool here.
@@ -134,8 +153,8 @@ final class Aggregator {
 				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 				error_log( '[vireo-analytics] could not open buffer snapshot for reading' );
 			}
-			// Drop the snapshot — the next run will produce a fresh one. If
-			// we left it around, a stale file would sit there forever.
+			// Unreadable rather than un-writable: retrying won't help, and leaving
+			// it would keep raw IPs on disk forever.
 			wp_delete_file( $snapshot );
 			return;
 		}
@@ -145,11 +164,57 @@ final class Aggregator {
 		} finally {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 			fclose( $handle );
-			wp_delete_file( $snapshot );
 		}
 
-		$this->flush_to_db();
+		$written = $this->flush_to_db();
 		$this->reset_state();
+
+		if ( $written ) {
+			wp_delete_file( $snapshot );
+			return;
+		}
+
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			error_log( '[vireo-analytics] flush failed; keeping buffer snapshot for replay: ' . $snapshot );
+		}
+	}
+
+	/**
+	 * Replay snapshots a previous run took but never managed to write.
+	 *
+	 * Claimed with an atomic rename so two overlapping crons can't both replay
+	 * the same file and double-count it. Only files older than a couple of
+	 * minutes are touched, so a snapshot being processed right now by a slow
+	 * concurrent run is left alone.
+	 */
+	private function replay_abandoned_snapshots(): void {
+		$dir = vireo_data_dir();
+		if ( '' === $dir || ! is_dir( $dir ) ) {
+			return;
+		}
+
+		$stale_before = time() - ( 5 * MINUTE_IN_SECONDS );
+
+		foreach ( (array) glob( $dir . '/*.busy' ) as $path ) {
+			if ( ! is_file( $path ) ) {
+				continue;
+			}
+			// phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged -- missing file is a race, not an error
+			$mtime = (int) @filemtime( $path );
+			if ( $mtime > $stale_before ) {
+				continue;
+			}
+
+			// Claim it. Whoever wins the rename owns the replay.
+			$claimed = $path . '.replay';
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename,Generic.PHP.NoSilencedErrors.Discouraged -- losing the race is expected
+			if ( ! @rename( $path, $claimed ) ) {
+				continue;
+			}
+
+			$this->process_snapshot( $claimed );
+		}
 	}
 
 	/**
@@ -209,7 +274,7 @@ final class Aggregator {
 			return;
 		}
 
-		$date = gmdate( 'Y-m-d', $ts );
+		$date = vireo_bucket_date( $ts );
 
 		$bucket = $this->goal_rollup[ $date ][ $goal_id ] ??= (object) [
 			'completions'        => 0,
@@ -245,7 +310,7 @@ final class Aggregator {
 			return;
 		}
 
-		$date = gmdate( 'Y-m-d', $ts );
+		$date = vireo_bucket_date( $ts );
 		$key  = $name . '|' . $value;
 
 		$bucket = $this->event_rollup[ $date ][ $key ] ??= (object) [
@@ -283,13 +348,13 @@ final class Aggregator {
 		$ip              = isset( $payload[7] ) ? (string) $payload[7] : '';
 		$visitor_hash    = isset( $payload[8] ) ? (string) $payload[8] : '';
 
-		$date          = gmdate( 'Y-m-d', $ts );
+		$date          = vireo_bucket_date( $ts );
 		$path          = self::canonicalize_path( $raw_path );
 		$referrer_host = self::canonicalize_referrer( $raw_referrer );
 
 		$this->apply_site_totals( $date, $visitor_hash, $new_visitor );
 		$this->apply_post_totals( $date, $path, $post_id, $visitor_hash, $unique_pageview );
-		$this->apply_hour_totals( $date, (int) gmdate( 'G', $ts ), $visitor_hash, $new_visitor );
+		$this->apply_hour_totals( $date, vireo_bucket_hour( $ts ), $visitor_hash, $new_visitor );
 
 		if ( $referrer_host !== '' ) {
 			$this->apply_referrer_totals( $date, $referrer_host, $visitor_hash, $new_visitor );
@@ -509,16 +574,47 @@ final class Aggregator {
 	//  DB write phase
 	// -----------------------------------------------------------------------
 
-	private function flush_to_db(): void {
-		$this->write_site_rollup();
-		$this->write_post_rollup();
-		$this->write_referrer_rollup();
-		$this->write_geo_rollup();
-		$this->write_device_rollup();
-		$this->write_event_rollup();
-		$this->write_goal_rollup();
-		$this->write_hour_rollup();
-		$this->write_post_referrer_rollup();
+	/**
+	 * Write every rollup. Returns false if the database rejected anything, so
+	 * the caller keeps the buffer snapshot instead of destroying traffic we
+	 * failed to record.
+	 */
+	private function flush_to_db(): bool {
+		global $wpdb;
+
+		$ok = true;
+
+		// Checked per writer, not once at the end: $wpdb->last_error is cleared by
+		// every subsequent query, so a failure in the first rollup would be erased
+		// by the next one succeeding and we'd delete the buffer believing all was
+		// well. The realistic failures here (table missing, deadlock, server gone)
+		// hit every write in a rollup, so per-writer granularity catches them.
+		foreach (
+			[
+				'write_site_rollup',
+				'write_post_rollup',
+				'write_referrer_rollup',
+				'write_geo_rollup',
+				'write_device_rollup',
+				'write_event_rollup',
+				'write_goal_rollup',
+				'write_hour_rollup',
+				'write_post_referrer_rollup',
+			] as $writer
+		) {
+			$wpdb->last_error = '';
+			$this->{$writer}();
+
+			if ( '' !== (string) $wpdb->last_error ) {
+				$ok = false;
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+					error_log( "[vireo-analytics] {$writer} failed: {$wpdb->last_error}" );
+				}
+			}
+		}
+
+		return $ok;
 	}
 
 	private function reset_state(): void {

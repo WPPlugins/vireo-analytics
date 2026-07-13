@@ -2,10 +2,15 @@
 /**
  * Time-zone helpers.
  *
- * Rule: store UTC, display site-TZ.
- * - Storage always uses UTC (`time()`, `gmdate('Y-m-d', ...)`).
- * - Display always routes through `wp_date()` so the site's configured
- *   timezone is respected.
+ * Timestamps are UTC epochs. Day *buckets* are the site's day, because "today"
+ * on a dashboard means the site owner's today: a visit at 11pm in Madrid
+ * belongs to that Monday, not to Tuesday because UTC had already rolled over.
+ * Bucketing in UTC while the date pickers ran in site time put evening traffic
+ * on the wrong day for every site that isn't on UTC.
+ *
+ * So: derive every stored `date` / `hour` bucket from vireo_bucket_date() and
+ * vireo_bucket_hour(), and derive "today" from vireo_bucket_date() too, so the
+ * admin bar, the widget, the emails and the dashboard all agree.
  *
  * Loaded early so every class file can rely on these helpers.
  */
@@ -38,5 +43,24 @@ if ( ! function_exists( 'vireo_site_date' ) ) {
 	 */
 	function vireo_site_date( ?int $ts = null ): string {
 		return wp_date( 'Y-m-d', $ts ?? time() );
+	}
+}
+
+if ( ! function_exists( 'vireo_bucket_date' ) ) {
+	/**
+	 * The `date` value every daily rollup row is keyed on, and the definition of
+	 * "today" everywhere it's displayed. The site's day, not UTC's.
+	 */
+	function vireo_bucket_date( ?int $ts = null ): string {
+		return wp_date( 'Y-m-d', $ts ?? time() );
+	}
+}
+
+if ( ! function_exists( 'vireo_bucket_hour' ) ) {
+	/**
+	 * Hour-of-day (0-23) in the site's timezone, to match vireo_bucket_date().
+	 */
+	function vireo_bucket_hour( ?int $ts = null ): int {
+		return (int) wp_date( 'G', $ts ?? time() );
 	}
 }

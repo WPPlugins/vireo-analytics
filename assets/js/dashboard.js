@@ -125,8 +125,17 @@
 		const innerH = H - padT - padB;
 
 		const n = this.data.length;
-		const maxCur = this.data.reduce((m, d) => Math.max(m, d.pageviews | 0), 0);
-		const maxPrv = this.prior.length ? this.prior.reduce((m, d) => Math.max(m, d.pageviews | 0), 0) : 0;
+
+		// Scale to whichever series is on screen. Keying the axis off pageviews in
+		// visitors-only mode squashed the visitor bars against a ceiling that
+		// belonged to a metric the user wasn't looking at.
+		const showsPv = this.metric === 'pv' || this.metric === 'both';
+		const peak = (rows) => rows.reduce(
+			(m, d) => Math.max(m, showsPv ? (d.pageviews | 0) : (d.visitors | 0)),
+			0
+		);
+		const maxCur = peak(this.data);
+		const maxPrv = this.prior.length ? peak(this.prior) : 0;
 		const max = Math.max(1, maxCur, maxPrv);
 
 		const yTicks = [0, max / 2, max];
@@ -162,28 +171,35 @@
 		});
 		svg.appendChild(gridG);
 
-		// Prior-period bars only make sense when pageviews are visible — they
-		// map to the pageviews axis.
-		if (hasPrev && (this.metric === 'pv' || this.metric === 'both')) {
-			const prvG = document.createElementNS(SVG_NS, 'g');
-			prvG.setAttribute('class', 'va-chart-bars-prev');
+		// Prior period is reference data, so it gets a hairline at the level the
+		// metric reached, not a bar. Drawn as a filled rect of the same width it
+		// sat behind the current bar and towered over it on any day traffic fell,
+		// which handed the silhouette to the series nobody is asking about.
+		if (hasPrev) {
 			const prvCount = this.prior.length;
+			let d = '';
 			for (let i = 0; i < prvCount; i++) {
-				const v = this.prior[i].pageviews | 0;
-				const h = v > 0 ? (v / max) * innerH : 0;
+				const row = this.prior[i];
+				const v = showsPv ? (row.pageviews | 0) : (row.visitors | 0);
+				if (v <= 0) continue;
+				const h = (v / max) * innerH;
 				const idx = Math.round((i / Math.max(1, prvCount - 1)) * (n - 1));
 				const x = padL + idx * slot + (slot - barW) / 2;
 				const y = padT + innerH - h;
-				const rect = document.createElementNS(SVG_NS, 'rect');
-				rect.setAttribute('class', 'va-chart-bar-prev');
-				rect.setAttribute('x', String(x));
-				rect.setAttribute('y', String(y));
-				rect.setAttribute('width', String(barW));
-				rect.setAttribute('height', String(h));
-				rect.setAttribute('rx', '2');
-				prvG.appendChild(rect);
+				d += 'M' + x.toFixed(2) + ' ' + y.toFixed(2) + 'h' + barW.toFixed(2);
 			}
-			svg.appendChild(prvG);
+			if ('' !== d) {
+				const prvG = document.createElementNS(SVG_NS, 'g');
+				prvG.setAttribute('class', 'va-chart-bars-prev');
+				const path = document.createElementNS(SVG_NS, 'path');
+				path.setAttribute('class', 'va-chart-prev-line');
+				path.setAttribute('d', d);
+				// The chart stretches to fit its host, so keep the hairline from
+				// stretching with it.
+				path.setAttribute('vector-effect', 'non-scaling-stroke');
+				prvG.appendChild(path);
+				svg.appendChild(prvG);
+			}
 		}
 
 		const barsG = document.createElementNS(SVG_NS, 'g');

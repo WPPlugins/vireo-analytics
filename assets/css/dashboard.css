@@ -41,6 +41,15 @@
 	font-size: 14px;
 	padding: 24px 20px 60px;
 	max-width: 1400px;
+
+	/* Vertical rhythm lives here, not on each child. Spacing used to come from
+	   `.va-row { margin-bottom }`, so a card rendered straight into the page
+	   rather than inside a row got none: the events card, the 404 table and
+	   every Pro card on `vireo_overview_after_core` stacked flush. Anything
+	   added to the page now spaces itself, wrapper or not. */
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
 }
 
 .va-root *,
@@ -52,7 +61,16 @@
 /* ---- Page head -------------------------------------------------------- */
 
 .va-page-head {
-	margin: 0 0 18px;
+	margin: 0;
+}
+.va-stale-view {
+	border: 1px solid rgba(180, 83, 9, 0.22);
+	border-left-width: 3px;
+	border-radius: var(--va-radius-sm);
+	background: rgba(251, 191, 36, 0.08);
+	color: #92400e;
+	padding: 10px 14px;
+	font-size: 13px;
 }
 .va-page-title {
 	margin: 0 0 4px;
@@ -75,7 +93,7 @@
 	align-items: center;
 	gap: 12px;
 	justify-content: space-between;
-	margin: 0 0 18px;
+	margin: 0;
 }
 
 .va-preset-bar {
@@ -169,7 +187,7 @@
 	border-radius: var(--va-radius-sm);
 	box-shadow: var(--va-shadow-sm);
 	padding: 14px 16px;
-	margin: 0 0 18px;
+	margin: 0;
 }
 .va-custom-panel form {
 	display: flex;
@@ -197,7 +215,7 @@
 .va-row {
 	display: grid;
 	gap: 16px;
-	margin: 0 0 16px;
+	margin: 0;
 }
 .va-row-1 { grid-template-columns: minmax(0, 1fr); }
 /* minmax(0, 1fr) so a wide card (the countries map) can shrink below its
@@ -334,9 +352,12 @@
 	fill: var(--va-accent);
 	opacity: 1;
 }
-.va-chart-bar-prev {
-	fill: var(--va-accent-2);
-	opacity: 0.32;
+.va-chart-prev-line {
+	fill: none;
+	stroke: var(--va-accent-2);
+	stroke-width: 2;
+	stroke-linecap: round;
+	opacity: 0.65;
 }
 .va-chart-bar.is-hover {
 	opacity: 1;
@@ -417,7 +438,14 @@
 	vertical-align: baseline;
 }
 .va-legend-current { background: var(--va-accent); }
-.va-legend-prior   { background: var(--va-accent-2); opacity: 0.5; }
+/* Prior period is drawn as a hairline, so its swatch is one too. */
+.va-legend-prior {
+	background: var(--va-accent-2);
+	opacity: 0.65;
+	height: 2px;
+	border-radius: 1px;
+	vertical-align: middle;
+}
 
 /* ---- Leaderboards ---------------------------------------------------- */
 
@@ -1248,7 +1276,7 @@
 	align-items: center;
 	flex-wrap: wrap;
 	gap: 10px;
-	margin: 8px 0 10px;
+	margin: 0;
 }
 .va-filter-label {
 	font-size: 12px;

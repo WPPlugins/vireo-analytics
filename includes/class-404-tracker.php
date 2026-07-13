@@ -135,7 +135,7 @@ final class NotFound_Tracker {
 		$path     = substr( $path, 0, 255 );
 		$referrer = substr( $referrer, 0, 255 );
 		// UTC bucket — matches wp_la_site_stats and our other daily tables.
-		$date  = gmdate( 'Y-m-d' );
+		$date  = vireo_bucket_date();
 		$table = self::table_name();
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- counter upsert

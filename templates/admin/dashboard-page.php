@@ -86,7 +86,10 @@ $toggle_compare_url = add_query_arg(
 		'period'     => 'custom',
 		'start_date' => $start,
 		'end_date'   => $end,
-		'compare'    => $compare ? null : 1,
+		// Turning compare off has to say so explicitly. Dropping the param falls
+		// back to the on-by-default in Dashboard::compare_enabled(), which left
+		// the checkbox unable to uncheck itself.
+		'compare'    => $compare ? '0' : '1',
 	],
 	admin_url( 'admin.php' )
 );
@@ -109,6 +112,12 @@ $toggle_compare_url = add_query_arg(
 				?>
 			</div>
 		</header>
+
+		<?php if ( Dashboard::view_request_was_ignored() ) : ?>
+			<div class="va-stale-view" role="status">
+				<?php esc_html_e( 'This link asked for a view that has expired, so the default range is shown instead. Dashboard links stop working after about a day. Pick a range below to carry on.', 'vireo-analytics' ); ?>
+			</div>
+		<?php endif; ?>
 
 		<?php
 		$device_opts  = [ '' => __( 'All devices', 'vireo-analytics' ) ] + [

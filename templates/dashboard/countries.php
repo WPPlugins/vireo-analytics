@@ -12,10 +12,23 @@ defined( 'ABSPATH' ) || exit;
 
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside a render method; locals are method-scoped at runtime, not true globals.
 use VireoAnalytics\Dashboard;
+use VireoAnalytics\Geo_Lookup;
+use VireoAnalytics\Settings;
 
-// Build map payload: enrich rows with rank + ensure code case is consistent.
+// Without the MMDB every visitor resolves to XX, which matches no country on the
+// map. Left alone that paints an empty world and reads as a broken card, so drop
+// the unresolved rows and say what's actually wrong.
+$geo_rows = [];
+foreach ( (array) $countries as $row ) {
+	if ( 'XX' !== strtoupper( (string) $row['code'] ) ) {
+		$geo_rows[] = $row;
+	}
+}
+
+$geo_missing = class_exists( Geo_Lookup::class ) && ! Geo_Lookup::mmdb_exists();
+
 $map_rows = [];
-foreach ( (array) $countries as $i => $row ) {
+foreach ( $geo_rows as $i => $row ) {
 	$map_rows[] = [
 		'code'      => strtoupper( (string) $row['code'] ),
 		'name'      => (string) $row['name'],
@@ -35,7 +48,17 @@ $map_src = VIREO_URL . 'assets/svg/world-map.svg';
 		</div>
 	</div>
 
-	<?php if ( empty( $countries ) ) : ?>
+	<?php if ( empty( $geo_rows ) && $geo_missing ) : ?>
+		<div class="va-empty va-empty-inline">
+			<div class="va-empty-title"><?php esc_html_e( 'Countries are not being resolved', 'vireo-analytics' ); ?></div>
+			<div class="va-empty-sub">
+				<?php esc_html_e( 'The geo-location database is not installed, so every visitor is recorded as unknown. Your traffic is still being counted.', 'vireo-analytics' ); ?>
+				<?php if ( current_user_can( 'manage_options' ) ) : ?>
+					<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . Settings::PAGE_SLUG ) ); ?>"><?php esc_html_e( 'Set it up', 'vireo-analytics' ); ?></a>
+				<?php endif; ?>
+			</div>
+		</div>
+	<?php elseif ( empty( $geo_rows ) ) : ?>
 		<div class="va-empty va-empty-inline">
 			<div class="va-empty-title"><?php esc_html_e( 'No country data yet', 'vireo-analytics' ); ?></div>
 			<div class="va-empty-sub"><?php esc_html_e( 'Geo-located pageviews will appear here once visitors arrive.', 'vireo-analytics' ); ?></div>
@@ -51,7 +74,7 @@ $map_src = VIREO_URL . 'assets/svg/world-map.svg';
 		</div>
 
 		<ul class="va-board-list va-countries-table" data-va-map-table hidden>
-			<?php foreach ( $countries as $row ) :
+			<?php foreach ( $geo_rows as $row ) :
 				$code  = strtoupper( (string) $row['code'] );
 				$codeL = strtolower( $code );
 				$name  = (string) $row['name'];

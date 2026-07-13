@@ -35,6 +35,20 @@ $av_chip = null !== $prior ? Dashboard::delta_chip( $avg_daily - (int) $prior['a
 		<div class="va-hero-sub"><?php esc_html_e( 'in the selected range', 'vireo-analytics' ); ?></div>
 	</div>
 
+	<?php
+	// Visitor identity is a salted hash and the salt is regenerated daily, so the
+	// same person is deliberately unrecognisable tomorrow. Uniqueness therefore
+	// only exists within a day, and a multi-day figure is the sum of daily
+	// uniques: someone who came back on three days counts three times. Say so
+	// rather than calling it "unique this period", which it isn't.
+	$multi_day = (int) ( $hero['days'] ?? 1 ) > 1;
+	$vi_sub    = $multi_day
+		? __( 'daily uniques, summed', 'vireo-analytics' )
+		: __( 'unique today', 'vireo-analytics' );
+	$vi_hint   = $multi_day
+		? __( 'Someone who visits on more than one day is counted once per day. Visitors are identified by a hash whose salt is regenerated every night, so the same person cannot be recognised across days. That is deliberate: it is what lets Vireo track visitors without cookies and without consent.', 'vireo-analytics' )
+		: __( 'Unique visitors today.', 'vireo-analytics' );
+	?>
 	<div class="va-card va-hero-card">
 		<div class="va-card-title"><?php esc_html_e( 'Visitors', 'vireo-analytics' ); ?></div>
 		<div class="va-hero-body">
@@ -44,7 +58,7 @@ $av_chip = null !== $prior ? Dashboard::delta_chip( $avg_daily - (int) $prior['a
 			</div>
 			<?php if ( '' !== $vi_chip ) : ?><div class="va-hero-chip"><?php echo wp_kses_post( $vi_chip ); ?></div><?php endif; ?>
 		</div>
-		<div class="va-hero-sub"><?php esc_html_e( 'unique this period', 'vireo-analytics' ); ?></div>
+		<div class="va-hero-sub" title="<?php echo esc_attr( $vi_hint ); ?>"><?php echo esc_html( $vi_sub ); ?></div>
 	</div>
 
 	<div class="va-card va-hero-card va-hero-card-spark">

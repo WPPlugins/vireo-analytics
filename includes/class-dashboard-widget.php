@@ -334,7 +334,7 @@ final class Dashboard_Widget {
 		global $wpdb;
 		$t = $wpdb->prefix . 'va_site_stats';
 
-		$today    = gmdate( 'Y-m-d' );
+		$today    = vireo_bucket_date();
 		$yday     = gmdate( 'Y-m-d', strtotime( '-1 day', strtotime( $today ) ) );
 		$w_start  = gmdate( 'Y-m-d', strtotime( '-6 days',  strtotime( $today ) ) );
 		$wp_start = gmdate( 'Y-m-d', strtotime( '-13 days', strtotime( $today ) ) );

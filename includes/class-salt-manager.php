@@ -46,7 +46,7 @@ final class Salt_Manager {
 			! is_array( $bundle )
 			|| empty( $bundle['current'] )
 			|| empty( $bundle['date'] )
-			|| $bundle['date'] !== gmdate( 'Y-m-d' )
+			|| $bundle['date'] !== vireo_bucket_date()
 		) {
 			$bundle = $this->rotate();
 		}
@@ -54,7 +54,7 @@ final class Salt_Manager {
 		return [
 			'current'  => isset( $bundle['current'] ) ? (string) $bundle['current'] : '',
 			'previous' => isset( $bundle['previous'] ) ? (string) $bundle['previous'] : '',
-			'date'     => isset( $bundle['date'] ) ? (string) $bundle['date'] : gmdate( 'Y-m-d' ),
+			'date'     => isset( $bundle['date'] ) ? (string) $bundle['date'] : vireo_bucket_date(),
 		];
 	}
 
@@ -71,7 +71,7 @@ final class Salt_Manager {
 		$bundle = [
 			'current'  => wp_generate_password( 48, true, true ),
 			'previous' => (string) ( $existing['current'] ?? '' ),
-			'date'     => gmdate( 'Y-m-d' ),
+			'date'     => vireo_bucket_date(),
 		];
 
 		// autoload=false — the tracker reads this option directly through
