@@ -64,6 +64,10 @@ $koko_days    = is_array( $koko_summary ) ? (int) ( $koko_summary['days'] ?? 0 )
 		<?php if ( $ctx['jetpack'] ) : ?>
 			<a class="button <?php echo $ctx['koko'] ? '' : 'button-primary'; ?>" href="<?php echo esc_url( $jetpack_url ); ?>"><?php esc_html_e( 'Import from Jetpack', 'vireo-analytics' ); ?></a>
 		<?php endif; ?>
-		<button type="button" class="button button-link" data-va-onboarding-dismiss><?php esc_html_e( 'Start fresh', 'vireo-analytics' ); ?></button>
+		<?php // Not `button button-link`: core's `.button` paints a bordered box and
+		// `.button-link` tries to undo it, and the two fight. The result was a
+		// blue-bordered box with underlined link text sitting next to the real
+		// button. Own class, own styles, nothing to argue with. ?>
+		<button type="button" class="va-onboarding-skip" data-va-onboarding-dismiss><?php esc_html_e( 'Start fresh', 'vireo-analytics' ); ?></button>
 	</div>
 </div>

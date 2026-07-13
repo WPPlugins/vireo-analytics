@@ -118,7 +118,12 @@
 		const host = this.el;
 		host.classList.add('va-chart-host-live');
 
-		const W = 900;
+		// Draw at the container's real width. This used to be a fixed 900-unit
+		// viewBox with preserveAspectRatio="none", which meant the browser stretched
+		// the whole chart horizontally to fill the card — on a wide screen that's a
+		// ~1.4x distortion, and every axis label is SVG text, so the dates came out
+		// visibly squashed sideways.
+		const W = Math.max(320, Math.round(host.clientWidth || 900));
 		const H = 280;
 		const padL = 36, padR = 12, padT = 14, padB = 28;
 		const innerW = W - padL - padR;
@@ -147,7 +152,6 @@
 		const svg = document.createElementNS(SVG_NS, 'svg');
 		svg.setAttribute('class', 'va-chart-svg');
 		svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-		svg.setAttribute('preserveAspectRatio', 'none');
 
 		const gridG = document.createElementNS(SVG_NS, 'g');
 		gridG.setAttribute('class', 'va-chart-grid');
@@ -446,6 +450,20 @@
 			const metric = chartEl.getAttribute('data-va-metric') || 'both';
 			if (data.length) {
 				const chart = new VaChart({ el: chartEl, data: data, prior: prev, metric: metric });
+
+				// The chart is drawn at the container's width, so it has to be
+				// redrawn when that width changes. Without this it would keep the
+				// width it happened to be built at.
+				let resizeTimer = null;
+				let lastWidth = chartEl.clientWidth;
+				window.addEventListener('resize', function () {
+					if (chartEl.clientWidth === lastWidth) return;
+					window.clearTimeout(resizeTimer);
+					resizeTimer = window.setTimeout(function () {
+						lastWidth = chartEl.clientWidth;
+						chart.render();
+					}, 150);
+				});
 
 				// Wire up in-page metric toggle. Clicking any button re-renders
 				// the chart without a page reload; the URL is also updated so

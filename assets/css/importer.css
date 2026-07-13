@@ -219,10 +219,30 @@
 	align-items: center;
 	flex-wrap: wrap;
 }
-.va-onboarding-actions .button-link {
+/* The quiet "no thanks" next to the primary import button. Self-contained, so
+   no core admin button rule can leak a border or a min-height into it. */
+.va-onboarding-actions .va-onboarding-skip {
+	appearance: none;
+	background: none;
+	border: 0;
+	box-shadow: none;
+	padding: 6px 8px;
+	margin-left: 4px;
+	min-height: 0;
+	font-size: 13px;
+	line-height: 1.4;
 	color: #64748b;
 	text-decoration: underline;
-	margin-left: 4px;
+	cursor: pointer;
+	border-radius: 6px;
+}
+.va-onboarding-actions .va-onboarding-skip:hover {
+	color: #0f172a;
+	background: rgba(15, 23, 42, 0.04);
+}
+.va-onboarding-actions .va-onboarding-skip:focus-visible {
+	outline: 2px solid #2271b1;
+	outline-offset: 1px;
 }
 .va-onboarding-dismiss {
 	position: absolute;
