@@ -317,18 +317,99 @@ function vireo_beacon_rate_limit_ok( string $ip ): bool {
 	if ( '' === $ip ) {
 		return true;
 	}
-	if ( ! wp_using_ext_object_cache() ) {
-		return true;
-	}
+
 	$budget = (int) apply_filters( 'vireo_beacon_rate_limit_per_minute', 60 );
 	if ( $budget <= 0 ) {
 		return true;
 	}
-	$key   = 'vireo_rl_' . substr( hash( 'sha256', $ip ), 0, 32 );
-	$count = (int) get_transient( $key );
-	if ( $count >= $budget ) {
-		return false;
+
+	// Object cache is the cheapest counter when there is one. Transients are
+	// deliberately NOT used as a fallback: without a persistent object cache they
+	// land in the options table, and this runs on every public pageview.
+	if ( wp_using_ext_object_cache() ) {
+		$key   = 'vireo_rl_' . substr( hash( 'sha256', $ip ), 0, 32 );
+		$count = (int) get_transient( $key );
+		if ( $count >= $budget ) {
+			return false;
+		}
+		set_transient( $key, $count + 1, MINUTE_IN_SECONDS );
+		return true;
 	}
-	set_transient( $key, $count + 1, MINUTE_IN_SECONDS );
-	return true;
+
+	if ( function_exists( 'apcu_enabled' ) && apcu_enabled() ) {
+		$key = 'vireo_rl_' . substr( hash( 'sha256', $ip ), 0, 32 ) . '_' . (int) floor( time() / MINUTE_IN_SECONDS );
+		$new = apcu_inc( $key, 1, $ok, MINUTE_IN_SECONDS * 2 );
+		return ! $ok || (int) $new <= $budget;
+	}
+
+	return vireo_beacon_rate_limit_file_ok( $ip, $budget );
+}
+
+/**
+ * Rate limit without an object cache and without touching the database.
+ *
+ * Most WordPress installs have no Redis or Memcached, and the endpoint this
+ * guards is unauthenticated and reachable by the whole internet, so "no object
+ * cache" cannot mean "no limit" — that left the beacon floodable on the
+ * majority of sites.
+ *
+ * Counters live in a fixed set of shard files inside the (deny-all) data dir.
+ * Each shard holds one fixed minute window; when the window rolls over the file
+ * is simply overwritten, so nothing grows without bound and nothing needs
+ * pruning. Fails open: if the filesystem won't cooperate we let the request
+ * through rather than dropping real traffic.
+ */
+function vireo_beacon_rate_limit_file_ok( string $ip, int $budget ): bool {
+	$dir = function_exists( 'vireo_data_dir' ) ? vireo_data_dir() : '';
+	if ( '' === $dir || ! is_dir( $dir ) ) {
+		return true;
+	}
+
+	$hash   = hash( 'sha256', $ip );
+	$window = (int) floor( time() / MINUTE_IN_SECONDS );
+	$file   = $dir . '/rl-' . substr( $hash, 0, 2 ) . '.php';
+
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen,Generic.PHP.NoSilencedErrors.Discouraged -- counter file; WP_Filesystem has no locking API
+	$handle = @fopen( $file, 'c+' );
+	if ( false === $handle ) {
+		return true;
+	}
+
+	try {
+		// phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged -- unlockable filesystem (NFS): fail open
+		if ( ! @flock( $handle, LOCK_EX ) ) {
+			return true;
+		}
+
+		$raw   = (string) stream_get_contents( $handle );
+		$state = json_decode( $raw, true );
+
+		if ( ! is_array( $state ) || (int) ( $state['w'] ?? -1 ) !== $window ) {
+			$state = [
+				'w' => $window,
+				'c' => [],
+			];
+		}
+
+		$key   = substr( $hash, 2, 12 );
+		$count = (int) ( $state['c'][ $key ] ?? 0 ) + 1;
+
+		if ( $count > $budget ) {
+			return false;
+		}
+
+		$state['c'][ $key ] = $count;
+
+		rewind( $handle );
+		ftruncate( $handle, 0 );
+		fwrite( $handle, (string) wp_json_encode( $state ) );
+		fflush( $handle );
+
+		return true;
+	} finally {
+		// phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged -- best effort
+		@flock( $handle, LOCK_UN );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		fclose( $handle );
+	}
 }

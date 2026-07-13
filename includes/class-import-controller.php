@@ -315,6 +315,12 @@ final class Import_Controller {
 			[ $date_start, $date_end ] = [ $date_end, $date_start ];
 		}
 
+		// The form no longer echoes the saved key back into the page, so a blank
+		// field means "reuse the one you're holding", not "clear it".
+		if ( '' === $api_key ) {
+			$api_key = $this->get_jetpack()->get_saved_params()['api_key'];
+		}
+
 		$this->get_jetpack()->save_params(
 			[
 				'api_key'    => $api_key,
@@ -366,6 +372,33 @@ final class Import_Controller {
 			}
 		}
 
+		// The offset comes from the browser and the importer's upserts are
+		// additive, so replaying a chunk adds its numbers a second time. That's a
+		// live risk: the client retries on a dropped response, and the response
+		// can drop *after* the writes committed. Keep a server-side ledger of
+		// offsets already imported for this run and refuse to apply one twice.
+		$ledger_key = 'vireo_import_done_' . $slug;
+		$done       = get_option( $ledger_key, [] );
+		$done       = is_array( $done ) ? $done : [];
+
+		// Offset 0 means a fresh run: forget what a previous run imported.
+		if ( 0 === $offset ) {
+			$done = [];
+		}
+
+		if ( isset( $done[ (string) $offset ] ) ) {
+			// Already applied. Don't import again — just move the client along.
+			wp_send_json_success(
+				[
+					'imported'    => 0,
+					'next_offset' => $offset + 100,
+					'total'       => (int) ( $done[ (string) $offset ]['total'] ?? 0 ),
+					'done'        => (bool) ( $done[ (string) $offset ]['done'] ?? false ),
+					'replayed'    => true,
+				]
+			);
+		}
+
 		try {
 			$result = $importer->import_chunk( $params, $offset, 100 );
 		} catch ( \Throwable $e ) {
@@ -373,7 +406,22 @@ final class Import_Controller {
 				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 				error_log( '[vireo-analytics] import error: ' . $e->getMessage() );
 			}
+			// A failed import used to leave the WordPress.com API key stashed
+			// server-side with nothing to clean it up.
+			if ( 'jetpack' === $slug ) {
+				$this->get_jetpack()->clear_params();
+			}
 			wp_send_json_error( [ 'message' => $e->getMessage() ], 200 );
+		}
+
+		$done[ (string) $offset ] = [
+			'total' => (int) ( $result['total'] ?? 0 ),
+			'done'  => (bool) ( $result['done'] ?? false ),
+		];
+		update_option( $ledger_key, $done, false );
+
+		if ( ! empty( $result['done'] ) ) {
+			delete_option( $ledger_key );
 		}
 
 		wp_send_json_success( $result );

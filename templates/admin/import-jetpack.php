@@ -25,7 +25,10 @@ $running       = '' !== $running_nonce
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified on the line above
 	&& isset( $_GET['running'] ) && '1' === sanitize_key( (string) $_GET['running'] );
 $blog_uri  = '' !== $saved['blog_uri'] ? $saved['blog_uri'] : $home_host;
-$api_key   = $saved['api_key'];
+// Never render the key back into the page. It's a live WordPress.com API key,
+// and a password input still carries its value in the HTML source. Show only
+// whether one is held.
+$has_key   = '' !== $saved['api_key'];
 $start_val = '' !== $saved['date_start'] ? $saved['date_start'] : $default_start;
 $end_val   = '' !== $saved['date_end'] ? $saved['date_end'] : $default_end;
 ?>
@@ -57,7 +60,9 @@ $end_val   = '' !== $saved['date_end'] ? $saved['date_end'] : $default_end;
 				<label for="va-jetpack-api-key">
 					<strong><?php esc_html_e( 'WordPress.com API key', 'vireo-analytics' ); ?></strong>
 				</label>
-				<input type="password" id="va-jetpack-api-key" name="api_key" value="<?php echo esc_attr( $api_key ); ?>" class="regular-text" autocomplete="off" required />
+				<input type="password" id="va-jetpack-api-key" name="api_key" value="" class="regular-text" autocomplete="off"
+					placeholder="<?php echo $has_key ? esc_attr__( 'A key is saved for this import — leave blank to reuse it', 'vireo-analytics' ) : ''; ?>"
+					<?php echo $has_key ? '' : 'required'; ?> />
 				<p class="description">
 					<?php
 					echo wp_kses(

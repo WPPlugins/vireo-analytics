@@ -79,24 +79,38 @@ final class Jetpack_Importer extends Importer_Base {
 		return $from->diff( $to )->days + 1;
 	}
 
+	/** How long a stashed API key may live if an import is abandoned. */
+	private const PARAMS_TTL = 6 * HOUR_IN_SECONDS;
+
 	/**
 	 * Stash user-supplied params server-side so the AJAX loop doesn't have to
-	 * round-trip the API key on every tick. Cleared on completion or error.
+	 * round-trip the API key on every tick.
+	 *
+	 * A transient, not an option: this holds a live WordPress.com API key, and an
+	 * import that fails or is simply abandoned used to leave it sitting in
+	 * wp_options indefinitely. Now it expires on its own even if nothing cleans
+	 * up after it.
 	 *
 	 * @param array{api_key:string, blog_uri:string, date_start:string, date_end:string} $params
 	 */
 	public function save_params( array $params ): void {
-		update_option( self::PARAMS_OPTION, $params, false );
+		set_transient( self::PARAMS_OPTION, $params, self::PARAMS_TTL );
 	}
 
 	/**
 	 * @return array{api_key:string, blog_uri:string, date_start:string, date_end:string}
 	 */
 	public function get_saved_params(): array {
-		$raw = get_option( self::PARAMS_OPTION, [] );
+		$raw = get_transient( self::PARAMS_OPTION );
+
+		// Older versions stored this as a permanent option. Migrate it out of
+		// wp_options on first read so the key stops living there forever.
 		if ( ! is_array( $raw ) ) {
-			$raw = [];
+			$legacy = get_option( self::PARAMS_OPTION, [] );
+			delete_option( self::PARAMS_OPTION );
+			$raw = is_array( $legacy ) ? $legacy : [];
 		}
+
 		return [
 			'api_key'    => (string) ( $raw['api_key']    ?? '' ),
 			'blog_uri'   => (string) ( $raw['blog_uri']   ?? '' ),
@@ -105,7 +119,13 @@ final class Jetpack_Importer extends Importer_Base {
 		];
 	}
 
+	/** Does a usable key exist without handing it to the caller? */
+	public function has_saved_key(): bool {
+		return '' !== $this->get_saved_params()['api_key'];
+	}
+
 	public function clear_params(): void {
+		delete_transient( self::PARAMS_OPTION );
 		delete_option( self::PARAMS_OPTION );
 	}
 

@@ -53,6 +53,11 @@ function vireo_uninstall(): void {
 
 	delete_option( 'vireo_settings' );
 	delete_option( 'vireo_db_version' );
+	// Holds a WordPress.com API key on installs that ran a Jetpack import.
+	delete_option( 'vireo_jetpack_import_params' );
+	delete_transient( 'vireo_jetpack_import_params' );
+	delete_option( 'vireo_import_done_jetpack' );
+	delete_option( 'vireo_import_done_koko' );
 	delete_option( 'vireo_css_hash' );
 	delete_option( 'vireo_last_aggregation_at' );
 	delete_option( 'vireo_visitor_salt' );
