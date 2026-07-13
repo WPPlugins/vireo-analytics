@@ -1,10 +1,10 @@
-=== Vireo Analytics ===
+=== Vireo Analytics – Privacy-First WordPress Analytics ===
 Contributors: rebelcode, jeangalea
-Tags: analytics, statistics, privacy, gdpr, stats
+Tags: analytics, statistics, privacy, gdpr, google-analytics-alternative
 Requires at least: 6.9
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 0.2.6
+Stable tag: 0.2.7
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -129,6 +129,9 @@ The importer is entirely optional. Sites that never run it never contact any thi
 5. Admin bar sparkline — traffic at a glance on every admin page.
 
 == Changelog ==
+
+= 0.2.7 =
+* No functional changes. The directory listing now says what the plugin actually does, so people searching for privacy-friendly analytics can find it.
 
 = 0.2.6 =
 * Security: the tracking endpoint is now rate limited on every site. The limiter only worked when a persistent object cache (Redis, Memcached) was installed and quietly did nothing otherwise, which is most sites, leaving the public endpoint open to being flooded. It now falls back to APCu, then to lightweight counter files. It still writes nothing to the database on public requests.
