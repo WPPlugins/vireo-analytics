@@ -45,7 +45,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 		<div class="va-row va-row-3 va-hero">
 
 			<div class="va-card va-hero-card">
-				<div class="va-card-title"><?php esc_html_e( 'Lifetime pageviews', 'vireo-analytics' ); ?></div>
+				<h2 class="va-card-title"><?php esc_html_e( 'Lifetime pageviews', 'vireo-analytics' ); ?></h2>
 				<div class="va-hero-body">
 					<div class="va-hero-num" title="<?php echo esc_attr( number_format_i18n( $lifetime_pv ) ); ?>">
 						<?php echo esc_html( Dashboard::abbrev( $lifetime_pv ) ); ?>
@@ -65,7 +65,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 			</div>
 
 			<div class="va-card va-hero-card">
-				<div class="va-card-title"><?php esc_html_e( 'Lifetime visitors', 'vireo-analytics' ); ?></div>
+				<h2 class="va-card-title"><?php esc_html_e( 'Lifetime visitors', 'vireo-analytics' ); ?></h2>
 				<div class="va-hero-body">
 					<div class="va-hero-num" title="<?php echo esc_attr( number_format_i18n( $lifetime_vis ) ); ?>">
 						<?php echo esc_html( Dashboard::abbrev( $lifetime_vis ) ); ?>
@@ -75,7 +75,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 			</div>
 
 			<div class="va-card va-hero-card">
-				<div class="va-card-title"><?php esc_html_e( 'Best day', 'vireo-analytics' ); ?></div>
+				<h2 class="va-card-title"><?php esc_html_e( 'Best day', 'vireo-analytics' ); ?></h2>
 				<div class="va-hero-body">
 					<?php if ( $best_day ) : ?>
 						<div class="va-hero-num" title="<?php echo esc_attr( number_format_i18n( (int) $best_day['pageviews'] ) ); ?>">
@@ -99,7 +99,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 		<div class="va-row va-row-1">
 			<div class="va-card va-chart-card">
 				<div class="va-card-head">
-					<div class="va-card-title">
+					<h2 class="va-card-title">
 						<?php
 						printf(
 							/* translators: 1: start date, 2: end date */
@@ -108,7 +108,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 							esc_html( vireo_display_date( (int) strtotime( $end . ' 00:00:00 UTC' ), 'M j, Y' ) )
 						);
 						?>
-					</div>
+					</h2>
 					<div class="va-chart-legend">
 						<span class="va-legend-dot va-legend-pv"></span><?php esc_html_e( 'Pageviews', 'vireo-analytics' ); ?>
 						<span class="va-legend-dot va-legend-vis"></span><?php esc_html_e( 'Visitors', 'vireo-analytics' ); ?>
@@ -153,7 +153,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 		?>
 		<div class="va-card va-board">
 			<div class="va-card-head">
-				<div class="va-card-title"><?php esc_html_e( 'Top referrers for this post', 'vireo-analytics' ); ?></div>
+				<h2 class="va-card-title"><?php esc_html_e( 'Top referrers for this post', 'vireo-analytics' ); ?></h2>
 			</div>
 			<?php if ( empty( $va_referrers ) ) : ?>
 				<div class="va-empty va-empty-inline">

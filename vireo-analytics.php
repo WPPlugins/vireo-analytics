@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Vireo Analytics
  * Description: Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking.
- * Version: 0.2.10
+ * Version: 0.3.0
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: RebelCode
@@ -17,7 +17,7 @@ declare( strict_types=1 );
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'VIREO_VERSION', '0.2.10' );
+define( 'VIREO_VERSION', '0.3.0' );
 define( 'VIREO_FILE', __FILE__ );
 define( 'VIREO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'VIREO_URL', plugin_dir_url( __FILE__ ) );
@@ -182,6 +182,7 @@ function vireo_init(): void {
 		'class-csv-export',
 		'class-email-reports',
 		'class-dashboard',
+		'class-drivers',
 		'class-dashboard-widget',
 		'class-import-controller',
 		'class-404-tracker',
@@ -230,6 +231,7 @@ function vireo_init(): void {
 		'VireoAnalytics\\CSV_Export',
 		'VireoAnalytics\\Email_Reports',
 		'VireoAnalytics\\Dashboard',
+		'VireoAnalytics\\Drivers',
 		'VireoAnalytics\\Dashboard_Widget',
 		'VireoAnalytics\\Import_Controller',
 		'VireoAnalytics\\NotFound_Tracker',

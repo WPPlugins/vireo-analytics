@@ -65,7 +65,7 @@ $build_mode_url = static function ( string $mode ): string {
 <div class="va-row va-row-1">
 	<div class="va-card va-chart-card">
 		<div class="va-card-head">
-			<div class="va-card-title"><?php echo 'hour' === $chart_mode ? esc_html__( 'Hourly traffic', 'vireo-analytics' ) : esc_html__( 'Daily traffic', 'vireo-analytics' ); ?></div>
+			<h2 class="va-card-title"><?php echo 'hour' === $chart_mode ? esc_html__( 'Hourly traffic', 'vireo-analytics' ) : esc_html__( 'Daily traffic', 'vireo-analytics' ); ?></h2>
 			<div class="va-chart-head-right">
 				<div class="va-chart-mode" role="group" aria-label="<?php esc_attr_e( 'Chart granularity', 'vireo-analytics' ); ?>">
 					<a class="va-chart-mode-btn<?php echo 'day' === $chart_mode ? ' is-active' : ''; ?>"

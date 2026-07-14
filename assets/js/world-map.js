@@ -245,11 +245,33 @@
 				});
 			});
 
-			if (map && !map.hidden) init(map);
+			// The world SVG is ~112 KB. It used to be fetched on every dashboard
+			// load, for a card that sits well below the fold and that plenty of
+			// people never scroll to. Wait until it's actually about to be seen.
+			if (map && !map.hidden) {
+				if (window.IntersectionObserver) {
+					const io = new IntersectionObserver(function (entries) {
+						entries.forEach(function (entry) {
+							if (!entry.isIntersecting) return;
+							io.disconnect();
+							init(map);
+						});
+					}, { rootMargin: '200px' });
+					io.observe(map);
+				} else {
+					init(map);
+				}
+			}
 		});
 	}
 
 	ready(function () {
+		wireToggles(document);
+	});
+
+	// The dashboard swaps its cards in place when you change period or filters, so
+	// the map node we wired up is gone and a fresh one has taken its place.
+	document.addEventListener('vireo:rendered', function () {
 		wireToggles(document);
 	});
 })();

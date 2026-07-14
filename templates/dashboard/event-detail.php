@@ -87,7 +87,7 @@ foreach ( $daily as $row ) {
 
 		<div class="va-row va-row-3 va-hero">
 			<div class="va-card va-hero-card">
-				<div class="va-card-title"><?php esc_html_e( 'Total count', 'vireo-analytics' ); ?></div>
+				<h2 class="va-card-title"><?php esc_html_e( 'Total count', 'vireo-analytics' ); ?></h2>
 				<div class="va-hero-body">
 					<div class="va-hero-num" title="<?php echo esc_attr( number_format_i18n( $total_count ) ); ?>">
 						<?php echo esc_html( Dashboard::abbrev( $total_count ) ); ?>
@@ -96,7 +96,7 @@ foreach ( $daily as $row ) {
 				<div class="va-hero-sub"><?php esc_html_e( 'fires in range', 'vireo-analytics' ); ?></div>
 			</div>
 			<div class="va-card va-hero-card">
-				<div class="va-card-title"><?php esc_html_e( 'Unique visitors', 'vireo-analytics' ); ?></div>
+				<h2 class="va-card-title"><?php esc_html_e( 'Unique visitors', 'vireo-analytics' ); ?></h2>
 				<div class="va-hero-body">
 					<div class="va-hero-num" title="<?php echo esc_attr( number_format_i18n( $total_unique ) ); ?>">
 						<?php echo esc_html( Dashboard::abbrev( $total_unique ) ); ?>
@@ -105,7 +105,7 @@ foreach ( $daily as $row ) {
 				<div class="va-hero-sub"><?php esc_html_e( 'distinct visitors', 'vireo-analytics' ); ?></div>
 			</div>
 			<div class="va-card va-hero-card">
-				<div class="va-card-title"><?php esc_html_e( 'Distinct values', 'vireo-analytics' ); ?></div>
+				<h2 class="va-card-title"><?php esc_html_e( 'Distinct values', 'vireo-analytics' ); ?></h2>
 				<div class="va-hero-body">
 					<div class="va-hero-num"><?php echo esc_html( Dashboard::abbrev( count( (array) $values ) ) ); ?></div>
 				</div>
@@ -116,7 +116,7 @@ foreach ( $daily as $row ) {
 		<div class="va-row va-row-1">
 			<div class="va-card va-chart-card">
 				<div class="va-card-head">
-					<div class="va-card-title"><?php esc_html_e( 'Daily counts', 'vireo-analytics' ); ?></div>
+					<h2 class="va-card-title"><?php esc_html_e( 'Daily counts', 'vireo-analytics' ); ?></h2>
 					<div class="va-chart-legend">
 						<span class="va-legend-dot va-legend-pv"></span><?php esc_html_e( 'Count', 'vireo-analytics' ); ?>
 						<span class="va-legend-dot va-legend-vis"></span><?php esc_html_e( 'Unique', 'vireo-analytics' ); ?>
@@ -136,7 +136,7 @@ foreach ( $daily as $row ) {
 
 		<div class="va-card va-board">
 			<div class="va-card-head">
-				<div class="va-card-title"><?php esc_html_e( 'Top values', 'vireo-analytics' ); ?></div>
+				<h2 class="va-card-title"><?php esc_html_e( 'Top values', 'vireo-analytics' ); ?></h2>
 				<div class="va-event-head-meta">
 					<span class="va-event-col-head"><?php esc_html_e( 'Count', 'vireo-analytics' ); ?></span>
 					<span class="va-event-col-head"><?php esc_html_e( 'Unique', 'vireo-analytics' ); ?></span>

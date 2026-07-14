@@ -24,9 +24,16 @@ final class Admin_Bar {
 	}
 
 	private function __construct() {
-		if ( ! is_admin_bar_showing() && ! is_admin() ) {
-			return;
-		}
+		// No is_admin_bar_showing() check here. This constructor runs on `init`, and
+		// that function reads conditional query tags (is_embed) before the query has
+		// run, so WordPress logs a doing_it_wrong notice on every front-end request.
+		// With WP_DEBUG_DISPLAY on, that notice prints before headers and breaks the
+		// login redirect outright.
+		//
+		// The guard was not buying anything either: both callbacks below already ask
+		// the question at a point where it can be answered. `admin_bar_menu` only
+		// fires when the bar is actually rendering, and enqueue_assets() re-checks
+		// is_admin_bar_showing() itself. Registering two hooks is cheap.
 		add_action( 'admin_bar_menu', [ $this, 'add_menu' ], 100 );
 		// Admin bar shows on both front-end (when toolbar is enabled) and
 		// admin — enqueue on both, gated on the same capability check

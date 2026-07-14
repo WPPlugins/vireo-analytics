@@ -20,6 +20,28 @@
 		return Number(n).toLocaleString();
 	}
 
+	function prefersReducedMotion() {
+		return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+	}
+
+	// Gridlines on round numbers (1/2/5 × 10^n) rather than at half the peak,
+	// so the axis reads 0/200/400/600 instead of 0/335/670.
+	function niceTicks(max, count) {
+		count = count || 4;
+		if (!(max > 0)) return [0, 1];
+		const rawStep = max / count;
+		const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+		const norm = rawStep / mag;
+		// Pageviews are whole things, so a step below 1 gives fractional gridlines
+		// that all round to the same label: a brand-new site with no data drew an
+		// axis reading "1, 1, 0".
+		const step = Math.max(1, (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag);
+		const ticks = [];
+		for (let v = 0; v < max + step * 0.5; v += step) ticks.push(v);
+		if (ticks[ticks.length - 1] < max) ticks.push(ticks[ticks.length - 1] + step);
+		return ticks;
+	}
+
 	function abbrev(n) {
 		n = Number(n) || 0;
 		if (n >= 1000000) return (Math.round(n / 100000) / 10).toString().replace(/\.0$/, '') + 'M';
@@ -104,6 +126,47 @@
 		this.render();
 	}
 
+	// What a screen reader hears instead of an unlabelled <svg> full of rects.
+	VaChart.prototype.summaryLabel = function () {
+		const n = this.data.length;
+		if (!n) return 'Daily traffic chart, no data.';
+		const totPv = this.data.reduce((s, d) => s + (d.pageviews | 0), 0);
+		const totVis = this.data.reduce((s, d) => s + (d.visitors | 0), 0);
+		return 'Daily traffic, ' + fmtDateLong(this.data[0].date) + ' to ' + fmtDateLong(this.data[n - 1].date) +
+			'. ' + fmtInt(totPv) + ' pageviews, ' + fmtInt(totVis) + ' visitors. ' +
+			'Use arrow keys to step through each day.';
+	};
+
+	// Per-bar label so keyboard and screen-reader users can read the values that
+	// were previously only reachable by hovering a mouse.
+	VaChart.prototype.pointLabel = function (idx) {
+		const d = this.data[idx] || {};
+		const p = this.prior[idx];
+		let s = fmtDateLong(d.date) + ': ' + fmtInt(d.pageviews | 0) + ' pageviews, ' + fmtInt(d.visitors | 0) + ' visitors';
+		if (p) s += ', ' + fmtInt(p.pageviews | 0) + ' pageviews in the prior period';
+		return s + '.';
+	};
+
+	VaChart.prototype.clearHover = function () {
+		if (!this.svg) return;
+		this.svg.querySelectorAll('.va-chart-bar.is-hover').forEach(function (el) {
+			el.classList.remove('is-hover');
+		});
+	};
+
+	// Move the keyboard cursor to a day: highlight it, show the same tooltip the
+	// mouse gets, and say it out loud for a screen reader.
+	VaChart.prototype.focusPoint = function (idx) {
+		if (!this.svg || !this.data[idx]) return;
+		this.clearHover();
+		const pvEl = this.svg.querySelector('.va-chart-bar-pv[data-idx="' + idx + '"]');
+		const visEl = this.svg.querySelector('.va-chart-bar-vis[data-idx="' + idx + '"]');
+		if (pvEl) pvEl.classList.add('is-hover');
+		if (visEl) visEl.classList.add('is-hover');
+		if (pvEl) this.showTooltip(idx, pvEl);
+		if (this.live) this.live.textContent = this.pointLabel(idx);
+	};
+
 	VaChart.prototype.setMetric = function (metric) {
 		if (metric !== 'pv' && metric !== 'vis' && metric !== 'both') return;
 		if (metric === this.metric) return;
@@ -143,7 +206,10 @@
 		const maxPrv = this.prior.length ? peak(this.prior) : 0;
 		const max = Math.max(1, maxCur, maxPrv);
 
-		const yTicks = [0, max / 2, max];
+		// Round the axis to human numbers instead of halving whatever the peak
+		// happened to be, and give a 90-day range more than three gridlines.
+		const yTicks = niceTicks(max, 4);
+		const axisMax = yTicks[yTicks.length - 1];
 
 		const slot = innerW / n;
 		const barW = Math.max(2, slot * 0.72);
@@ -152,11 +218,17 @@
 		const svg = document.createElementNS(SVG_NS, 'svg');
 		svg.setAttribute('class', 'va-chart-svg');
 		svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+		// The viewBox now matches the host's real pixel width, so the chart maps
+		// 1:1 and nothing stretches. It used to be a fixed 900-wide box squashed
+		// to fit, which fattened every bar on a wide monitor.
+		svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+		svg.setAttribute('role', 'img');
+		svg.setAttribute('aria-label', this.summaryLabel());
 
 		const gridG = document.createElementNS(SVG_NS, 'g');
 		gridG.setAttribute('class', 'va-chart-grid');
 		yTicks.forEach(function (v) {
-			const y = padT + innerH - (v / max) * innerH;
+			const y = padT + innerH - (v / axisMax) * innerH;
 			const line = document.createElementNS(SVG_NS, 'line');
 			line.setAttribute('class', 'va-chart-gridline');
 			line.setAttribute('x1', String(padL));
@@ -181,16 +253,29 @@
 		// which handed the silhouette to the series nobody is asking about.
 		if (hasPrev) {
 			const prvCount = this.prior.length;
+			// A tick per day reads well over a month. Over ninety it degenerates into
+			// a cloud of dashes, so past that the marks join into one reference line.
+			const joined = n > 45;
 			let d = '';
+			let started = false;
 			for (let i = 0; i < prvCount; i++) {
 				const row = this.prior[i];
 				const v = showsPv ? (row.pageviews | 0) : (row.visitors | 0);
-				if (v <= 0) continue;
-				const h = (v / max) * innerH;
+				if (v <= 0) {
+					started = false;
+					continue;
+				}
+				const h = (v / axisMax) * innerH;
 				const idx = Math.round((i / Math.max(1, prvCount - 1)) * (n - 1));
 				const x = padL + idx * slot + (slot - barW) / 2;
 				const y = padT + innerH - h;
-				d += 'M' + x.toFixed(2) + ' ' + y.toFixed(2) + 'h' + barW.toFixed(2);
+				if (joined) {
+					const cx = x + barW / 2;
+					d += (started ? 'L' : 'M') + cx.toFixed(2) + ' ' + y.toFixed(2);
+					started = true;
+				} else {
+					d += 'M' + x.toFixed(2) + ' ' + y.toFixed(2) + 'h' + barW.toFixed(2);
+				}
 			}
 			if ('' !== d) {
 				const prvG = document.createElementNS(SVG_NS, 'g');
@@ -214,8 +299,8 @@
 		for (let i = 0; i < n; i++) {
 			const pv = this.data[i].pageviews | 0;
 			const vis = this.data[i].visitors | 0;
-			const hPv  = pv  > 0 ? (pv  / max) * innerH : 0;
-			const hVis = vis > 0 ? (vis / max) * innerH : 0;
+			const hPv  = pv  > 0 ? (pv  / axisMax) * innerH : 0;
+			const hVis = vis > 0 ? (vis / axisMax) * innerH : 0;
 			const x = padL + i * slot + (slot - barW) / 2;
 			const yStart = padT + innerH;
 
@@ -268,7 +353,9 @@
 					visEl.classList.remove('is-hover');
 				};
 			}(barPv, barVis));
+
 		}
+
 		svg.appendChild(barsG);
 
 		const axisG = document.createElementNS(SVG_NS, 'g');
@@ -296,10 +383,48 @@
 		tip.setAttribute('role', 'tooltip');
 		host.appendChild(tip);
 
+		// Keyboard access hangs off the host, which is a real HTML element.
+		// Putting tabindex on the SVG <rect>s does not work: in Chrome they never
+		// enter the tab order and never fire focus events, so the chart looked
+		// keyboard-accessible while being completely unreachable.
+		const live = document.createElement('div');
+		live.className = 'va-sr-only';
+		live.setAttribute('aria-live', 'polite');
+		host.appendChild(live);
+
+		host.setAttribute('tabindex', '0');
+		host.setAttribute('role', 'img');
+		host.setAttribute('aria-label', this.summaryLabel());
+
 		this.svg = svg;
 		this.tooltip = tip;
+		this.live = live;
+		this.cursor = typeof this.cursor === 'number' ? Math.min(this.cursor, n - 1) : 0;
+
+		if (!this._keysBound) {
+			this._keysBound = true;
+
+			host.addEventListener('keydown', function (ev) {
+				const step = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
+				const jump = ev.key === 'Home' ? 0 : ev.key === 'End' ? (self.data.length - 1) : null;
+				if (!step && null === jump) return;
+				ev.preventDefault();
+				const last = self.data.length - 1;
+				self.cursor = null !== jump ? jump : Math.min(last, Math.max(0, self.cursor + step));
+				self.focusPoint(self.cursor);
+			});
+
+			host.addEventListener('focus', function () {
+				self.focusPoint(self.cursor);
+			});
+			host.addEventListener('blur', function () {
+				self.hideTooltip();
+				self.clearHover();
+			});
+		}
 
 		const bars = barsG.querySelectorAll('.va-chart-bar');
+		const reduce = prefersReducedMotion();
 		requestAnimationFrame(function () {
 			bars.forEach(function (rect) {
 				const idx    = parseInt(rect.getAttribute('data-idx'), 10) || 0;
@@ -307,13 +432,32 @@
 				const hidden = rect.classList.contains('is-hidden');
 				const d      = self.data[idx] || {};
 				const v      = (series === 'vis' ? (d.visitors | 0) : (d.pageviews | 0));
-				const h      = (!hidden && v > 0) ? (v / max) * innerH : 0;
-				const delay  = Math.min(300, n > 0 ? (idx / n) * 200 : 0);
-				rect.style.transition = 'y 0.45s cubic-bezier(0.2,0.8,0.2,1) ' + delay + 'ms, height 0.45s cubic-bezier(0.2,0.8,0.2,1) ' + delay + 'ms';
+				const h      = (!hidden && v > 0) ? (v / axisMax) * innerH : 0;
+				// The hero number tween already respected this; the bars did not, so
+				// "reduce motion" still got 30 bars sweeping up the screen.
+				if (!reduce) {
+					const delay = Math.min(300, n > 0 ? (idx / n) * 200 : 0);
+					rect.style.transition = 'y 0.45s cubic-bezier(0.2,0.8,0.2,1) ' + delay + 'ms, height 0.45s cubic-bezier(0.2,0.8,0.2,1) ' + delay + 'ms';
+				}
 				rect.setAttribute('height', String(h));
 				rect.setAttribute('y', String(padT + innerH - h));
 			});
 		});
+
+		// The viewBox is pinned to the host width now, so a resized window (or a
+		// collapsed admin menu) needs a re-render or the chart would keep the
+		// geometry of the width it was born at.
+		if (!this._ro && window.ResizeObserver) {
+			let last = W;
+			this._ro = new ResizeObserver(function () {
+				const w = Math.max(320, Math.round(host.clientWidth || 900));
+				if (Math.abs(w - last) < 8) return;
+				last = w;
+				clearTimeout(self._roT);
+				self._roT = setTimeout(function () { self.render(); }, 120);
+			});
+			this._ro.observe(host);
+		}
 	};
 
 	VaChart.prototype.showTooltip = function (idx, barEl) {
@@ -425,7 +569,181 @@
 		const bar = root.querySelector('[data-va-filter-bar]');
 		if (!bar) return;
 		bar.querySelectorAll('[data-va-filter]').forEach(function (sel) {
-			sel.addEventListener('change', function () { bar.submit(); });
+			sel.addEventListener('change', function () {
+				// requestSubmit(), not submit(): form.submit() skips submit handlers
+				// outright, so the in-place navigation would never see the change and
+				// every filter would still cost a full page load.
+				if (bar.requestSubmit) {
+					bar.requestSubmit();
+				} else {
+					bar.submit();
+				}
+			});
+		});
+	}
+
+	// ---------------------------------------------------------------------
+	// In-place navigation
+	//
+	// Every period, filter and compare click used to be a full admin page load:
+	// WordPress boots, the menu re-renders, the browser repaints everything, and
+	// you wait a second to change a date range. The page already renders itself
+	// correctly for any URL, so rather than build a parallel JSON API and a second
+	// copy of the rendering in JS, we fetch that same URL and swap the dashboard
+	// out of the response. PHP stays the only thing that knows how to draw a card.
+	//
+	// The links stay real links. If the fetch fails, or the browser is old, or JS
+	// is off, the click just navigates.
+	// ---------------------------------------------------------------------
+
+	const PAGE_SLUG = 'vireo-analytics';
+	let navToken = 0;
+
+	function sameDashboard(url) {
+		try {
+			const u = new URL(url, window.location.origin);
+			return u.pathname === window.location.pathname && u.searchParams.get('page') === PAGE_SLUG;
+		} catch (e) {
+			return false;
+		}
+	}
+
+	function navigate(url, push) {
+		if (!window.fetch || !window.history || !window.DOMParser
+			|| !Element.prototype.replaceChildren || !sameDashboard(url)) {
+			window.location.href = url;
+			return;
+		}
+
+		const root = document.querySelector('.va-root');
+		if (!root) {
+			window.location.href = url;
+			return;
+		}
+
+		const token = ++navToken;
+		root.classList.add('is-loading');
+		root.setAttribute('aria-busy', 'true');
+
+		fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+			.then(function (resp) {
+				if (!resp.ok) throw new Error('HTTP ' + resp.status);
+				return resp.text();
+			})
+			.then(function (html) {
+				// A newer click already started; drop this response.
+				if (token !== navToken) return;
+
+				const doc = new DOMParser().parseFromString(html, 'text/html');
+				const next = doc.querySelector('.va-root');
+				if (!next) throw new Error('no dashboard in response');
+
+				// Adopt the parsed nodes rather than round-tripping through an HTML
+				// string. DOMParser has already done the parsing, and moving nodes
+				// skips a serialise/reparse of the whole dashboard.
+				const adopted = document.importNode(next, true);
+				root.replaceChildren.apply(root, Array.prototype.slice.call(adopted.childNodes));
+
+				// Range and compare state live on the root as data attributes.
+				Array.prototype.slice.call(next.attributes).forEach(function (attr) {
+					if (attr.name.indexOf('data-') === 0) root.setAttribute(attr.name, attr.value);
+				});
+
+				if (push) window.history.pushState({ vaUrl: url }, '', url);
+
+				root.classList.remove('is-loading');
+				root.removeAttribute('aria-busy');
+
+				init();
+				// world-map.js hangs off this: its cards were just replaced.
+				document.dispatchEvent(new CustomEvent('vireo:rendered'));
+				window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+			})
+			.catch(function () {
+				if (token !== navToken) return;
+				// Whatever went wrong, the plain page load still works.
+				window.location.href = url;
+			});
+	}
+
+	// Links that only change which slice of data is on screen: period presets,
+	// the compare toggle, the day/hour switch, and the map's own view buttons are
+	// handled elsewhere. Drill-downs (a post, a referrer) are left as real
+	// navigations, since they are a different screen rather than a re-filter.
+	function wireNavigation(root) {
+		// The root element survives a swap; only its children are replaced. Binding
+		// again on every render would stack a new handler each time.
+		if (root.dataset.vaNavBound) return;
+		root.dataset.vaNavBound = '1';
+
+		root.addEventListener('click', function (ev) {
+			// Let the user open things in a new tab/window as they expect.
+			if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+
+			const link = ev.target.closest('.va-preset-btn, .va-compare-toggle, .va-chart-mode-btn');
+			if (!link || link.tagName !== 'A') return;
+			if (link.hasAttribute('data-va-custom')) return; // opens the custom-range panel
+
+			const href = link.getAttribute('href');
+			if (!href || href === '#' || !sameDashboard(href)) return;
+
+			ev.preventDefault();
+			navigate(href, true);
+		});
+
+		// Delegated: the filter bar is one of the nodes a swap replaces.
+		root.addEventListener('submit', function (ev) {
+			const bar = ev.target.closest ? ev.target.closest('[data-va-filter-bar]') : null;
+			if (!bar) return;
+			ev.preventDefault();
+			const params = new URLSearchParams(new FormData(bar));
+			navigate(bar.getAttribute('action') + '?' + params.toString(), true);
+		});
+	}
+
+	// Back/forward should feel the same as clicking.
+	if (window.history && window.history.pushState) {
+		window.addEventListener('popstate', function () {
+			if (document.querySelector('.va-root')) navigate(window.location.href, false);
+		});
+	}
+
+	// Technology card: one card, three tabs. Browsers, OS and device types used to
+	// be three near-identical cards eating a full row.
+	function wireTechTabs(root) {
+		root.querySelectorAll('[data-va-tech]').forEach(function (card) {
+			const tabs = [].slice.call(card.querySelectorAll('[data-va-tech-tab]'));
+			if (!tabs.length) return;
+
+			function select(key, focus) {
+				tabs.forEach(function (tab) {
+					const active = tab.getAttribute('data-va-tech-tab') === key;
+					tab.classList.toggle('is-active', active);
+					tab.setAttribute('aria-selected', active ? 'true' : 'false');
+					tab.setAttribute('tabindex', active ? '0' : '-1');
+					if (active && focus) tab.focus();
+				});
+				card.querySelectorAll('[data-va-tech-panel]').forEach(function (panel) {
+					panel.hidden = panel.getAttribute('data-va-tech-panel') !== key;
+				});
+			}
+
+			tabs.forEach(function (tab) {
+				tab.addEventListener('click', function () {
+					select(tab.getAttribute('data-va-tech-tab'), false);
+				});
+			});
+
+			// Arrow keys move between tabs, which is what a tablist is supposed to do.
+			card.addEventListener('keydown', function (ev) {
+				if (!ev.target.hasAttribute('data-va-tech-tab')) return;
+				const step = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
+				if (!step) return;
+				ev.preventDefault();
+				const i = tabs.indexOf(ev.target);
+				const next = tabs[(i + step + tabs.length) % tabs.length];
+				select(next.getAttribute('data-va-tech-tab'), true);
+			});
 		});
 	}
 
@@ -437,6 +755,9 @@
 		const root = document.querySelector('.va-root');
 		if (!root) return;
 
+		wireTechTabs(root);
+
+		wireNavigation(root);
 		wireCustomPanel(root);
 		wireFilterBar(root);
 		runHeroTweens(root);

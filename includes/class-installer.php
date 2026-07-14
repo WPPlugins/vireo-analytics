@@ -22,8 +22,10 @@ final class Installer {
 
 		Endpoint_Installer::install();
 
+		// Sweep away the stylesheet copies the old cache-busting scheme left in
+		// uploads. The dashboard now loads its CSS straight from the plugin.
 		if ( class_exists( CSS_Hash::class ) ) {
-			CSS_Hash::rebuild();
+			CSS_Hash::cleanup_legacy();
 		}
 
 		// Seed the visitor salt so the first beacon after install has something

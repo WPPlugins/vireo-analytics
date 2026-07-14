@@ -222,20 +222,15 @@ $toggle_compare_url = add_query_arg(
 				</a>
 			</div>
 
-			<?php $va_pro_active = (bool) apply_filters( 'vireo_pro_is_active', false ); ?>
-			<?php if ( $va_pro_active ) : ?>
-				<a class="va-compare-toggle<?php echo $compare ? ' is-on' : ''; ?>" href="<?php echo esc_url( $toggle_compare_url ); ?>">
-					<span class="va-compare-check" aria-hidden="true"></span>
-					<span class="va-compare-label"><?php esc_html_e( 'Compare vs prior period', 'vireo-analytics' ); ?></span>
-				</a>
-			<?php else : ?>
-				<span class="va-compare-toggle is-locked" aria-disabled="true" title="<?php esc_attr_e( 'Pro feature', 'vireo-analytics' ); ?>" style="opacity:.55;cursor:not-allowed;">
-					<span class="va-compare-check" aria-hidden="true"></span>
-					<span class="va-compare-label"><?php esc_html_e( 'Compare vs prior period', 'vireo-analytics' ); ?></span>
-					<span class="va-compare-lock" aria-hidden="true" style="margin-left:6px;">&#128274;</span>
-					<span class="screen-reader-text"><?php esc_html_e( 'Pro feature', 'vireo-analytics' ); ?></span>
-				</span>
-			<?php endif; ?>
+			<?php
+			// Comparison is free. The control used to be locked behind Pro while the
+			// data rendered for everyone anyway, so the padlock guarded nothing and
+			// left free users unable to switch off a view they could already see.
+			?>
+			<a class="va-compare-toggle<?php echo $compare ? ' is-on' : ''; ?>" href="<?php echo esc_url( $toggle_compare_url ); ?>" aria-pressed="<?php echo $compare ? 'true' : 'false'; ?>">
+				<span class="va-compare-check" aria-hidden="true"></span>
+				<span class="va-compare-label"><?php esc_html_e( 'Compare vs prior period', 'vireo-analytics' ); ?></span>
+			</a>
 		</div>
 
 		<div class="va-custom-panel" data-va-custom-panel hidden>
@@ -256,6 +251,11 @@ $toggle_compare_url = add_query_arg(
 			include VIREO_DIR . 'templates/admin/import-onboarding.php';
 		}
 		include VIREO_DIR . 'templates/dashboard/hero-stats.php';
+
+		// The answer to the question the hero row just provoked, before the chart
+		// that only restates it.
+		include VIREO_DIR . 'templates/dashboard/drivers.php';
+
 		include VIREO_DIR . 'templates/dashboard/chart.php';
 		?>
 
@@ -270,27 +270,50 @@ $toggle_compare_url = add_query_arg(
 		<?php include VIREO_DIR . 'templates/dashboard/devices.php'; ?>
 
 		<?php
-		if ( isset( $events ) && is_array( $events ) ) {
-			include VIREO_DIR . 'templates/dashboard/events.php';
-		}
-		?>
+		// Operational, not analytical. 404s, campaigns and site search are things
+		// you go looking for when you already suspect something; they were taking
+		// prime vertical space from the cards people actually read. Folded away,
+		// and opened on demand.
+		$va_has_events    = isset( $events ) && is_array( $events ) && ! empty( $events );
+		$va_has_not_found = isset( $not_found ) && is_array( $not_found ) && ! empty( $not_found['rows'] );
+		$va_has_pro_ops   = (bool) has_action( 'vireo_overview_after_core' );
 
-		<?php
-		if ( isset( $not_found ) && is_array( $not_found ) ) {
-			$rows          = $not_found['rows'] ?? [];
-			$prior_by_path = $not_found['prior_by_path'] ?? [];
-			include VIREO_DIR . 'templates/dashboard/404-table.php';
-		}
-		?>
+		if ( $va_has_events || $va_has_not_found || $va_has_pro_ops ) :
+			?>
+			<details class="va-ops">
+				<summary class="va-ops-head">
+					<span class="va-ops-title"><?php esc_html_e( 'Issues &amp; campaigns', 'vireo-analytics' ); ?></span>
+					<span class="va-ops-hint"><?php esc_html_e( '404 errors, custom events, campaigns and site search', 'vireo-analytics' ); ?></span>
+				</summary>
 
-		<?php
-		/**
-		 * Slot for Pro components. Each Pro feature hooks in via its own
-		 * boot() method and renders one or more cards for the active range.
-		 *
-		 * Args: ( string $start, string $end, bool $compare ).
-		 */
-		do_action( 'vireo_overview_after_core', $start, $end, $compare );
+				<div class="va-ops-body">
+					<?php
+					// The events card used to render an empty state on every site that
+					// has never fired an event, which is nearly all of them, teaching an
+					// API to someone who did not ask. It only appears once there is
+					// something to show; the how-to lives in Settings.
+					if ( $va_has_events ) {
+						include VIREO_DIR . 'templates/dashboard/events.php';
+					}
+
+					if ( $va_has_not_found ) {
+						$rows          = $not_found['rows'] ?? [];
+						$prior_by_path = $not_found['prior_by_path'] ?? [];
+						include VIREO_DIR . 'templates/dashboard/404-table.php';
+					}
+
+					/**
+					 * Slot for Pro components. Each Pro feature hooks in via its own
+					 * boot() method and renders one or more cards for the active range.
+					 *
+					 * Args: ( string $start, string $end, bool $compare ).
+					 */
+					do_action( 'vireo_overview_after_core', $start, $end, $compare );
+					?>
+				</div>
+			</details>
+			<?php
+		endif;
 		?>
 
 	</div>

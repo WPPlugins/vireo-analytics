@@ -24,7 +24,7 @@ $av_chip = null !== $prior ? Dashboard::delta_chip( $avg_daily - (int) $prior['a
 <div class="va-row va-row-3 va-hero">
 
 	<div class="va-card va-hero-card">
-		<div class="va-card-title"><?php esc_html_e( 'Pageviews', 'vireo-analytics' ); ?></div>
+		<h2 class="va-card-title"><?php esc_html_e( 'Pageviews', 'vireo-analytics' ); ?></h2>
 		<div class="va-hero-body">
 			<div class="va-hero-num" title="<?php echo esc_attr( number_format_i18n( $pageviews ) ); ?>"
 				data-va-tween="<?php echo esc_attr( $pageviews ); ?>">
@@ -50,7 +50,7 @@ $av_chip = null !== $prior ? Dashboard::delta_chip( $avg_daily - (int) $prior['a
 		: __( 'Unique visitors today.', 'vireo-analytics' );
 	?>
 	<div class="va-card va-hero-card">
-		<div class="va-card-title"><?php esc_html_e( 'Visitors', 'vireo-analytics' ); ?></div>
+		<h2 class="va-card-title"><?php esc_html_e( 'Visitors', 'vireo-analytics' ); ?></h2>
 		<div class="va-hero-body">
 			<div class="va-hero-num" title="<?php echo esc_attr( number_format_i18n( $visitors ) ); ?>"
 				data-va-tween="<?php echo esc_attr( $visitors ); ?>">
@@ -62,7 +62,7 @@ $av_chip = null !== $prior ? Dashboard::delta_chip( $avg_daily - (int) $prior['a
 	</div>
 
 	<div class="va-card va-hero-card va-hero-card-spark">
-		<div class="va-card-title"><?php esc_html_e( 'Average daily traffic', 'vireo-analytics' ); ?></div>
+		<h2 class="va-card-title"><?php esc_html_e( 'Average daily traffic', 'vireo-analytics' ); ?></h2>
 		<div class="va-hero-body">
 			<div class="va-hero-num" title="<?php echo esc_attr( number_format_i18n( $avg_daily ) ); ?>"
 				data-va-tween="<?php echo esc_attr( $avg_daily ); ?>">

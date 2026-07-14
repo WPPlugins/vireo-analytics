@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
 use VireoAnalytics\Dashboard;
 ?>
 <div class="va-card va-board">
-	<div class="va-card-title"><?php esc_html_e( 'Top pages', 'vireo-analytics' ); ?></div>
+	<h2 class="va-card-title"><?php esc_html_e( 'Top pages', 'vireo-analytics' ); ?></h2>
 	<?php if ( empty( $pages ) ) : ?>
 		<div class="va-empty va-empty-inline">
 			<div class="va-empty-title"><?php esc_html_e( 'No pages tracked yet', 'vireo-analytics' ); ?></div>
@@ -29,7 +29,7 @@ use VireoAnalytics\Dashboard;
 					$title = __( 'Home', 'vireo-analytics' );
 				}
 				$count     = (int) $row['pageviews'];
-				$chip      = Dashboard::delta_chip( $row['delta'] ?? null );
+				$chip      = Dashboard::delta_chip( $row['delta'] ?? null, $row['prior'] ?? null );
 				$stats_url = $post_id > 0
 					? add_query_arg(
 						[ 'page' => 'vireo-analytics', 'view' => 'post', 'post_id' => $post_id, '_vrn' => \VireoAnalytics\Dashboard::view_nonce() ],

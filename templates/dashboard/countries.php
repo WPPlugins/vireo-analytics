@@ -41,7 +41,7 @@ $map_src = VIREO_URL . 'assets/svg/world-map.svg';
 ?>
 <div class="va-card va-board va-countries-card" data-va-map-toggle>
 	<div class="va-card-head">
-		<div class="va-card-title"><?php esc_html_e( 'Top countries', 'vireo-analytics' ); ?></div>
+		<h2 class="va-card-title"><?php esc_html_e( 'Top countries', 'vireo-analytics' ); ?></h2>
 		<div class="va-view-toggle" role="group" aria-label="<?php esc_attr_e( 'View', 'vireo-analytics' ); ?>">
 			<button type="button" class="va-view-btn is-active" data-va-view="map"><?php esc_html_e( 'Map', 'vireo-analytics' ); ?></button>
 			<button type="button" class="va-view-btn" data-va-view="table"><?php esc_html_e( 'Table', 'vireo-analytics' ); ?></button>
@@ -79,7 +79,7 @@ $map_src = VIREO_URL . 'assets/svg/world-map.svg';
 				$codeL = strtolower( $code );
 				$name  = (string) $row['name'];
 				$count = (int) $row['visitors'];
-				$chip  = Dashboard::delta_chip( $row['delta'] ?? null );
+				$chip  = Dashboard::delta_chip( $row['delta'] ?? null, $row['prior'] ?? null );
 			?>
 				<li class="va-board-row">
 					<span class="va-board-lead">

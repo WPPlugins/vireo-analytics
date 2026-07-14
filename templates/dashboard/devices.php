@@ -1,6 +1,10 @@
 <?php
 /**
- * Row 4 — Browsers / OS / Devices.
+ * Technology — browsers, operating systems and device types.
+ *
+ * These were three separate cards taking a full row of the overview. They are the
+ * same shape, drawn from the same table, and they are the cards a site owner looks
+ * at least often. One card, three tabs, and the row goes back to the work.
  *
  * Locals: $devices (keys: browsers, os, devices) from Dashboard::get_devices().
  */
@@ -12,15 +16,52 @@ defined( 'ABSPATH' ) || exit;
 use VireoAnalytics\Dashboard;
 
 $panels = [
-	[ 'title' => __( 'Browsers', 'vireo-analytics' ),          'rows' => $devices['browsers'] ?? [], 'icon' => 'browser' ],
-	[ 'title' => __( 'Operating systems', 'vireo-analytics' ), 'rows' => $devices['os']       ?? [], 'icon' => 'os' ],
-	[ 'title' => __( 'Device types', 'vireo-analytics' ),      'rows' => $devices['devices']  ?? [], 'icon' => 'device' ],
+	'devices'  => [ 'title' => __( 'Device types', 'vireo-analytics' ),      'rows' => $devices['devices']  ?? [], 'icon' => 'device' ],
+	'browsers' => [ 'title' => __( 'Browsers', 'vireo-analytics' ),          'rows' => $devices['browsers'] ?? [], 'icon' => 'browser' ],
+	'os'       => [ 'title' => __( 'Operating systems', 'vireo-analytics' ), 'rows' => $devices['os']       ?? [], 'icon' => 'os' ],
 ];
+
+$va_has_any = false;
+foreach ( $panels as $p ) {
+	if ( ! empty( $p['rows'] ) ) {
+		$va_has_any = true;
+		break;
+	}
+}
+if ( ! $va_has_any ) {
+	return;
+}
+
+$va_first = 'devices';
 ?>
-<div class="va-row va-row-3">
-	<?php foreach ( $panels as $panel ) : ?>
-		<div class="va-card va-bars-card">
-			<div class="va-card-title"><?php echo esc_html( $panel['title'] ); ?></div>
+<div class="va-card va-tech-card" data-va-tech>
+	<div class="va-card-head">
+		<h2 class="va-card-title"><?php esc_html_e( 'Technology', 'vireo-analytics' ); ?></h2>
+		<div class="va-view-toggle" role="tablist" aria-label="<?php esc_attr_e( 'Technology breakdown', 'vireo-analytics' ); ?>">
+			<?php foreach ( $panels as $key => $panel ) : ?>
+				<button
+					type="button"
+					role="tab"
+					id="va-tech-tab-<?php echo esc_attr( $key ); ?>"
+					class="va-view-btn<?php echo $key === $va_first ? ' is-active' : ''; ?>"
+					aria-selected="<?php echo $key === $va_first ? 'true' : 'false'; ?>"
+					aria-controls="va-tech-panel-<?php echo esc_attr( $key ); ?>"
+					tabindex="<?php echo $key === $va_first ? '0' : '-1'; ?>"
+					data-va-tech-tab="<?php echo esc_attr( $key ); ?>"
+				><?php echo esc_html( $panel['title'] ); ?></button>
+			<?php endforeach; ?>
+		</div>
+	</div>
+
+	<?php foreach ( $panels as $key => $panel ) : ?>
+		<div
+			class="va-tech-panel"
+			role="tabpanel"
+			id="va-tech-panel-<?php echo esc_attr( $key ); ?>"
+			aria-labelledby="va-tech-tab-<?php echo esc_attr( $key ); ?>"
+			data-va-tech-panel="<?php echo esc_attr( $key ); ?>"
+			<?php echo $key === $va_first ? '' : 'hidden'; ?>
+		>
 			<?php if ( empty( $panel['rows'] ) ) : ?>
 				<div class="va-empty va-empty-inline">
 					<div class="va-empty-sub"><?php esc_html_e( 'No data for this period.', 'vireo-analytics' ); ?></div>
@@ -31,7 +72,7 @@ $panels = [
 						$label = (string) $r['label'];
 						$pct   = (float) ( $r['pct'] ?? 0 );
 						$v     = (int) ( $r['visitors'] ?? 0 );
-						$chip  = Dashboard::delta_chip( $r['delta'] ?? null );
+						$chip  = Dashboard::delta_chip_pp( isset( $r['pp_delta'] ) ? (float) $r['pp_delta'] : null, $r['delta'] ?? null );
 
 						switch ( $panel['icon'] ) {
 							case 'browser': $icon = Dashboard::browser_icon( $label ); break;

@@ -13,7 +13,7 @@ defined( 'ABSPATH' ) || exit;
 use VireoAnalytics\Dashboard;
 ?>
 <div class="va-card va-table-card">
-	<div class="va-card-title"><?php esc_html_e( '404 errors', 'vireo-analytics' ); ?></div>
+	<h2 class="va-card-title"><?php esc_html_e( '404 errors', 'vireo-analytics' ); ?></h2>
 	<?php if ( empty( $rows ) ) : ?>
 		<div class="va-empty va-empty-inline">
 			<div class="va-empty-title"><?php esc_html_e( 'No 404 errors in this period', 'vireo-analytics' ); ?></div>

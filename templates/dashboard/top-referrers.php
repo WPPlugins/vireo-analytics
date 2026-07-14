@@ -15,7 +15,14 @@ defined( 'ABSPATH' ) || exit;
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside a render method; locals are method-scoped at runtime, not true globals.
 use VireoAnalytics\Dashboard;
 
-$groups = Dashboard::group_referrers_by_source( is_array( $referrers ) ? $referrers : [] );
+$va_direct = ( isset( $direct ) && is_array( $direct ) ) ? $direct : null;
+$groups    = Dashboard::group_referrers_by_source( is_array( $referrers ) ? $referrers : [], $va_direct );
+
+// Direct never has hosts to list, so its section carries the number itself.
+$va_direct_delta = null;
+if ( null !== $va_direct && isset( $va_direct['prior']['pageviews'] ) ) {
+	$va_direct_delta = (int) $va_direct['pageviews'] - (int) $va_direct['prior']['pageviews'];
+}
 
 $section_meta = [
 	'direct'   => __( 'Direct', 'vireo-analytics' ),
@@ -25,13 +32,15 @@ $section_meta = [
 ];
 
 $empty_messages = [
-	'direct'   => __( 'No direct traffic in this range.', 'vireo-analytics' ),
+	'direct'   => __( 'Visitors who arrived with no referrer: typed the URL, used a bookmark, or came from an app or email client.', 'vireo-analytics' ),
 	'search'   => __( 'No search traffic in this range.', 'vireo-analytics' ),
 	'social'   => __( 'No social traffic in this range.', 'vireo-analytics' ),
 	'referral' => __( 'No referral traffic in this range.', 'vireo-analytics' ),
 ];
 
-$any_rows = false;
+// Direct contributes a number without contributing rows, so a site whose only
+// traffic is direct still has something to show.
+$any_rows = ( null !== $va_direct && (int) $va_direct['pageviews'] > 0 );
 foreach ( $groups as $g ) {
 	if ( ! empty( $g['rows'] ) ) {
 		$any_rows = true;
@@ -42,7 +51,7 @@ foreach ( $groups as $g ) {
 $globe_svg = '<svg class="va-globe-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"/><path d="M1.75 8h12.5M8 1.75c2 2 2.5 4 2.5 6.25S10 12.25 8 14.25M8 1.75c-2 2-2.5 4-2.5 6.25S6 12.25 8 14.25"/></svg>';
 ?>
 <div class="va-card va-board va-board-referrers">
-	<div class="va-card-title"><?php esc_html_e( 'Top referrers', 'vireo-analytics' ); ?></div>
+	<h2 class="va-card-title"><?php esc_html_e( 'Top referrers', 'vireo-analytics' ); ?></h2>
 	<?php if ( ! $any_rows ) : ?>
 		<div class="va-empty va-empty-inline">
 			<div class="va-empty-title"><?php esc_html_e( 'No referrers yet', 'vireo-analytics' ); ?></div>
@@ -53,10 +62,25 @@ $globe_svg = '<svg class="va-globe-icon" xmlns="http://www.w3.org/2000/svg" view
 			$rows  = $groups[ $type ]['rows'] ?? [];
 			$total = (int) ( $groups[ $type ]['pageviews'] ?? 0 );
 			$is_empty = empty( $rows );
+
+			// A bucket with nothing in it and nothing to say about it is just a row
+			// reading "Social 0". Direct is the exception: it has no hosts to list by
+			// nature, so its number stands on its own.
+			if ( $is_empty && 0 === $total && 'direct' !== $type ) {
+				continue;
+			}
 	?>
 		<details class="va-ref-section"<?php echo $is_empty ? '' : ' open'; ?>>
 			<summary class="va-ref-section-head">
 				<span class="va-ref-section-label"><?php echo esc_html( $label ); ?></span>
+				<?php
+				if ( 'direct' === $type && null !== $va_direct_delta ) {
+					$va_direct_chip = Dashboard::delta_chip( $va_direct_delta, (int) ( $va_direct['prior']['pageviews'] ?? 0 ) );
+					if ( '' !== $va_direct_chip ) {
+						echo wp_kses_post( $va_direct_chip );
+					}
+				}
+				?>
 				<span class="va-ref-section-count" title="<?php echo esc_attr( number_format_i18n( $total ) ); ?>"><?php echo esc_html( Dashboard::abbrev( $total ) ); ?></span>
 			</summary>
 			<?php if ( $is_empty ) : ?>
@@ -66,7 +90,7 @@ $globe_svg = '<svg class="va-globe-icon" xmlns="http://www.w3.org/2000/svg" view
 					<?php foreach ( $rows as $row ) :
 						$host    = (string) $row['host'];
 						$count   = (int) $row['pageviews'];
-						$chip    = Dashboard::delta_chip( $row['delta'] ?? null );
+						$chip    = Dashboard::delta_chip( $row['delta'] ?? null, $row['prior'] ?? null );
 						$is_direct = 'direct' === $type;
 						$drill_url = $is_direct ? '' : add_query_arg(
 							[ 'page' => 'vireo-analytics', 'view' => 'referrer', 'url' => $host, '_vrn' => \VireoAnalytics\Dashboard::view_nonce() ],

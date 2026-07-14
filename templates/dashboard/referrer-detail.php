@@ -43,7 +43,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 		<div class="va-row va-row-2 va-hero">
 
 			<div class="va-card va-hero-card">
-				<div class="va-card-title"><?php esc_html_e( 'Pageviews in range', 'vireo-analytics' ); ?></div>
+				<h2 class="va-card-title"><?php esc_html_e( 'Pageviews in range', 'vireo-analytics' ); ?></h2>
 				<div class="va-hero-body">
 					<div class="va-hero-num" title="<?php echo esc_attr( number_format_i18n( $period_pv ) ); ?>">
 						<?php echo esc_html( Dashboard::abbrev( $period_pv ) ); ?>
@@ -52,7 +52,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 			</div>
 
 			<div class="va-card va-hero-card">
-				<div class="va-card-title"><?php esc_html_e( 'Visitors in range', 'vireo-analytics' ); ?></div>
+				<h2 class="va-card-title"><?php esc_html_e( 'Visitors in range', 'vireo-analytics' ); ?></h2>
 				<div class="va-hero-body">
 					<div class="va-hero-num" title="<?php echo esc_attr( number_format_i18n( $period_vis ) ); ?>">
 						<?php echo esc_html( Dashboard::abbrev( $period_vis ) ); ?>
@@ -65,7 +65,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 		<div class="va-row va-row-1">
 			<div class="va-card va-chart-card">
 				<div class="va-card-head">
-					<div class="va-card-title">
+					<h2 class="va-card-title">
 						<?php
 						printf(
 							/* translators: 1: start date, 2: end date */
@@ -74,7 +74,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 							esc_html( vireo_display_date( (int) strtotime( $end . ' 00:00:00 UTC' ), 'M j, Y' ) )
 						);
 						?>
-					</div>
+					</h2>
 					<div class="va-chart-legend">
 						<span class="va-legend-dot va-legend-pv"></span><?php esc_html_e( 'Pageviews', 'vireo-analytics' ); ?>
 						<span class="va-legend-dot va-legend-vis"></span><?php esc_html_e( 'Visitors', 'vireo-analytics' ); ?>
@@ -102,7 +102,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 		<?php if ( ! empty( $top_pages ) ) : ?>
 		<div class="va-row va-row-1">
 			<div class="va-card va-board">
-				<div class="va-card-title"><?php esc_html_e( 'Top pages in this range', 'vireo-analytics' ); ?></div>
+				<h2 class="va-card-title"><?php esc_html_e( 'Top pages in this range', 'vireo-analytics' ); ?></h2>
 				<p class="va-board-sub"><?php esc_html_e( 'Your site\'s top pages for the same date range. Per-referrer page breakdown becomes exact when the schema is extended in v2.', 'vireo-analytics' ); ?></p>
 				<ul class="va-board-list">
 					<?php foreach ( $top_pages as $row ) :

@@ -47,7 +47,7 @@ $is_detail = '' !== (string) ( $event_detail_name ?? '' );
 ?>
 <div class="va-card va-board va-events-card">
 	<div class="va-card-head">
-		<div class="va-card-title">
+		<h2 class="va-card-title">
 			<?php if ( $is_detail ) : ?>
 				<?php
 				printf(
@@ -62,7 +62,7 @@ $is_detail = '' !== (string) ( $event_detail_name ?? '' );
 			<?php else : ?>
 				<?php esc_html_e( 'Top events', 'vireo-analytics' ); ?>
 			<?php endif; ?>
-		</div>
+		</h2>
 		<div class="va-event-head-meta">
 			<span class="va-event-col-head"><?php esc_html_e( 'Count', 'vireo-analytics' ); ?></span>
 			<span class="va-event-col-head"><?php esc_html_e( 'Unique', 'vireo-analytics' ); ?></span>

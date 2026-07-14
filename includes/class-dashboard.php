@@ -166,7 +166,7 @@ final class Dashboard {
 		// leave the whole dashboard unstyled.
 		wp_enqueue_style(
 			'va-dashboard',
-			CSS_Hash::dashboard_url(),
+			VIREO_URL . 'assets/css/dashboard.css',
 			[],
 			CSS_Hash::dashboard_version()
 		);
@@ -287,9 +287,19 @@ final class Dashboard {
 		$chart_prev = ( $compare && 'day' === $chart_mode ) ? $this->get_chart_data_prior( $start, $end ) : [];
 		$pages      = $this->get_top_pages( $start, $end, 10, $compare );
 		$referrers  = $this->get_top_referrers( $start, $end, 10, $compare, $filters );
+		$direct     = $this->get_direct_totals( $start, $end );
+		if ( $compare ) {
+			[ $dps, $dpe ]   = self::compare_range( $start, $end );
+			$direct['prior'] = $this->get_direct_totals( $dps, $dpe );
+		}
 		$countries  = $this->get_countries( $start, $end, 10, $compare );
 		$devices    = $this->get_devices( $start, $end, $compare );
 		$not_found  = $this->get_404_rows( $start, $end, 10, $compare );
+
+		// Free shows the three biggest movers each way; Pro opens up the full list.
+		$va_pro_active   = (bool) apply_filters( 'vireo_pro_is_active', false );
+		$drivers_limit   = (int) apply_filters( 'vireo_drivers_limit', $va_pro_active ? 10 : 3 );
+		$drivers         = ( new Drivers( $this ) )->get( $start, $end, $compare, $drivers_limit, $filters );
 
 		// Custom events. When `event` is present in the URL, drill into values
 		// for that event name; otherwise show the top events for the range.
@@ -848,9 +858,11 @@ final class Dashboard {
 			}
 			$cur   = (int) $r['pageviews'];
 			$delta = null;
+			$prior = null;
 			if ( $with_compare ) {
 				$k     = $post_id . '|' . $path;
-				$delta = $cur - ( $prior_by_key[ $k ] ?? 0 );
+				$prior = (int) ( $prior_by_key[ $k ] ?? 0 );
+				$delta = $cur - $prior;
 			}
 			$out[] = [
 				'post_id'   => $post_id,
@@ -860,6 +872,7 @@ final class Dashboard {
 				'pageviews' => $cur,
 				'visitors'  => (int) $r['visitors'],
 				'delta'     => $delta,
+				'prior'     => $prior,
 			];
 		}
 
@@ -982,12 +995,14 @@ final class Dashboard {
 		foreach ( $by_canonical as $row ) {
 			$canon = (string) $row['host'];
 			$cur   = (int) $row['pageviews'];
-			$delta = $with_compare ? ( $cur - ( $prior_by_canonical[ $canon ] ?? 0 ) ) : null;
+			$prior = $with_compare ? (int) ( $prior_by_canonical[ $canon ] ?? 0 ) : null;
+			$delta = $with_compare ? ( $cur - (int) $prior ) : null;
 			$out[] = [
 				'host'      => $canon,
 				'pageviews' => $cur,
 				'visitors'  => (int) $row['visitors'],
 				'delta'     => $delta,
+				'prior'     => $prior,
 			];
 		}
 
@@ -1007,13 +1022,77 @@ final class Dashboard {
 	 * @param array<int, array{host:string,pageviews:int,visitors:int,delta:int|null}> $rows
 	 * @return array<string, array{rows: array<int, array{host:string,pageviews:int,visitors:int,delta:int|null}>, pageviews:int}>
 	 */
-	public static function group_referrers_by_source( array $rows ): array {
+	/**
+	 * Direct traffic for a range: everything the site served that no referrer
+	 * claims. It gets its own query because it cannot be derived from the top-N
+	 * referrer rows the dashboard renders (subtracting only the ten shown would
+	 * count every long-tail referrer as direct).
+	 *
+	 * Visitors are approximate: unique counts don't subtract cleanly across
+	 * tables. Pageviews are exact.
+	 *
+	 * @return array{pageviews:int, visitors:int}
+	 */
+	public function get_direct_totals( string $start, string $end ): array {
+		$cache_key = self::cache_key( 'direct', $start, $end, false, 'none' );
+		$cached    = get_transient( $cache_key );
+		if ( false !== $cached && is_array( $cached ) ) {
+			return $cached;
+		}
+
+		global $wpdb;
+		$site_tbl = $wpdb->prefix . 'va_site_stats';
+		$ref_tbl  = $wpdb->prefix . 'va_referrer_stats';
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above
+		$site = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT COALESCE(SUM(pageviews),0) AS pageviews, COALESCE(SUM(visitors),0) AS visitors
+				 FROM %i WHERE date BETWEEN %s AND %s',
+				$site_tbl,
+				$start,
+				$end
+			),
+			ARRAY_A
+		);
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above
+		$ref = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT COALESCE(SUM(pageviews),0) AS pageviews, COALESCE(SUM(visitors),0) AS visitors
+				 FROM %i WHERE date BETWEEN %s AND %s',
+				$ref_tbl,
+				$start,
+				$end
+			),
+			ARRAY_A
+		);
+
+		$result = [
+			'pageviews' => max( 0, (int) ( $site['pageviews'] ?? 0 ) - (int) ( $ref['pageviews'] ?? 0 ) ),
+			'visitors'  => max( 0, (int) ( $site['visitors'] ?? 0 ) - (int) ( $ref['visitors'] ?? 0 ) ),
+		];
+
+		set_transient( $cache_key, $result, self::CACHE_TTL );
+		return $result;
+	}
+
+	/**
+	 * @param array{pageviews:int,visitors:int}|null $direct Direct-traffic totals.
+	 *        Direct has no referrer host, so it can never arrive as a row: it is
+	 *        passed in, or the bucket renders the 0 it used to be stuck at.
+	 */
+	public static function group_referrers_by_source( array $rows, ?array $direct = null ): array {
 		$groups = [
 			'direct'   => [ 'rows' => [], 'pageviews' => 0 ],
 			'search'   => [ 'rows' => [], 'pageviews' => 0 ],
 			'social'   => [ 'rows' => [], 'pageviews' => 0 ],
 			'referral' => [ 'rows' => [], 'pageviews' => 0 ],
 		];
+
+		if ( null !== $direct ) {
+			$groups['direct']['pageviews'] = (int) ( $direct['pageviews'] ?? 0 );
+			$groups['direct']['visitors']  = (int) ( $direct['visitors'] ?? 0 );
+		}
 
 		foreach ( $rows as $row ) {
 			$host = (string) ( $row['host'] ?? '' );
@@ -1089,13 +1168,15 @@ final class Dashboard {
 		foreach ( (array) $rows as $r ) {
 			$code  = strtoupper( (string) $r['country_code'] );
 			$cur   = (int) $r['visitors'];
-			$delta = $with_compare ? ( $cur - ( $prior_by_cc[ $code ] ?? 0 ) ) : null;
+			$prior = $with_compare ? (int) ( $prior_by_cc[ $code ] ?? 0 ) : null;
+			$delta = $with_compare ? ( $cur - (int) $prior ) : null;
 			$out[] = [
 				'code'      => $code,
 				'name'      => self::country_name( $code ),
 				'pageviews' => (int) $r['pageviews'],
 				'visitors'  => $cur,
 				'delta'     => $delta,
+				'prior'     => $prior,
 			];
 		}
 
@@ -1187,29 +1268,60 @@ final class Dashboard {
 			}
 		}
 
+		// These cards show a SHARE ("Chrome, 58.2% of visitors"), so the change that
+		// belongs next to them is the change in that share, in percentage points.
+		// They used to show the raw visitor delta instead, so a row could read
+		// "Chrome  -1,568  58.2%", which invites reading it as a 1,568-point drop
+		// in share. The visitor delta moves to the tooltip, where it can't mislead.
 		$decorate = static function ( array $rows, array $prior_map ) use ( $with_compare ): array {
-			$total = 0;
+			$total       = 0;
+			$prior_total = 0;
 			foreach ( $rows as $r ) {
 				$total += (int) $r['visitors'];
 			}
+			foreach ( $prior_map as $pv ) {
+				$prior_total += (int) $pv;
+			}
+
 			$out = [];
 			foreach ( $rows as $r ) {
 				$label = (string) $r['label'];
 				$v     = (int) $r['visitors'];
+				$pct   = $total > 0 ? round( $v / $total * 100, 1 ) : 0.0;
+
+				$pp_delta = null;
+				$delta    = null;
+				if ( $with_compare ) {
+					$prior_v   = (int) ( $prior_map[ $label ] ?? 0 );
+					$delta     = $v - $prior_v;
+					$prior_pct = $prior_total > 0 ? round( $prior_v / $prior_total * 100, 1 ) : 0.0;
+					$pp_delta  = round( $pct - $prior_pct, 1 );
+				}
+
 				$out[] = [
 					'label'    => '' === $label ? __( 'Unknown', 'vireo-analytics' ) : $label,
 					'visitors' => $v,
-					'pct'      => $total > 0 ? round( $v / $total * 100, 1 ) : 0.0,
-					'delta'    => $with_compare ? ( $v - ( $prior_map[ $label ] ?? 0 ) ) : null,
+					'pct'      => $pct,
+					'delta'    => $delta,
+					'pp_delta' => $pp_delta,
 				];
 			}
 			return $out;
 		};
 
+		// Device types are stored lowercase ("desktop"), unlike browsers and operating
+		// systems which arrive already capitalised. Left alone they read as a typo in
+		// the card, and worse in a sentence: "desktop lost 16pp of the mix."
+		$device_rows = $decorate( $devices, $prior['device_type'] );
+		foreach ( $device_rows as &$row ) {
+			$row['label'] = self::device_label( (string) $row['label'] );
+		}
+		unset( $row );
+
 		$result = [
 			'browsers' => $decorate( $browsers, $prior['browser'] ),
 			'os'       => $decorate( $os, $prior['os'] ),
-			'devices'  => $decorate( $devices, $prior['device_type'] ),
+			'devices'  => $device_rows,
 		];
 
 		set_transient( $cache_key, $result, self::CACHE_TTL );
@@ -1292,6 +1404,61 @@ final class Dashboard {
 	 * meaningful change to show. $direction 'up_good' is the default; pass
 	 * 'up_bad' for metrics where a rise is bad (bounce rate, etc).
 	 */
+	/**
+	 * Chip for a metric that is itself a share of a total (device, browser, OS).
+	 * Reports the move in percentage points, so "Mobile +3.1 pp" means mobile took
+	 * 3.1 more points of the mix, which is the only reading that makes sense next
+	 * to a share bar.
+	 *
+	 * @param float|null $pp    Change in percentage points.
+	 * @param int|null   $delta Underlying visitor change, shown on hover.
+	 */
+	/**
+	 * Display name for a stored device type. Falls back to the raw value so an
+	 * unrecognised type still shows something rather than nothing.
+	 */
+	public static function device_label( string $type ): string {
+		switch ( strtolower( $type ) ) {
+			case 'desktop':
+				return __( 'Desktop', 'vireo-analytics' );
+			case 'mobile':
+				return __( 'Mobile', 'vireo-analytics' );
+			case 'tablet':
+				return __( 'Tablet', 'vireo-analytics' );
+		}
+		return '' === $type ? __( 'Unknown', 'vireo-analytics' ) : ucfirst( $type );
+	}
+
+	public static function delta_chip_pp( ?float $pp, ?int $delta = null ): string {
+		if ( null === $pp ) {
+			return '';
+		}
+		// Sub-0.1pp moves are noise on a share bar; don't shout about them.
+		if ( abs( $pp ) < 0.1 ) {
+			return '';
+		}
+
+		$up   = $pp > 0;
+		$cls  = $up ? 'va-chip-up' : 'va-chip-down';
+		$text = ( $up ? '+' : '' ) . number_format_i18n( $pp, 1 ) . ' pp';
+
+		$title = ( null !== $delta )
+			? sprintf(
+				/* translators: %s: signed change in visitors */
+				__( '%s visitors vs the prior period', 'vireo-analytics' ),
+				( $delta > 0 ? '+' : '' ) . number_format_i18n( $delta )
+			)
+			: '';
+
+		return sprintf(
+			'<span class="va-chip %s"%s>%s<span>%s</span></span>',
+			esc_attr( $cls ),
+			'' !== $title ? ' title="' . esc_attr( $title ) . '"' : '',
+			$up ? self::arrow_svg( 'up' ) : self::arrow_svg( 'down' ),
+			esc_html( $text )
+		);
+	}
+
 	public static function delta_chip( ?int $delta, ?int $prior = null, string $direction = 'up_good' ): string {
 		if ( null === $delta ) {
 			return '';
@@ -1321,9 +1488,18 @@ final class Dashboard {
 			$cls = $up ? 'va-chip-up' : 'va-chip-down';
 		}
 		$arrow = $up ? self::arrow_svg( 'up' ) : self::arrow_svg( 'down' );
+		$title = ( null !== $prior )
+			? sprintf(
+				/* translators: 1: signed change, 2: prior-period value */
+				__( '%1$s vs %2$s in the prior period', 'vireo-analytics' ),
+				( $delta > 0 ? '+' : '' ) . number_format_i18n( $delta ),
+				number_format_i18n( $prior )
+			)
+			: '';
 		return sprintf(
-			'<span class="va-chip %s">%s<span>%s</span></span>',
+			'<span class="va-chip %s"%s>%s<span>%s</span></span>',
 			esc_attr( $cls ),
+			'' !== $title ? ' title="' . esc_attr( $title ) . '"' : '',
 			$arrow,
 			esc_html( $text )
 		);
