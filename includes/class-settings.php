@@ -33,6 +33,7 @@ final class Settings {
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_assets' ] );
 
 		add_action( 'admin_post_vireo_send_test_email', [ $this, 'handle_send_test_email' ] );
+		add_action( 'admin_post_vireo_download_geodb', [ $this, 'handle_download_geodb' ] );
 
 		// Bot-filter test AJAX. Paste a UA, hear back whether it'd be filtered.
 		add_action( 'wp_ajax_vireo_test_bot_filter', [ $this, 'handle_test_bot_filter' ] );
@@ -121,6 +122,14 @@ final class Settings {
 		$settings  = vireo_get_settings();
 		$mmdb_path = Geo_Lookup::mmdb_path();
 		$mmdb_ok   = Geo_Lookup::mmdb_exists();
+
+		// If the host already resolves the country at the edge, this admin request
+		// carries the same header a front-end request would, so we can tell the
+		// user geo works with no database at all rather than nagging them.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- reading a request header for a status display, not acting on input
+		$geo_header  = Geo_Lookup::country_from_headers( $_SERVER );
+		$geo_source  = Geo_Lookup::db_source();
+		$geodb_url   = wp_nonce_url( admin_url( 'admin-post.php?action=vireo_download_geodb' ), 'vireo_download_geodb' );
 
 		include VIREO_DIR . 'templates/admin/settings-page.php';
 	}
@@ -257,6 +266,33 @@ final class Settings {
 		$flag   = $result ? 'ok' : 'fail';
 
 		wp_safe_redirect( add_query_arg( 'vireo_test_email', $flag, $redirect ) );
+		exit;
+	}
+
+	/**
+	 * admin-post handler for the one-click "Download country database" button.
+	 * Fetches DB-IP Country Lite (free, no account) and installs it.
+	 */
+	public function handle_download_geodb(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), 403 );
+		}
+		check_admin_referer( 'vireo_download_geodb' );
+
+		$result_nonce = wp_create_nonce( 'vireo_geodb_result' );
+		$redirect     = add_query_arg(
+			[ 'page' => self::PAGE_SLUG, '_vrn' => $result_nonce ],
+			admin_url( 'admin.php' )
+		);
+
+		$result = Geo_Lookup::download_dbip();
+		if ( is_wp_error( $result ) ) {
+			set_transient( 'vireo_geodb_error', $result->get_error_message(), 60 );
+			wp_safe_redirect( add_query_arg( 'vireo_geodb', 'fail', $redirect ) );
+			exit;
+		}
+
+		wp_safe_redirect( add_query_arg( 'vireo_geodb', 'ok', $redirect ) );
 		exit;
 	}
 

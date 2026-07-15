@@ -85,6 +85,91 @@ final class Geo_Lookup {
 		return '';
 	}
 
+	/** Option recording which database is installed and when. */
+	private const SOURCE_OPTION = 'vireo_geo_source';
+
+	/**
+	 * How the installed database got there: 'dbip', 'maxmind', or '' if none.
+	 *
+	 * @return array{source:string, updated:int}
+	 */
+	public static function db_source(): array {
+		$v = get_option( self::SOURCE_OPTION, [] );
+		return [
+			'source'  => is_array( $v ) ? (string) ( $v['source'] ?? '' ) : '',
+			'updated' => is_array( $v ) ? (int) ( $v['updated'] ?? 0 ) : 0,
+		];
+	}
+
+	/**
+	 * Download the free DB-IP Country Lite database and install it.
+	 *
+	 * DB-IP's Lite data is CC BY 4.0, so unlike MaxMind's GeoLite2 there's no
+	 * account, no licence key, and their terms permit fetching it directly. That
+	 * turns the old four-step chore into one button. The file is the same MMDB
+	 * format the reader already speaks, so it drops straight in.
+	 *
+	 * Attribution (a link back to db-ip.com) is required by the licence and is
+	 * rendered on the settings page and the countries card.
+	 *
+	 * @return true|\WP_Error
+	 */
+	public static function download_dbip() {
+		$dest = self::mmdb_path();
+		if ( '' === $dest ) {
+			return new \WP_Error( 'vireo_geo_no_uploads', __( 'The uploads directory is not writable, so the database cannot be saved.', 'vireo-analytics' ) );
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+
+		// DB-IP publishes one file per month. Early in a month the new file can lag
+		// by a day, so fall back to the previous month.
+		$months = [ gmdate( 'Y-m' ), gmdate( 'Y-m', strtotime( 'first day of last month' ) ) ];
+
+		$tmp      = '';
+		$last_err = '';
+		foreach ( $months as $ym ) {
+			$url = "https://download.db-ip.com/free/dbip-country-lite-{$ym}.mmdb.gz";
+			$dl  = download_url( $url, 120 );
+			if ( ! is_wp_error( $dl ) ) {
+				$tmp = $dl;
+				break;
+			}
+			$last_err = $dl->get_error_message();
+		}
+
+		if ( '' === $tmp ) {
+			return new \WP_Error( 'vireo_geo_download_failed', sprintf( /* translators: %s: error detail */ __( 'Could not download the database: %s', 'vireo-analytics' ), $last_err ) );
+		}
+
+		$gz = file_get_contents( $tmp ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local temp file from download_url
+		wp_delete_file( $tmp );
+		if ( false === $gz || '' === $gz ) {
+			return new \WP_Error( 'vireo_geo_empty', __( 'The downloaded database was empty.', 'vireo-analytics' ) );
+		}
+
+		$mmdb = function_exists( 'gzdecode' ) ? @gzdecode( $gz ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- checked below
+		if ( false === $mmdb || strlen( $mmdb ) < 100000 ) {
+			return new \WP_Error( 'vireo_geo_decompress', __( 'The downloaded database could not be unpacked.', 'vireo-analytics' ) );
+		}
+
+		$dir = dirname( $dest );
+		if ( ! wp_mkdir_p( $dir ) ) {
+			return new \WP_Error( 'vireo_geo_mkdir', __( 'Could not create the database directory.', 'vireo-analytics' ) );
+		}
+
+		if ( false === file_put_contents( $dest, $mmdb ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents -- writing binary DB to uploads
+			return new \WP_Error( 'vireo_geo_write', __( 'Could not write the database file.', 'vireo-analytics' ) );
+		}
+
+		// Reset the cached reader so the new file is picked up this request.
+		self::$reader      = null;
+		self::$reader_tried = false;
+
+		update_option( self::SOURCE_OPTION, [ 'source' => 'dbip', 'updated' => time() ], false );
+		return true;
+	}
+
 	public static function lookup( string $ip ): string {
 		if ( '' === $ip ) {
 			return 'XX';

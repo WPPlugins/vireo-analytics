@@ -52,6 +52,20 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 		<div class="notice notice-error is-dismissible"><p><?php esc_html_e( 'Email reports class is not loaded.', 'vireo-analytics' ); ?></p></div>
 	<?php endif; ?>
 
+	<?php
+	$geodb_flag = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'vireo_geodb_result' ) && isset( $_GET['vireo_geodb'] ) )
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified on the line above
+		? sanitize_text_field( wp_unslash( (string) $_GET['vireo_geodb'] ) )
+		: '';
+	if ( 'ok' === $geodb_flag ) : ?>
+		<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Country database installed. Countries will resolve from now on.', 'vireo-analytics' ); ?></p></div>
+	<?php elseif ( 'fail' === $geodb_flag ) :
+		$geodb_err = get_transient( 'vireo_geodb_error' );
+		delete_transient( 'vireo_geodb_error' );
+		?>
+		<div class="notice notice-error is-dismissible"><p><?php echo esc_html( $geodb_err ? (string) $geodb_err : __( 'The country database could not be installed.', 'vireo-analytics' ) ); ?></p></div>
+	<?php endif; ?>
+
 	<form method="post" action="options.php" novalidate>
 		<?php settings_fields( 'vireo_settings_group' ); ?>
 
@@ -125,35 +139,57 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 		<h2 class="va-section-title"><?php esc_html_e( 'Geo-location', 'vireo-analytics' ); ?></h2>
 		<table class="form-table" role="presentation">
 			<tr>
-				<th scope="row"><?php esc_html_e( 'MaxMind database', 'vireo-analytics' ); ?></th>
+				<th scope="row"><?php esc_html_e( 'Countries', 'vireo-analytics' ); ?></th>
 				<td>
-					<?php if ( $mmdb_ok ) : ?>
-						<span class="va-status va-status--ok"><?php esc_html_e( 'Found', 'vireo-analytics' ); ?></span>
-						<p class="description"><?php esc_html_e( 'Country lookups are running against your local GeoLite2-Country database.', 'vireo-analytics' ); ?></p>
-					<?php else : ?>
-						<span class="va-status va-status--missing"><?php esc_html_e( 'Missing', 'vireo-analytics' ); ?></span>
-						<p class="description"><?php esc_html_e( 'Until the file is installed, every lookup records XX (unknown).', 'vireo-analytics' ); ?></p>
-					<?php endif; ?>
-					<p class="description">
-						<?php esc_html_e( 'Expected path:', 'vireo-analytics' ); ?>
-						<code><?php echo esc_html( $mmdb_path ); ?></code>
-					</p>
-				</td>
-			</tr>
-			<tr>
-				<th scope="row"><?php esc_html_e( 'Setup', 'vireo-analytics' ); ?></th>
-				<td>
-					<ol class="va-setup-list">
-						<li><?php echo wp_kses( __( 'Create a free account at <a href="https://www.maxmind.com/en/geolite2/signup" target="_blank" rel="noopener">maxmind.com</a> and generate a license key.', 'vireo-analytics' ), [ 'a' => [ 'href' => [], 'target' => [], 'rel' => [] ] ] ); ?></li>
-						<li><?php echo wp_kses( __( 'Download <code>GeoLite2-Country.mmdb</code> (the Country edition is enough).', 'vireo-analytics' ), [ 'code' => [] ] ); ?></li>
-						<li>
+					<?php if ( '' !== $geo_header ) : ?>
+
+						<?php /* The host resolves the country at the edge, so nothing to install. */ ?>
+						<span class="va-status va-status--ok"><?php esc_html_e( 'Resolving', 'vireo-analytics' ); ?></span>
+						<p class="description">
 							<?php
-							/* translators: %s: filesystem path. */
-							echo wp_kses( sprintf( __( 'Upload it to <code>%s/</code> on this server.', 'vireo-analytics' ), esc_html( dirname( $mmdb_path ) ) ), [ 'code' => [] ] );
+							/* translators: %s: the visitor country code the host reported, e.g. US. */
+							echo esc_html( sprintf( __( 'Your host or CDN already tells us each visitor\'s country (it reported %s for this request), so countries resolve automatically. No database needed.', 'vireo-analytics' ), $geo_header ) );
 							?>
-						</li>
-					</ol>
-					<p class="description"><?php esc_html_e( 'MaxMind\'s terms prohibit automatic downloads, so installation is manual. Once the file is in place this status flips to green on the next page load.', 'vireo-analytics' ); ?></p>
+						</p>
+
+					<?php elseif ( $mmdb_ok ) : ?>
+
+						<span class="va-status va-status--ok"><?php esc_html_e( 'Installed', 'vireo-analytics' ); ?></span>
+						<p class="description"><?php esc_html_e( 'Country lookups run against the local database on this server.', 'vireo-analytics' ); ?></p>
+						<?php if ( 'dbip' === $geo_source['source'] ) : ?>
+							<p class="description">
+								<?php echo wp_kses( __( 'Geolocation by <a href="https://db-ip.com" target="_blank" rel="noopener">DB-IP</a>.', 'vireo-analytics' ), [ 'a' => [ 'href' => [], 'target' => [], 'rel' => [] ] ] ); ?>
+							</p>
+						<?php endif; ?>
+
+					<?php else : ?>
+
+						<span class="va-status va-status--missing"><?php esc_html_e( 'Not resolving', 'vireo-analytics' ); ?></span>
+						<p class="description"><?php esc_html_e( 'Every visitor is recorded as unknown until a country source is available. The one-click database below fixes it.', 'vireo-analytics' ); ?></p>
+
+						<p style="margin-top:12px;">
+							<a href="<?php echo esc_url( $geodb_url ); ?>" class="button button-primary"><?php esc_html_e( 'Download country database', 'vireo-analytics' ); ?></a>
+						</p>
+						<p class="description">
+							<?php echo wp_kses( __( 'Free, no account, installed for you. Data by <a href="https://db-ip.com" target="_blank" rel="noopener">DB-IP</a> (CC BY 4.0).', 'vireo-analytics' ), [ 'a' => [ 'href' => [], 'target' => [], 'rel' => [] ] ] ); ?>
+						</p>
+
+						<details class="va-geo-advanced" style="margin-top:14px;">
+							<summary style="cursor:pointer;"><?php esc_html_e( 'Prefer MaxMind GeoLite2? (manual)', 'vireo-analytics' ); ?></summary>
+							<ol class="va-setup-list" style="margin-top:10px;">
+								<li><?php echo wp_kses( __( 'Create a free account at <a href="https://www.maxmind.com/en/geolite2/signup" target="_blank" rel="noopener">maxmind.com</a> and generate a license key.', 'vireo-analytics' ), [ 'a' => [ 'href' => [], 'target' => [], 'rel' => [] ] ] ); ?></li>
+								<li><?php echo wp_kses( __( 'Download <code>GeoLite2-Country.mmdb</code> (the Country edition is enough).', 'vireo-analytics' ), [ 'code' => [] ] ); ?></li>
+								<li>
+									<?php
+									/* translators: %s: filesystem path. */
+									echo wp_kses( sprintf( __( 'Upload it to <code>%s/</code> on this server.', 'vireo-analytics' ), esc_html( dirname( $mmdb_path ) ) ), [ 'code' => [] ] );
+									?>
+								</li>
+							</ol>
+							<p class="description"><?php esc_html_e( 'MaxMind requires an account and prohibits automatic downloads, which is why it is manual.', 'vireo-analytics' ); ?></p>
+						</details>
+
+					<?php endif; ?>
 				</td>
 			</tr>
 		</table>
