@@ -52,11 +52,14 @@ final class Drivers {
 	 *
 	 * @param int $limit How many gainers and losers to return (free shows 3).
 	 *
+	 * Pages and sources are separate groups, each with its own gained/lost, so the
+	 * card never mixes content with traffic sources in one ranking.
+	 *
 	 * @return array{
 	 *   headline: string,
 	 *   detail: string,
-	 *   gained: array<int, array{label:string,url:string,delta:int}>,
-	 *   lost: array<int, array{label:string,url:string,delta:int}>,
+	 *   pages: array{gained: array<int, array{label:string,url:string,delta:int}>, lost: array<int, array>},
+	 *   sources: array{gained: array<int, array>, lost: array<int, array>},
 	 *   mix: string,
 	 *   health: array<int, array{level:string,text:string,url:string}>
 	 * }
@@ -70,8 +73,8 @@ final class Drivers {
 			return [
 				'headline' => '',
 				'detail'   => '',
-				'gained'   => [],
-				'lost'     => [],
+				'pages'    => [ 'gained' => [], 'lost' => [] ],
+				'sources'  => [ 'gained' => [], 'lost' => [] ],
 				'mix'      => '',
 				'health'   => $health,
 			];
@@ -83,8 +86,8 @@ final class Drivers {
 		return [
 			'headline' => $this->headline( $hero ),
 			'detail'   => $this->detail( $hero, $movers ),
-			'gained'   => $movers['gained'],
-			'lost'     => $movers['lost'],
+			'pages'    => $movers['pages'],
+			'sources'  => $movers['sources'],
 			'mix'      => $this->mix_shift( $start, $end ),
 			'health'   => $health,
 		];
@@ -128,19 +131,35 @@ final class Drivers {
 			$this->referrer_movers( $start, $end, $prv_start, $prv_end, $depth, $filters )
 		);
 
-		$gained = array_values( array_filter( $rows, static fn( array $r ): bool => $r['delta'] > 0 ) );
-		$lost   = array_values( array_filter( $rows, static fn( array $r ): bool => $r['delta'] < 0 ) );
+		// Pages and referrers are ranked separately, not in one pool. They measure
+		// the same pageviews from two angles: when google.com sends fewer visits,
+		// the pages that lost them show the same drop, so a single merged list
+		// double-counts the change and reads as a jumble of causes and effects.
+		// Pages answer "which content moved", sources answer "why", and the card
+		// shows them as two labelled groups.
+		$split = static function ( array $set ) use ( $limit ): array {
+			$gained = array_values( array_filter( $set, static fn( array $r ): bool => $r['delta'] > 0 ) );
+			$lost   = array_values( array_filter( $set, static fn( array $r ): bool => $r['delta'] < 0 ) );
+			usort( $gained, static fn( array $a, array $b ): int => $b['delta'] <=> $a['delta'] );
+			usort( $lost, static fn( array $a, array $b ): int => $a['delta'] <=> $b['delta'] );
+			return [
+				'gained' => array_slice( $gained, 0, $limit ),
+				'lost'   => array_slice( $lost, 0, $limit ),
+			];
+		};
 
-		usort( $gained, static fn( array $a, array $b ): int => $b['delta'] <=> $a['delta'] );
-		usort( $lost, static fn( array $a, array $b ): int => $a['delta'] <=> $b['delta'] );
+		$pages   = array_filter( $rows, static fn( array $r ): bool => 'page' === $r['kind'] );
+		$sources = array_filter( $rows, static fn( array $r ): bool => 'referrer' === $r['kind'] );
 
+		// The headline still names the single biggest mover across both as the
+		// cause, so it keeps a combined view ranked by absolute change.
 		$all = $rows;
 		usort( $all, static fn( array $a, array $b ): int => abs( $b['delta'] ) <=> abs( $a['delta'] ) );
 
 		$result = [
-			'gained' => array_slice( $gained, 0, $limit ),
-			'lost'   => array_slice( $lost, 0, $limit ),
-			'all'    => $all,
+			'pages'   => $split( $pages ),
+			'sources' => $split( $sources ),
+			'all'     => $all,
 		];
 
 		set_transient( $key, $result, self::CACHE_TTL );
@@ -251,10 +270,16 @@ final class Drivers {
 			ARRAY_A
 		);
 
+		// The site's own domain shows up as a referrer whenever a visitor moves
+		// between pages. That's internal navigation, not a traffic source, so it
+		// has no place in "which sources moved", and it stops the site listing
+		// itself as a mover.
+		$own_host = vireo_canonical_host( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+
 		$by_host = [];
 		foreach ( (array) $rows as $r ) {
 			$host = vireo_canonical_host( (string) $r['url'] );
-			if ( '' === $host ) {
+			if ( '' === $host || ( '' !== $own_host && $host === $own_host ) ) {
 				continue;
 			}
 			if ( ! isset( $by_host[ $host ] ) ) {

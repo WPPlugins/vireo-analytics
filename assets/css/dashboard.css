@@ -271,6 +271,20 @@
 .va-drivers-detail {
 	color: var(--va-sub);
 }
+/* Pages and Sources are shown as two separate labelled groups so the reader
+   never confuses a content move for a traffic-source move. */
+.va-drivers-group {
+	margin-top: 20px;
+}
+.va-drivers-group:first-of-type {
+	margin-top: 0;
+}
+.va-drivers-group-head {
+	margin: 0 0 12px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--va-text);
+}
 .va-drivers-cols {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
