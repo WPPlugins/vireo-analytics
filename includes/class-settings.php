@@ -66,10 +66,11 @@ final class Settings {
 		wp_register_script(
 			'va-settings-page',
 			VIREO_URL . 'assets/js/settings-page.js',
-			[],
+			[ 'wp-i18n' ],
 			$js_ver,
 			true
 		);
+		wp_set_script_translations( 'va-settings-page', 'vireo-analytics', VIREO_DIR . 'languages' );
 
 		$config = wp_json_encode(
 			[

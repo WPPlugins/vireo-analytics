@@ -181,20 +181,22 @@ final class Dashboard {
 		wp_enqueue_script(
 			'va-dashboard',
 			VIREO_URL . 'assets/js/dashboard.js',
-			[ 'va-dashboard-icons' ],
+			[ 'va-dashboard-icons', 'wp-i18n' ],
 			$js_ver,
 			true
 		);
+		wp_set_script_translations( 'va-dashboard', 'vireo-analytics', VIREO_DIR . 'languages' );
 
 		// World map — fetches the vendored SVG + colours countries by
 		// visitor volume. Needs Flag-Icons for the tooltip flag class.
 		wp_enqueue_script(
 			'va-world-map',
 			VIREO_URL . 'assets/js/world-map.js',
-			[],
+			[ 'wp-i18n' ],
 			@filemtime( VIREO_DIR . 'assets/js/world-map.js' ) ?: VIREO_VERSION,
 			true
 		);
+		wp_set_script_translations( 'va-world-map', 'vireo-analytics', VIREO_DIR . 'languages' );
 
 		// Onboarding banner dismissal lives in importer.js. Only load it
 		// when the banner will actually render — keeps the hot Overview page

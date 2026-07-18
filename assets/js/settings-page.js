@@ -8,6 +8,8 @@
 ( function () {
 	'use strict';
 
+	var __ = window.wp.i18n.__;
+
 	var cfg = window.vireoSettingsPage || null;
 	if ( ! cfg || ! cfg.ajaxUrl || ! cfg.nonce ) {
 		return;
@@ -47,7 +49,7 @@
 			.then( function ( resp ) {
 				btn.disabled = false;
 				if ( ! resp || ! resp.success || ! resp.data ) {
-					show( 'va-bot-test-error', ( resp && resp.data && resp.data.message ) || 'Request failed.', '' );
+					show( 'va-bot-test-error', ( resp && resp.data && resp.data.message ) || __( 'Request failed.', 'vireo-analytics' ), '' );
 					return;
 				}
 				var d = resp.data;
@@ -55,7 +57,7 @@
 			} )
 			.catch( function () {
 				btn.disabled = false;
-				show( 'va-bot-test-error', 'Network error — try again.', '' );
+				show( 'va-bot-test-error', __( 'Network error — try again.', 'vireo-analytics' ), '' );
 			} );
 	} );
 } )();

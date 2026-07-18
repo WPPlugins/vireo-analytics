@@ -3,6 +3,8 @@
 
 	const SVG_NS = 'http://www.w3.org/2000/svg';
 
+	const { __, _n, sprintf } = window.wp.i18n;
+
 	// ---------------------------------------------------------------------
 	// Utilities
 	// ---------------------------------------------------------------------
@@ -129,12 +131,14 @@
 	// What a screen reader hears instead of an unlabelled <svg> full of rects.
 	VaChart.prototype.summaryLabel = function () {
 		const n = this.data.length;
-		if (!n) return 'Daily traffic chart, no data.';
+		if (!n) return __('Daily traffic chart, no data.', 'vireo-analytics');
 		const totPv = this.data.reduce((s, d) => s + (d.pageviews | 0), 0);
 		const totVis = this.data.reduce((s, d) => s + (d.visitors | 0), 0);
-		return 'Daily traffic, ' + fmtDateLong(this.data[0].date) + ' to ' + fmtDateLong(this.data[n - 1].date) +
-			'. ' + fmtInt(totPv) + ' pageviews, ' + fmtInt(totVis) + ' visitors. ' +
-			'Use arrow keys to step through each day.';
+		return sprintf(
+			/* translators: 1: first date in the range, 2: last date, 3: pageview count, 4: visitor count. */
+			__('Daily traffic, %1$s to %2$s. %3$s pageviews, %4$s visitors. Use arrow keys to step through each day.', 'vireo-analytics'),
+			fmtDateLong(this.data[0].date), fmtDateLong(this.data[n - 1].date), fmtInt(totPv), fmtInt(totVis)
+		);
 	};
 
 	// Per-bar label so keyboard and screen-reader users can read the values that
@@ -142,8 +146,18 @@
 	VaChart.prototype.pointLabel = function (idx) {
 		const d = this.data[idx] || {};
 		const p = this.prior[idx];
-		let s = fmtDateLong(d.date) + ': ' + fmtInt(d.pageviews | 0) + ' pageviews, ' + fmtInt(d.visitors | 0) + ' visitors';
-		if (p) s += ', ' + fmtInt(p.pageviews | 0) + ' pageviews in the prior period';
+		let s = sprintf(
+			/* translators: 1: date, 2: pageview count, 3: visitor count. */
+			__('%1$s: %2$s pageviews, %3$s visitors', 'vireo-analytics'),
+			fmtDateLong(d.date), fmtInt(d.pageviews | 0), fmtInt(d.visitors | 0)
+		);
+		if (p) {
+			s += sprintf(
+				/* translators: %s: pageview count in the prior period. Note the leading comma — this continues the previous sentence. */
+				__(', %s pageviews in the prior period', 'vireo-analytics'),
+				fmtInt(p.pageviews | 0)
+			);
+		}
 		return s + '.';
 	};
 
@@ -468,11 +482,23 @@
 
 		const parts = [
 			'<div class="va-chart-tooltip-date">' + escapeHtml(fmtDateLong(d.date)) + '</div>',
-			'<div class="va-chart-tooltip-row"><span class="va-dot pv"></span>' + escapeHtml(fmtInt(d.pageviews)) + ' pageviews</div>',
-			'<div class="va-chart-tooltip-row"><span class="va-dot uv"></span>' + escapeHtml(fmtInt(d.visitors)) + ' visitors</div>'
+			'<div class="va-chart-tooltip-row"><span class="va-dot pv"></span>' + escapeHtml(sprintf(
+				/* translators: %s: pageview count. */
+				_n('%s pageview', '%s pageviews', d.pageviews | 0, 'vireo-analytics'),
+				fmtInt(d.pageviews)
+			)) + '</div>',
+			'<div class="va-chart-tooltip-row"><span class="va-dot uv"></span>' + escapeHtml(sprintf(
+				/* translators: %s: visitor count. */
+				_n('%s visitor', '%s visitors', d.visitors | 0, 'vireo-analytics'),
+				fmtInt(d.visitors)
+			)) + '</div>'
 		];
 		if (prev) {
-			parts.push('<div class="va-chart-tooltip-row"><span class="va-dot prv"></span>' + escapeHtml(fmtInt(prev.pageviews)) + ' prior</div>');
+			parts.push('<div class="va-chart-tooltip-row"><span class="va-dot prv"></span>' + escapeHtml(sprintf(
+				/* translators: %s: pageview count in the prior period. */
+				__('%s prior', 'vireo-analytics'),
+				fmtInt(prev.pageviews)
+			)) + '</div>');
 		}
 		this.tooltip.innerHTML = parts.join('');
 

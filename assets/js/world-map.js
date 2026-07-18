@@ -4,6 +4,8 @@
 	const SVG_URL_ATTR = 'data-va-map-src';
 	const DATA_ATTR    = 'data-va-map-data';
 
+	const { __ } = window.wp.i18n;
+
 	// Four-stop scale: light -> dark blue (matches --va-accent hue range).
 	// Rendered as a quintile lookup so one heavy country doesn't flatten
 	// the rest. Countries with zero visitors stay at the base fill.
@@ -167,8 +169,8 @@
 			row.appendChild(val);
 			return { row: row, val: val };
 		}
-		const visRow = mkRow('Visitors');
-		const pvRow  = mkRow('Pageviews');
+		const visRow = mkRow(__('Visitors', 'vireo-analytics'));
+		const pvRow  = mkRow(__('Pageviews', 'vireo-analytics'));
 
 		tip.appendChild(head);
 		tip.appendChild(visRow.row);
