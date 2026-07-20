@@ -494,6 +494,49 @@
 	margin: 0;
 }
 
+/* ---- Insight line ----------------------------------------------------- */
+
+/* The one-sentence lede above the hero. Reads as a statement, not a caption:
+   larger than body text, full-strength colour, generous space below. */
+.va-insight-line {
+	margin: 4px 0 16px;
+	font-size: 17px;
+	line-height: 1.45;
+	font-weight: 500;
+	color: var(--va-text);
+}
+
+/* ---- Bot-filtering note ----------------------------------------------- */
+
+/* A quiet aside, not an alert: it explains the numbers, it isn't a warning. */
+.va-bot-explainer {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	margin: 0 0 16px;
+	padding: 12px 14px;
+	background: var(--va-bg-soft);
+	border: 1px solid var(--va-border-soft);
+	border-radius: 8px;
+}
+.va-bot-explainer-text {
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--va-sub);
+}
+.va-bot-explainer-dismiss {
+	flex: none;
+	margin-top: 1px;
+	font-size: 12.5px;
+	color: var(--va-muted);
+	text-decoration: none;
+	cursor: pointer;
+}
+.va-bot-explainer-dismiss:hover {
+	color: var(--va-sub);
+}
+
 /* ---- Hero stats ------------------------------------------------------- */
 
 .va-hero-card {

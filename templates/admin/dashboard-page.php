@@ -250,7 +250,33 @@ $toggle_compare_url = add_query_arg(
 			$ctx = $va_onboarding_context;
 			include VIREO_DIR . 'templates/admin/import-onboarding.php';
 		}
+		// The one-sentence lede: what matters, before any number.
+		include VIREO_DIR . 'templates/dashboard/insight-line.php';
+
+		/**
+		 * After the free insight line, before the hero. Pro attaches its AI
+		 * narrative panel here; free renders nothing extra.
+		 *
+		 * @param array $context Range, comparison flag, computed drivers and hero
+		 *                       arrays, and the free insight line as a fallback.
+		 */
+		do_action(
+			'vireo_dashboard_after_insight_line',
+			[
+				'start'    => $start,
+				'end'      => $end,
+				'compare'  => $compare,
+				'drivers'  => $drivers,
+				'hero'     => $hero,
+				'fallback' => $insight,
+			]
+		);
+
 		include VIREO_DIR . 'templates/dashboard/hero-stats.php';
+
+		// Why these totals sit below server-log/pixel tools: bots that never run
+		// JavaScript are never counted. Frames the numbers just read.
+		include VIREO_DIR . 'templates/dashboard/bot-explainer.php';
 
 		// The answer to the question the hero row just provoked, before the chart
 		// that only restates it.

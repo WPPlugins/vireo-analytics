@@ -44,6 +44,10 @@ final class Dashboard {
 	 */
 	private const VIEW_NONCE_ACTION = 'vireo_dashboard_view';
 
+	/** Per-user flag: the "why your numbers look lower" note has been dismissed. */
+	private const BOT_EXPLAINER_META  = 'va_bot_explainer_dismissed';
+	private const BOT_EXPLAINER_NONCE = 'vireo_bot_explainer';
+
 	/**
 	 * Fresh nonce to stamp onto internal dashboard filter links.
 	 */
@@ -116,6 +120,25 @@ final class Dashboard {
 		// Bust the per-range transients whenever the aggregator flushes.
 		// Aggregator may or may not fire this yet — harmless if it doesn't.
 		add_action( 'vireo_after_flush', [ $this, 'invalidate_caches' ] );
+
+		add_action( 'wp_ajax_vireo_dismiss_bot_explainer', [ $this, 'ajax_dismiss_bot_explainer' ] );
+	}
+
+	/**
+	 * Persist that the current user has dismissed the bot-filtering note, so it
+	 * doesn't reappear on every dashboard load.
+	 */
+	public function ajax_dismiss_bot_explainer(): void {
+		if ( ! current_user_can( 'view_vireo_analytics' ) ) {
+			wp_send_json_error( [ 'message' => 'forbidden' ], 403 );
+		}
+		check_ajax_referer( self::BOT_EXPLAINER_NONCE, 'nonce' );
+
+		$user_id = get_current_user_id();
+		if ( $user_id > 0 ) {
+			update_user_meta( $user_id, self::BOT_EXPLAINER_META, 1 );
+		}
+		wp_send_json_success();
 	}
 
 	// ---------------------------------------------------------------------
@@ -186,6 +209,15 @@ final class Dashboard {
 			true
 		);
 		wp_set_script_translations( 'va-dashboard', 'vireo-analytics', VIREO_DIR . 'languages' );
+
+		wp_localize_script(
+			'va-dashboard',
+			'vireoDash',
+			[
+				'ajaxUrl'          => admin_url( 'admin-ajax.php' ),
+				'botExplainerNonce' => wp_create_nonce( self::BOT_EXPLAINER_NONCE ),
+			]
+		);
 
 		// World map — fetches the vendored SVG + colours countries by
 		// visitor volume. Needs Flag-Icons for the tooltip flag class.
@@ -302,6 +334,13 @@ final class Dashboard {
 		$va_pro_active   = (bool) apply_filters( 'vireo_pro_is_active', false );
 		$drivers_limit   = (int) apply_filters( 'vireo_drivers_limit', $va_pro_active ? 10 : 3 );
 		$drivers         = ( new Drivers( $this ) )->get( $start, $end, $compare, $drivers_limit, $filters );
+
+		// The one-sentence lede above the hero. Always non-empty, so a fresh or
+		// quiet site opens with a point, not a wall of numbers.
+		$insight = Insights::line( $hero, $drivers, $compare );
+
+		// The "why your numbers look lower than other tools" note, until dismissed.
+		$va_bot_explainer_dismissed = (bool) get_user_meta( get_current_user_id(), self::BOT_EXPLAINER_META, true );
 
 		// Custom events. When `event` is present in the URL, drill into values
 		// for that event name; otherwise show the top events for the range.

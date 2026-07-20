@@ -837,10 +837,33 @@
 		}
 	}
 
+	// Dismiss the bot-filtering note and remember it per-user.
+	function initBotExplainer() {
+		const box = document.querySelector('[data-va-bot-explainer]');
+		if (!box) return;
+		const btn = box.querySelector('[data-va-bot-explainer-dismiss]');
+		if (!btn) return;
+		btn.addEventListener('click', function () {
+			box.remove();
+			const cfg = window.vireoDash;
+			if (!cfg || !cfg.ajaxUrl) return;
+			const body = new URLSearchParams();
+			body.set('action', 'vireo_dismiss_bot_explainer');
+			body.set('nonce', cfg.botExplainerNonce || '');
+			fetch(cfg.ajaxUrl, {
+				method: 'POST',
+				credentials: 'same-origin',
+				headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+				body: body.toString(),
+			}).catch(function () { /* dismissal is best-effort; the box is already gone. */ });
+		});
+	}
+
 	if (document.readyState === 'loading') {
-		document.addEventListener('DOMContentLoaded', init);
+		document.addEventListener('DOMContentLoaded', function () { init(); initBotExplainer(); });
 	} else {
 		init();
+		initBotExplainer();
 	}
 
 	window.VireoAnalytics = window.VireoAnalytics || {};
