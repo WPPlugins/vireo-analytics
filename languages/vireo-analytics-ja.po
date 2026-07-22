@@ -234,7 +234,7 @@ msgstr "ゴール機能を利用できません。"
 
 #: includes/class-abilities.php:442
 msgid "Start date (YYYY-MM-DD). Defaults to 30 days ago."
-msgstr "開始日 (YYYY-MM-DD)。デフォルトは 30 日前です。"
+msgstr "開始日 (YYYY-MM-DD)。デフォルトは30日前です。"
 
 #: includes/class-abilities.php:447
 msgid "End date (YYYY-MM-DD). Defaults to today."
@@ -273,7 +273,7 @@ msgstr "現在"
 
 #: includes/class-dashboard-widget.php:114
 msgid "Last 14 days"
-msgstr "直近 14 日間"
+msgstr "直近14日間"
 
 #: includes/class-dashboard-widget.php:116 templates/admin/import-koko.php:34
 #: templates/dashboard/chart.php:35 templates/dashboard/chart.php:93
@@ -293,23 +293,23 @@ msgstr "訪問者数"
 
 #: includes/class-dashboard-widget.php:124
 msgid "7 days"
-msgstr "7 日間"
+msgstr "7日間"
 
 #: includes/class-dashboard-widget.php:125
 msgid "30 days"
-msgstr "30 日間"
+msgstr "30日間"
 
 #: includes/class-dashboard-widget.php:126 includes/class-retention.php:163
 msgid "90 days"
-msgstr "90 日間"
+msgstr "90日間"
 
 #: includes/class-dashboard-widget.php:132
 msgid "Top pages · last 7 days"
-msgstr "人気ページ · 直近 7 日間"
+msgstr "人気ページ · 直近7日間"
 
 #: includes/class-dashboard-widget.php:136
 msgid "Top referrers · last 7 days"
-msgstr "上位リファラー · 直近 7 日間"
+msgstr "上位リファラー · 直近7日間"
 
 #: includes/class-dashboard-widget.php:141
 msgid "View full dashboard →"
@@ -359,19 +359,19 @@ msgstr "昨日"
 
 #: includes/class-dashboard.php:447
 msgid "last 7 days"
-msgstr "直近 7 日間"
+msgstr "直近7日間"
 
 #: includes/class-dashboard.php:448
 msgid "last 14 days"
-msgstr "直近 14 日間"
+msgstr "直近14日間"
 
 #: includes/class-dashboard.php:449
 msgid "last 30 days"
-msgstr "直近 30 日間"
+msgstr "直近30日間"
 
 #: includes/class-dashboard.php:450
 msgid "last 90 days"
-msgstr "直近 90 日間"
+msgstr "直近90日間"
 
 #: includes/class-dashboard.php:451
 msgid "this month"
@@ -513,7 +513,7 @@ msgstr ""
 #: includes/class-drivers.php:550
 #, php-format
 msgid "404 errors are up %1$d%%, mostly on %2$s."
-msgstr "404 エラーが %1$d%% 増加しています。主に %2$s で発生しています。"
+msgstr "404エラーが %1$d%% 増加しています。主に %2$s で発生しています。"
 
 #. translators: %d: percentage drop, without the minus sign
 #: includes/class-drivers.php:572
@@ -633,19 +633,19 @@ msgstr "ゴールが見つかりません。"
 
 #: includes/class-retention.php:164
 msgid "180 days"
-msgstr "180 日間"
+msgstr "180日間"
 
 #: includes/class-retention.php:165
 msgid "1 year"
-msgstr "1 年間"
+msgstr "1年間"
 
 #: includes/class-retention.php:166 templates/admin/settings-page.php:89
 msgid "2 years"
-msgstr "2 年間"
+msgstr "2年間"
 
 #: includes/class-retention.php:167
 msgid "5 years"
-msgstr "5 年間"
+msgstr "5年間"
 
 #: includes/class-retention.php:168
 msgid "Never purge"
@@ -734,22 +734,22 @@ msgstr "昨日"
 #: templates/admin/dashboard-page.php:21
 #: templates/dashboard/event-detail.php:19
 msgid "Last 7"
-msgstr "直近 7 日"
+msgstr "直近7日"
 
 #: templates/admin/dashboard-page.php:22
 #: templates/dashboard/event-detail.php:20
 msgid "Last 14"
-msgstr "直近 14 日"
+msgstr "直近14日"
 
 #: templates/admin/dashboard-page.php:23
 #: templates/dashboard/event-detail.php:21
 msgid "Last 30"
-msgstr "直近 30 日"
+msgstr "直近30日"
 
 #: templates/admin/dashboard-page.php:24
 #: templates/dashboard/event-detail.php:22
 msgid "Last 90"
-msgstr "直近 90 日"
+msgstr "直近90日"
 
 #: templates/admin/dashboard-page.php:25
 msgid "This month"
@@ -877,7 +877,7 @@ msgstr "問題 &amp; キャンペーン"
 
 #: templates/admin/dashboard-page.php:286
 msgid "404 errors, custom events, campaigns and site search"
-msgstr "404 エラー、カスタムイベント、キャンペーン、サイト内検索"
+msgstr "404エラー、カスタムイベント、キャンペーン、サイト内検索"
 
 #: templates/admin/import-jetpack.php:45
 msgid ""
@@ -1151,7 +1151,7 @@ msgstr "データ保持期間"
 #: templates/admin/settings-page.php:103
 #, php-format
 msgid "Custom (%d days)"
-msgstr "カスタム (%d 日)"
+msgstr "カスタム (%d日)"
 
 #: templates/admin/settings-page.php:109
 msgid ""
@@ -1163,7 +1163,7 @@ msgstr ""
 #: templates/admin/settings-page.php:113
 #, php-format
 msgid "Current usage: %1$s MB across %2$d analytics tables."
-msgstr "現在の使用量: %2$d 個の分析テーブルで %1$s MB。"
+msgstr "現在の使用量: %2$d個の分析テーブルで %1$s MB。"
 
 #: templates/admin/settings-page.php:120
 msgid "Exclusions"
@@ -1184,7 +1184,7 @@ msgstr "除外する IP / CIDR"
 
 #: templates/admin/settings-page.php:127
 msgid "One entry per line. IPv4, IPv6, and CIDR ranges are supported."
-msgstr "1 行につき 1 件。IPv4、IPv6、CIDR 範囲に対応しています。"
+msgstr "1行につき1件。IPv4、IPv6、CIDR 範囲に対応しています。"
 
 #: templates/admin/settings-page.php:131
 msgid "Excluded paths"
@@ -1263,7 +1263,7 @@ msgstr ""
 
 #: templates/admin/settings-page.php:178
 msgid "Prefer MaxMind GeoLite2? (manual)"
-msgstr "MaxMind GeoLite2 をご希望ですか？ (手動)"
+msgstr "MaxMind GeoLite2 をご希望ですか ? (手動)"
 
 #: templates/admin/settings-page.php:180
 msgid ""
@@ -1500,7 +1500,7 @@ msgstr "デバイス"
 
 #: templates/admin/settings-page.php:386 templates/dashboard/404-table.php:16
 msgid "404 errors"
-msgstr "404 エラー"
+msgstr "404エラー"
 
 #: templates/admin/settings-page.php:387
 msgid "Events"
@@ -1549,7 +1549,7 @@ msgstr "テストメールを送信"
 
 #: templates/dashboard/404-table.php:19
 msgid "No 404 errors in this period"
-msgstr "この期間に 404 エラーはありません"
+msgstr "この期間に404エラーはありません"
 
 #: templates/dashboard/404-table.php:20
 msgid "Broken links and missing pages hit by visitors will appear here."
@@ -1585,7 +1585,7 @@ msgstr "グラフの粒度"
 
 #: templates/dashboard/chart.php:79
 msgid "Hourly view is available for ranges up to 48 hours."
-msgstr "時間別表示は、48 時間までの期間で利用できます。"
+msgstr "時間別表示は、48時間までの期間で利用できます。"
 
 #: templates/dashboard/chart.php:82
 msgid "Chart metric"
@@ -1732,7 +1732,7 @@ msgstr "異なる値の数"
 
 #: templates/dashboard/event-detail.php:112
 msgid "in range (top 20 shown)"
-msgstr "期間内 (上位 20 件を表示)"
+msgstr "期間内 (上位20件を表示)"
 
 #: templates/dashboard/event-detail.php:119
 msgid "Daily counts"
@@ -1823,7 +1823,7 @@ msgstr "本日のユニーク訪問者数。"
 
 #: templates/dashboard/hero-stats.php:65
 msgid "Average daily traffic"
-msgstr "1 日あたりの平均トラフィック"
+msgstr "1日あたりの平均トラフィック"
 
 #: templates/dashboard/post-detail.php:48
 msgid "Lifetime pageviews"
@@ -1845,7 +1845,7 @@ msgstr "全期間のユニーク数"
 
 #: templates/dashboard/post-detail.php:78
 msgid "Best day"
-msgstr "最高の 1 日"
+msgstr "最高の1日"
 
 #: templates/dashboard/post-detail.php:93
 msgid "no traffic yet"

@@ -13,6 +13,7 @@ defined( 'ABSPATH' ) || exit;
 
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside a render method; locals are method-scoped at runtime, not true globals.
 use VireoAnalytics\Dashboard;
+use VireoAnalytics\Dashboard_Sections;
 use VireoAnalytics\Filters;
 
 $presets = [
@@ -278,22 +279,61 @@ $toggle_compare_url = add_query_arg(
 		// JavaScript are never counted. Frames the numbers just read.
 		include VIREO_DIR . 'templates/dashboard/bot-explainer.php';
 
-		// The answer to the question the hero row just provoked, before the chart
-		// that only restates it.
-		include VIREO_DIR . 'templates/dashboard/drivers.php';
-
-		include VIREO_DIR . 'templates/dashboard/chart.php';
+		// Everything from here to the ops block is user-orderable. The loop stays
+		// in the template rather than moving into a class method because each
+		// partial reads the render method's locals ($drivers, $pages, $chart …),
+		// which only exist in this scope.
+		$va_section_defs  = Dashboard_Sections::definitions();
+		$va_section_order = Dashboard_Sections::user_order( get_current_user_id() );
 		?>
 
-		<div class="va-row va-row-3">
+		<div id="va-sections-live" class="va-sr-only" role="status" aria-live="polite"></div>
+
+		<div class="va-row va-row-3 va-sections" data-va-sections>
 			<?php
-			include VIREO_DIR . 'templates/dashboard/top-pages.php';
-			include VIREO_DIR . 'templates/dashboard/top-referrers.php';
-			include VIREO_DIR . 'templates/dashboard/countries.php';
+			foreach ( $va_section_order as $va_section_id ) :
+				$va_section_def = $va_section_defs[ $va_section_id ];
+
+				// A partial can bow out entirely — devices.php returns early when
+				// the range has no technology rows. Capture first so a silent
+				// partial doesn't leave an empty grid cell with a drag handle on it.
+				ob_start();
+				include VIREO_DIR . 'templates/dashboard/' . $va_section_def['template'];
+				$va_section_html = trim( (string) ob_get_clean() );
+
+				if ( '' === $va_section_html ) {
+					continue;
+				}
+				?>
+				<section class="va-section"
+					data-va-section="<?php echo esc_attr( $va_section_id ); ?>"
+					data-va-width="<?php echo esc_attr( $va_section_def['width'] ); ?>"
+					aria-label="<?php echo esc_attr( $va_section_def['label'] ); ?>">
+					<button type="button" class="va-section-handle" data-va-section-handle
+						aria-label="<?php
+						/* translators: %s: section name, e.g. Top pages */
+						echo esc_attr( sprintf( __( 'Move %s. Drag, or focus and use the arrow keys.', 'vireo-analytics' ), $va_section_def['label'] ) );
+						?>">
+						<svg viewBox="0 0 20 8" width="20" height="8" aria-hidden="true" focusable="false">
+							<rect x="2" y="1" width="16" height="1.5" rx="0.75" fill="currentColor" />
+							<rect x="2" y="5" width="16" height="1.5" rx="0.75" fill="currentColor" />
+						</svg>
+					</button>
+					<?php
+					// Already-escaped markup from our own partial.
+					echo $va_section_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+					?>
+				</section>
+				<?php
+			endforeach;
 			?>
 		</div>
 
-		<?php include VIREO_DIR . 'templates/dashboard/devices.php'; ?>
+		<p class="va-sections-reset">
+			<button type="button" class="button-link" data-va-sections-reset hidden>
+				<?php esc_html_e( 'Reset layout', 'vireo-analytics' ); ?>
+			</button>
+		</p>
 
 		<?php
 		// Operational, not analytical. 404s, campaigns and site search are things

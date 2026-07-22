@@ -48,6 +48,9 @@ final class Dashboard {
 	private const BOT_EXPLAINER_META  = 'va_bot_explainer_dismissed';
 	private const BOT_EXPLAINER_NONCE = 'vireo_bot_explainer';
 
+	/** Nonce action for writing this user's dashboard section order. */
+	private const SECTION_ORDER_NONCE = 'vireo_section_order';
+
 	/**
 	 * Fresh nonce to stamp onto internal dashboard filter links.
 	 */
@@ -122,6 +125,38 @@ final class Dashboard {
 		add_action( 'vireo_after_flush', [ $this, 'invalidate_caches' ] );
 
 		add_action( 'wp_ajax_vireo_dismiss_bot_explainer', [ $this, 'ajax_dismiss_bot_explainer' ] );
+		add_action( 'wp_ajax_vireo_save_section_order', [ $this, 'ajax_save_section_order' ] );
+		add_action( 'wp_ajax_vireo_reset_section_order', [ $this, 'ajax_reset_section_order' ] );
+	}
+
+	/**
+	 * Store this user's section order. The posted list is filtered against the
+	 * registry rather than trusted, so a malformed or truncated POST can only
+	 * ever produce a valid layout.
+	 */
+	public function ajax_save_section_order(): void {
+		if ( ! current_user_can( 'view_vireo_analytics' ) ) {
+			wp_send_json_error( [ 'message' => 'forbidden' ], 403 );
+		}
+		check_ajax_referer( self::SECTION_ORDER_NONCE, 'nonce' );
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified by check_ajax_referer above.
+		$posted = isset( $_POST['order'] ) ? (array) wp_unslash( $_POST['order'] ) : [];
+
+		$order = Dashboard_Sections::save_order( get_current_user_id(), $posted );
+
+		wp_send_json_success( [ 'order' => $order ] );
+	}
+
+	public function ajax_reset_section_order(): void {
+		if ( ! current_user_can( 'view_vireo_analytics' ) ) {
+			wp_send_json_error( [ 'message' => 'forbidden' ], 403 );
+		}
+		check_ajax_referer( self::SECTION_ORDER_NONCE, 'nonce' );
+
+		$order = Dashboard_Sections::reset_order( get_current_user_id() );
+
+		wp_send_json_success( [ 'order' => $order ] );
 	}
 
 	/**
@@ -214,8 +249,9 @@ final class Dashboard {
 			'va-dashboard',
 			'vireoDash',
 			[
-				'ajaxUrl'          => admin_url( 'admin-ajax.php' ),
+				'ajaxUrl'           => admin_url( 'admin-ajax.php' ),
 				'botExplainerNonce' => wp_create_nonce( self::BOT_EXPLAINER_NONCE ),
+				'sectionOrderNonce' => wp_create_nonce( self::SECTION_ORDER_NONCE ),
 			]
 		);
 

@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-3.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Vireo Analytics 0.3.2\n"
+"Project-Id-Version: Vireo Analytics 0.3.4\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/vireo-analytics\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-07-18T10:06:34+00:00\n"
+"POT-Creation-Date: 2026-07-22T07:39:10+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: vireo-analytics\n"
@@ -18,8 +18,8 @@ msgstr ""
 #: vireo-analytics.php
 #: includes/class-abilities.php:53
 #: includes/class-dashboard-widget.php:59
-#: includes/class-dashboard.php:131
-#: includes/class-dashboard.php:132
+#: includes/class-dashboard.php:189
+#: includes/class-dashboard.php:190
 msgid "Vireo Analytics"
 msgstr ""
 
@@ -228,6 +228,35 @@ msgstr ""
 msgid "Failed to open output stream."
 msgstr ""
 
+#: includes/class-dashboard-sections.php:31
+#: templates/dashboard/drivers.php:85
+msgid "What changed"
+msgstr ""
+
+#: includes/class-dashboard-sections.php:36
+#: templates/dashboard/top-pages.php:15
+msgid "Top pages"
+msgstr ""
+
+#: includes/class-dashboard-sections.php:41
+#: templates/dashboard/top-referrers.php:54
+msgid "Top referrers"
+msgstr ""
+
+#: includes/class-dashboard-sections.php:46
+#: templates/dashboard/countries.php:44
+msgid "Top countries"
+msgstr ""
+
+#: includes/class-dashboard-sections.php:51
+msgid "Traffic chart"
+msgstr ""
+
+#: includes/class-dashboard-sections.php:56
+#: templates/dashboard/devices.php:39
+msgid "Technology"
+msgstr ""
+
 #: includes/class-dashboard-widget.php:90
 msgid "Pageviews today"
 msgstr ""
@@ -247,7 +276,7 @@ msgstr ""
 #: includes/class-dashboard-widget.php:116
 #: templates/admin/import-koko.php:34
 #: templates/dashboard/chart.php:35
-#: templates/dashboard/chart.php:93
+#: templates/dashboard/chart.php:92
 #: templates/dashboard/hero-stats.php:27
 #: templates/dashboard/post-detail.php:113
 #: templates/dashboard/referrer-detail.php:79
@@ -258,7 +287,7 @@ msgstr ""
 #: includes/class-dashboard-widget.php:117
 #: templates/admin/import-koko.php:38
 #: templates/dashboard/chart.php:36
-#: templates/dashboard/chart.php:94
+#: templates/dashboard/chart.php:93
 #: templates/dashboard/hero-stats.php:53
 #: templates/dashboard/post-detail.php:114
 #: templates/dashboard/referrer-detail.php:80
@@ -305,119 +334,119 @@ msgstr ""
 msgid "No traffic data yet."
 msgstr ""
 
-#: includes/class-dashboard.php:142
-#: includes/class-dashboard.php:143
+#: includes/class-dashboard.php:200
+#: includes/class-dashboard.php:201
 msgid "Overview"
 msgstr ""
 
-#: includes/class-dashboard.php:226
+#: includes/class-dashboard.php:294
 #: includes/class-import-controller.php:138
 msgid "Starting…"
 msgstr ""
 
-#: includes/class-dashboard.php:227
+#: includes/class-dashboard.php:295
 #: includes/class-import-controller.php:139
 msgid "Import complete."
 msgstr ""
 
-#: includes/class-dashboard.php:228
+#: includes/class-dashboard.php:296
 #: includes/class-import-controller.php:140
 msgid "Something went wrong:"
 msgstr ""
 
-#: includes/class-dashboard.php:229
+#: includes/class-dashboard.php:297
 #: includes/class-import-controller.php:141
 msgid "Import cancelled."
 msgstr ""
 
-#: includes/class-dashboard.php:445
+#: includes/class-dashboard.php:520
 msgid "today"
 msgstr ""
 
-#: includes/class-dashboard.php:446
+#: includes/class-dashboard.php:521
 msgid "yesterday"
 msgstr ""
 
-#: includes/class-dashboard.php:447
+#: includes/class-dashboard.php:522
 msgid "last 7 days"
 msgstr ""
 
-#: includes/class-dashboard.php:448
+#: includes/class-dashboard.php:523
 msgid "last 14 days"
 msgstr ""
 
-#: includes/class-dashboard.php:449
+#: includes/class-dashboard.php:524
 msgid "last 30 days"
 msgstr ""
 
-#: includes/class-dashboard.php:450
+#: includes/class-dashboard.php:525
 msgid "last 90 days"
 msgstr ""
 
-#: includes/class-dashboard.php:451
+#: includes/class-dashboard.php:526
 msgid "this month"
 msgstr ""
 
-#: includes/class-dashboard.php:452
+#: includes/class-dashboard.php:527
 msgid "last month"
 msgstr ""
 
-#: includes/class-dashboard.php:453
+#: includes/class-dashboard.php:528
 msgid "year to date"
 msgstr ""
 
 #. translators: %s: a date-range label such as "last 7 days" or "this month".
-#: includes/class-dashboard.php:458
+#: includes/class-dashboard.php:533
 #, php-format
 msgid "Traffic overview · %s"
 msgstr ""
 
 #. translators: 1: start date (short format), 2: end date (short format, with year).
-#: includes/class-dashboard.php:463
+#: includes/class-dashboard.php:538
 #, php-format
 msgid "Traffic overview · %1$s – %2$s"
 msgstr ""
 
-#: includes/class-dashboard.php:859
+#: includes/class-dashboard.php:934
 msgid "(no path)"
 msgstr ""
 
-#: includes/class-dashboard.php:1304
-#: includes/class-dashboard.php:1431
+#: includes/class-dashboard.php:1379
+#: includes/class-dashboard.php:1506
 msgid "Unknown"
 msgstr ""
 
-#: includes/class-dashboard.php:1425
-#: templates/admin/dashboard-page.php:125
+#: includes/class-dashboard.php:1500
+#: templates/admin/dashboard-page.php:126
 msgid "Desktop"
 msgstr ""
 
-#: includes/class-dashboard.php:1427
-#: templates/admin/dashboard-page.php:124
+#: includes/class-dashboard.php:1502
+#: templates/admin/dashboard-page.php:125
 msgid "Mobile"
 msgstr ""
 
-#: includes/class-dashboard.php:1429
-#: templates/admin/dashboard-page.php:126
+#: includes/class-dashboard.php:1504
+#: templates/admin/dashboard-page.php:127
 msgid "Tablet"
 msgstr ""
 
 #. translators: %s: signed change in visitors
-#: includes/class-dashboard.php:1450
+#: includes/class-dashboard.php:1525
 #, php-format
 msgid "%s visitors vs the prior period"
 msgstr ""
 
-#: includes/class-dashboard.php:1481
+#: includes/class-dashboard.php:1556
 msgid "No prior-period data"
 msgstr ""
 
-#: includes/class-dashboard.php:1481
+#: includes/class-dashboard.php:1556
 msgid "new"
 msgstr ""
 
 #. translators: 1: signed change, 2: prior-period value
-#: includes/class-dashboard.php:1496
+#: includes/class-dashboard.php:1571
 #, php-format
 msgid "%1$s vs %2$s in the prior period"
 msgstr ""
@@ -574,6 +603,34 @@ msgstr ""
 msgid "Dates must be in YYYY-MM-DD format."
 msgstr ""
 
+#: includes/class-insights.php:33
+msgid "Collecting data. Your first pageviews appear within a minute; trends need a day to compare against."
+msgstr ""
+
+#. translators: %s: number of pageviews so far
+#: includes/class-insights.php:37
+#, php-format
+msgid "Collecting data, %s views so far. Trends appear once there is a prior day to compare against."
+msgstr ""
+
+#. translators: 1: headline such as "Pageviews are up 18%.", 2: the top page or source
+#: includes/class-insights.php:47
+#, php-format
+msgid "%1$s Mostly %2$s."
+msgstr ""
+
+#. translators: 1: pageviews, 2: the top page or source
+#: includes/class-insights.php:58
+#, php-format
+msgid "Steady, %1$s views, in line with the prior period. Top: %2$s."
+msgstr ""
+
+#. translators: %s: pageviews
+#: includes/class-insights.php:62
+#, php-format
+msgid "Steady, %s views, in line with the prior period."
+msgstr ""
+
 #: includes/class-post-columns.php:109
 msgid "Views (30d)"
 msgstr ""
@@ -686,158 +743,168 @@ msgstr ""
 msgid "No bot-UA pattern matched, and no Cloudflare bot signals would fire for a typical request."
 msgstr ""
 
-#: templates/admin/dashboard-page.php:19
+#: templates/admin/dashboard-page.php:20
 #: templates/dashboard/event-detail.php:17
 msgid "Today"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:20
+#: templates/admin/dashboard-page.php:21
 #: templates/dashboard/event-detail.php:18
 msgid "Yesterday"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:21
+#: templates/admin/dashboard-page.php:22
 #: templates/dashboard/event-detail.php:19
 msgid "Last 7"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:22
+#: templates/admin/dashboard-page.php:23
 #: templates/dashboard/event-detail.php:20
 msgid "Last 14"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:23
+#: templates/admin/dashboard-page.php:24
 #: templates/dashboard/event-detail.php:21
 msgid "Last 30"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:24
+#: templates/admin/dashboard-page.php:25
 #: templates/dashboard/event-detail.php:22
 msgid "Last 90"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:25
+#: templates/admin/dashboard-page.php:26
 msgid "This month"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:26
+#: templates/admin/dashboard-page.php:27
 msgid "Last month"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:27
+#: templates/admin/dashboard-page.php:28
 msgid "YTD"
 msgstr ""
 
 #. translators: 1: start date, 2: end date
 #. translators: 1: start, 2: end
-#: templates/admin/dashboard-page.php:107
+#: templates/admin/dashboard-page.php:108
 #: templates/dashboard/event-detail.php:69
 #, php-format
 msgid "%1$s to %2$s"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:118
+#: templates/admin/dashboard-page.php:119
 msgid "This link asked for a view that has expired, so the default range is shown instead. Dashboard links stop working after about a day. Pick a range below to carry on."
 msgstr ""
 
-#: templates/admin/dashboard-page.php:123
+#: templates/admin/dashboard-page.php:124
 msgid "All devices"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:128
+#: templates/admin/dashboard-page.php:129
 msgid "All sources"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:129
+#: templates/admin/dashboard-page.php:130
 #: templates/dashboard/top-referrers.php:28
 msgid "Direct"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:130
+#: templates/admin/dashboard-page.php:131
 #: templates/dashboard/top-referrers.php:29
 msgid "Search"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:131
+#: templates/admin/dashboard-page.php:132
 #: templates/dashboard/top-referrers.php:30
 msgid "Social"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:132
+#: templates/admin/dashboard-page.php:133
 #: templates/dashboard/top-referrers.php:31
 msgid "Referral"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:135
+#: templates/admin/dashboard-page.php:136
 msgid "All countries"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:157
+#: templates/admin/dashboard-page.php:158
 msgid "Filter:"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:160
+#: templates/admin/dashboard-page.php:161
 msgid "Device"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:169
+#: templates/admin/dashboard-page.php:170
 msgid "Country"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:178
+#: templates/admin/dashboard-page.php:179
 msgid "Source"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:186
-#: templates/admin/dashboard-page.php:244
+#: templates/admin/dashboard-page.php:187
+#: templates/admin/dashboard-page.php:245
 msgid "Apply"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:193
+#: templates/admin/dashboard-page.php:194
 msgid "Clear device filter"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:198
+#: templates/admin/dashboard-page.php:199
 msgid "Clear country filter"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:203
+#: templates/admin/dashboard-page.php:204
 msgid "Clear source filter"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:207
+#: templates/admin/dashboard-page.php:208
 msgid "Clear all"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:213
+#: templates/admin/dashboard-page.php:214
 #: templates/admin/import-koko.php:43
 #: templates/dashboard/event-detail.php:79
 msgid "Date range"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:221
+#: templates/admin/dashboard-page.php:222
 msgid "Custom"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:232
+#: templates/admin/dashboard-page.php:233
 msgid "Compare vs prior period"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:241
+#: templates/admin/dashboard-page.php:242
 #: templates/admin/settings-page.php:393
 msgid "Start"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:242
+#: templates/admin/dashboard-page.php:243
 #: templates/admin/settings-page.php:396
 msgid "End"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:285
+#. translators: %s: section name, e.g. Top pages
+#: templates/admin/dashboard-page.php:315
+#, php-format
+msgid "Move %s. Drag, or focus and use the arrow keys."
+msgstr ""
+
+#: templates/admin/dashboard-page.php:334
+msgid "Reset layout"
+msgstr ""
+
+#: templates/admin/dashboard-page.php:351
 msgid "Issues &amp; campaigns"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:286
+#: templates/admin/dashboard-page.php:352
 msgid "404 errors, custom events, campaigns and site search"
 msgstr ""
 
@@ -1253,13 +1320,13 @@ msgid "One email per line. Leave blank to fall back to the site admin (%s)."
 msgstr ""
 
 #: templates/admin/settings-page.php:284
-#: templates/dashboard/chart.php:73
+#: templates/dashboard/chart.php:72
 msgid "Day"
 msgstr ""
 
 #: templates/admin/settings-page.php:294
-#: templates/dashboard/chart.php:77
-#: templates/dashboard/chart.php:79
+#: templates/dashboard/chart.php:76
+#: templates/dashboard/chart.php:78
 msgid "Hour"
 msgstr ""
 
@@ -1389,44 +1456,48 @@ msgstr ""
 msgid "Hits"
 msgstr ""
 
+#: templates/dashboard/bot-explainer.php:19
+msgid "Vireo counts real visitors who load your pages in a browser. Tools that read server logs or fire a pixel on every request also count bots that never run JavaScript — uptime monitors, SEO crawlers, AI scrapers — typically 20-40% of the total. Those are not filtered here; they are never counted."
+msgstr ""
+
+#: templates/dashboard/bot-explainer.php:22
+msgid "Got it"
+msgstr ""
+
 #: templates/dashboard/chart.php:37
 msgid "Both"
 msgstr ""
 
-#: templates/dashboard/chart.php:68
+#: templates/dashboard/chart.php:67
 msgid "Hourly traffic"
 msgstr ""
 
-#: templates/dashboard/chart.php:68
+#: templates/dashboard/chart.php:67
 msgid "Daily traffic"
 msgstr ""
 
-#: templates/dashboard/chart.php:70
+#: templates/dashboard/chart.php:69
 msgid "Chart granularity"
 msgstr ""
 
-#: templates/dashboard/chart.php:79
+#: templates/dashboard/chart.php:78
 msgid "Hourly view is available for ranges up to 48 hours."
 msgstr ""
 
-#: templates/dashboard/chart.php:82
+#: templates/dashboard/chart.php:81
 msgid "Chart metric"
 msgstr ""
 
-#: templates/dashboard/chart.php:96
+#: templates/dashboard/chart.php:95
 msgid "Prior period"
 msgstr ""
 
-#: templates/dashboard/chart.php:117
+#: templates/dashboard/chart.php:116
 msgid "No traffic yet"
 msgstr ""
 
-#: templates/dashboard/chart.php:118
+#: templates/dashboard/chart.php:117
 msgid "Pageviews for the selected range will plot here as they are recorded."
-msgstr ""
-
-#: templates/dashboard/countries.php:44
-msgid "Top countries"
 msgstr ""
 
 #: templates/dashboard/countries.php:45
@@ -1477,10 +1548,6 @@ msgstr ""
 msgid "Operating systems"
 msgstr ""
 
-#: templates/dashboard/devices.php:39
-msgid "Technology"
-msgstr ""
-
 #: templates/dashboard/devices.php:40
 msgid "Technology breakdown"
 msgstr ""
@@ -1509,10 +1576,6 @@ msgstr ""
 
 #: templates/dashboard/drivers.php:72
 msgid "Nothing fell."
-msgstr ""
-
-#: templates/dashboard/drivers.php:85
-msgid "What changed"
 msgstr ""
 
 #: templates/dashboard/drivers.php:101
@@ -1739,10 +1802,6 @@ msgstr ""
 msgid "Your site's top pages for the same date range. Per-referrer page breakdown becomes exact when the schema is extended in v2."
 msgstr ""
 
-#: templates/dashboard/top-pages.php:15
-msgid "Top pages"
-msgstr ""
-
 #: templates/dashboard/top-pages.php:18
 msgid "No pages tracked yet"
 msgstr ""
@@ -1771,10 +1830,6 @@ msgstr ""
 msgid "No referral traffic in this range."
 msgstr ""
 
-#: templates/dashboard/top-referrers.php:54
-msgid "Top referrers"
-msgstr ""
-
 #: templates/dashboard/top-referrers.php:57
 msgid "No referrers yet"
 msgstr ""
@@ -1787,30 +1842,30 @@ msgstr ""
 msgid "Every minute (Vireo Analytics)"
 msgstr ""
 
-#: assets/js/dashboard.js:134
+#: assets/js/dashboard.js:161
 msgid "Daily traffic chart, no data."
 msgstr ""
 
 #. translators: 1: first date in the range, 2: last date, 3: pageview count, 4: visitor count.
-#: assets/js/dashboard.js:139
+#: assets/js/dashboard.js:166
 #, js-format
 msgid "Daily traffic, %1$s to %2$s. %3$s pageviews, %4$s visitors. Use arrow keys to step through each day."
 msgstr ""
 
 #. translators: 1: date, 2: pageview count, 3: visitor count.
-#: assets/js/dashboard.js:151
+#: assets/js/dashboard.js:178
 #, js-format
 msgid "%1$s: %2$s pageviews, %3$s visitors"
 msgstr ""
 
 #. translators: %s: pageview count in the prior period. Note the leading comma — this continues the previous sentence.
-#: assets/js/dashboard.js:157
+#: assets/js/dashboard.js:184
 #, js-format
 msgid ", %s pageviews in the prior period"
 msgstr ""
 
 #. translators: %s: pageview count.
-#: assets/js/dashboard.js:487
+#: assets/js/dashboard.js:514
 #, js-format
 msgid "%s pageview"
 msgid_plural "%s pageviews"
@@ -1818,7 +1873,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: visitor count.
-#: assets/js/dashboard.js:492
+#: assets/js/dashboard.js:519
 #, js-format
 msgid "%s visitor"
 msgid_plural "%s visitors"
@@ -1826,9 +1881,15 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: pageview count in the prior period.
-#: assets/js/dashboard.js:499
+#: assets/js/dashboard.js:526
 #, js-format
 msgid "%s prior"
+msgstr ""
+
+#. translators: 1: section name, 2: new position, 3: total sections
+#: assets/js/dashboard.js:925
+#, js-format
+msgid "%1$s moved to position %2$d of %3$d."
 msgstr ""
 
 #: assets/js/settings-page.js:52

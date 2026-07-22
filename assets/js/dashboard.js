@@ -26,6 +26,33 @@
 		return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 	}
 
+	// Every admin-ajax write on this page has the same shape: an action, a nonce
+	// and same-origin credentials. Values may be arrays, which become repeated
+	// keys (order[]=a&order[]=b).
+	function postAdminAjax(action, nonce, params) {
+		const body = new URLSearchParams();
+		body.set('action', action);
+		body.set('nonce', nonce || '');
+		Object.keys(params || {}).forEach(function (key) {
+			const value = params[key];
+			if (Array.isArray(value)) {
+				value.forEach(function (v) { body.append(key, v); });
+			} else {
+				body.set(key, value);
+			}
+		});
+
+		return fetch(window.vireoDash.ajaxUrl, {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+			body: body.toString(),
+		}).then(function (resp) {
+			if (!resp.ok) throw new Error('HTTP ' + resp.status);
+			return resp.json();
+		});
+	}
+
 	// Gridlines on round numbers (1/2/5 × 10^n) rather than at half the peak,
 	// so the axis reads 0/200/400/600 instead of 0/335/670.
 	function niceTicks(max, count) {
@@ -835,6 +862,10 @@
 				});
 			}
 		}
+
+		// A filter change replaces the grid element outright, so the fresh one
+		// gets wired here while the old one is discarded.
+		initSectionOrder();
 	}
 
 	// Dismiss the bot-filtering note and remember it per-user.
@@ -845,17 +876,188 @@
 		if (!btn) return;
 		btn.addEventListener('click', function () {
 			box.remove();
-			const cfg = window.vireoDash;
-			if (!cfg || !cfg.ajaxUrl) return;
-			const body = new URLSearchParams();
-			body.set('action', 'vireo_dismiss_bot_explainer');
-			body.set('nonce', cfg.botExplainerNonce || '');
-			fetch(cfg.ajaxUrl, {
-				method: 'POST',
-				credentials: 'same-origin',
-				headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-				body: body.toString(),
-			}).catch(function () { /* dismissal is best-effort; the box is already gone. */ });
+			postAdminAjax('vireo_dismiss_bot_explainer', window.vireoDash.botExplainerNonce)
+				.catch(function () { /* dismissal is best-effort; the box is already gone. */ });
+		});
+	}
+
+	// ---------------------------------------------------------------------
+	// Section reordering
+	//
+	// The server renders sections in the user's saved order and ships the
+	// handles with them, so a re-render after a filter change already comes
+	// back correct — this only binds the interaction and POSTs the result.
+	// ---------------------------------------------------------------------
+
+	const SAVE_ACTION = 'vireo_save_section_order';
+	const RESET_ACTION = 'vireo_reset_section_order';
+
+	function sectionIds(grid) {
+		return Array.prototype.slice.call(grid.querySelectorAll('.va-section'))
+			.map(function (el) { return el.getAttribute('data-va-section'); })
+			.filter(Boolean);
+	}
+
+	function postSectionOrder(action, order) {
+		const params = {};
+		if (order) params['order[]'] = order;
+		// A failed save leaves the layout where the user put it; the next move
+		// re-sends the whole order anyway, so there is nothing to recover.
+		return postAdminAjax(action, window.vireoDash.sectionOrderNonce, params)
+			.catch(function () { /* best-effort. */ });
+	}
+
+	// Key repeat on a held arrow fires ~30 moves a second. Move the DOM at once,
+	// send the settled order once.
+	let saveTimer = null;
+	function queueSectionOrderSave(grid) {
+		window.clearTimeout(saveTimer);
+		saveTimer = window.setTimeout(function () {
+			postSectionOrder(SAVE_ACTION, sectionIds(grid));
+		}, 300);
+	}
+
+	function announceSectionMove(section, position, total) {
+		const live = document.getElementById('va-sections-live');
+		if (!live) return;
+		live.textContent = sprintf(
+			/* translators: 1: section name, 2: new position, 3: total sections */
+			__('%1$s moved to position %2$d of %3$d.', 'vireo-analytics'),
+			section.getAttribute('aria-label') || '',
+			position,
+			total
+		);
+	}
+
+	// Which section the pointer is over, and which side of its midpoint.
+	// Third-width neighbours sit side by side, so they split horizontally while
+	// full-width ones split vertically.
+	function nearestSection(grid, x, y, placeholder) {
+		const candidates = Array.prototype.slice.call(grid.children).filter(function (el) {
+			return el !== placeholder && el.classList.contains('va-section');
+		});
+		for (let i = 0; i < candidates.length; i++) {
+			const r = candidates[i].getBoundingClientRect();
+			if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+				const before = candidates[i].dataset.vaWidth === 'full'
+					? y < r.top + r.height / 2
+					: x < r.left + r.width / 2;
+				return { el: candidates[i], before: before };
+			}
+		}
+		return null;
+	}
+
+	function startDrag(grid, section, handle, downEvent) {
+		downEvent.preventDefault();
+		handle.setPointerCapture(downEvent.pointerId);
+
+		const rect = section.getBoundingClientRect();
+		const originX = downEvent.clientX;
+		const originY = downEvent.clientY;
+
+		const placeholder = document.createElement('div');
+		placeholder.className = 'va-section-placeholder';
+		placeholder.dataset.vaWidth = section.dataset.vaWidth;
+		placeholder.style.minHeight = rect.height + 'px';
+
+		// Pinned at its starting box and moved with a transform from here on:
+		// a transform doesn't dirty layout, so the hit-test below never forces
+		// a synchronous reflow of the whole page mid-drag.
+		section.style.width = rect.width + 'px';
+		section.style.height = rect.height + 'px';
+		section.style.position = 'fixed';
+		section.style.left = rect.left + 'px';
+		section.style.top = rect.top + 'px';
+		section.style.margin = '0';
+		section.classList.add('is-va-dragging');
+
+		grid.insertBefore(placeholder, section);
+		document.body.appendChild(section);
+
+		let frame = null;
+		let pending = null;
+
+		function apply() {
+			frame = null;
+			const ev = pending;
+			section.style.transform = 'translate3d(' + (ev.x - originX) + 'px,' + (ev.y - originY) + 'px,0)';
+
+			const target = nearestSection(grid, ev.x, ev.y, placeholder);
+			if (!target) return;
+			const ref = target.before ? target.el : target.el.nextSibling;
+			// Skip the DOM move when the placeholder is already there — otherwise
+			// every move relays out the whole grid.
+			if (placeholder.nextSibling !== ref) grid.insertBefore(placeholder, ref);
+		}
+
+		// One position update and one hit-test per frame, not per event.
+		function onMove(ev) {
+			pending = { x: ev.clientX, y: ev.clientY };
+			if (frame === null) frame = requestAnimationFrame(apply);
+		}
+
+		function onUp() {
+			if (frame !== null) cancelAnimationFrame(frame);
+			handle.removeEventListener('pointermove', onMove);
+			handle.removeEventListener('pointerup', onUp);
+			handle.removeEventListener('pointercancel', onUp);
+
+			section.removeAttribute('style');
+			section.classList.remove('is-va-dragging');
+			grid.insertBefore(section, placeholder);
+			placeholder.remove();
+
+			const ids = sectionIds(grid);
+			announceSectionMove(section, ids.indexOf(section.getAttribute('data-va-section')) + 1, ids.length);
+			queueSectionOrderSave(grid);
+		}
+
+		handle.addEventListener('pointermove', onMove);
+		handle.addEventListener('pointerup', onUp);
+		handle.addEventListener('pointercancel', onUp);
+	}
+
+	function initSectionOrder() {
+		const grid = document.querySelector('[data-va-sections]');
+		if (!grid || grid.classList.contains('is-va-sortable')) return;
+		grid.classList.add('is-va-sortable');
+
+		const resetBtn = document.querySelector('[data-va-sections-reset]');
+		if (resetBtn) {
+			resetBtn.hidden = false;
+			resetBtn.addEventListener('click', function () {
+				postSectionOrder(RESET_ACTION, null)
+					.then(function () { window.location.reload(); });
+			});
+		}
+
+		grid.querySelectorAll('[data-va-section-handle]').forEach(function (handle) {
+			const section = handle.closest('.va-section');
+
+			handle.addEventListener('pointerdown', function (ev) {
+				if (ev.button !== 0) return;
+				startDrag(grid, section, handle, ev);
+			});
+
+			handle.addEventListener('keydown', function (ev) {
+				const back = (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp');
+				const fwd = (ev.key === 'ArrowRight' || ev.key === 'ArrowDown');
+				if (!back && !fwd) return;
+				ev.preventDefault();
+
+				const siblings = Array.prototype.slice.call(grid.querySelectorAll('.va-section'));
+				const to = siblings.indexOf(section) + (back ? -1 : 1);
+				if (to < 0 || to >= siblings.length) return;
+
+				grid.insertBefore(section, back ? siblings[to] : siblings[to].nextSibling);
+
+				// Moving the node drops focus in some browsers.
+				handle.focus();
+
+				announceSectionMove(section, to + 1, siblings.length);
+				queueSectionOrderSave(grid);
+			});
 		});
 	}
 

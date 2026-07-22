@@ -228,8 +228,101 @@
 @media (max-width: 1024px) {
 	.va-row-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
 @media (max-width: 640px) {
 	.va-row-3 { grid-template-columns: 1fr; }
+}
+
+/* ---- Reorderable sections --------------------------------------------- */
+
+/* The user-orderable sections share the `.va-row-3` grid above rather than
+   restating it, so both collapse at the same widths. A `full` section spans
+   whatever the current column count is, which makes consecutive `third`
+   sections a row with no wrapper element — and dragging a single flat list. */
+.va-section {
+	position: relative;
+	display: flex;
+	min-width: 0;
+}
+.va-section > .va-card {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.va-section[data-va-width="full"] { grid-column: 1 / -1; }
+
+/* Handle and reset are inert until the script wires them up, so a no-JS page
+   never offers a control that cannot work. */
+.va-sections:not(.is-va-sortable) .va-section-handle { display: none; }
+
+.va-sections-reset {
+	margin: 0;
+	text-align: right;
+	font-size: 12px;
+}
+.va-sections-reset .button-link {
+	color: var(--va-sub);
+	text-decoration: underline;
+}
+
+/* The handle sits centred on the section's top edge, in the grid gap. Every
+   card keeps its title hard left and its controls hard right, so the top
+   centre is the one spot that collides with nothing. */
+.va-section-handle {
+	position: absolute;
+	top: -9px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 18px;
+	padding: 0;
+	border: 1px solid var(--va-border);
+	border-radius: 9px;
+	background: var(--va-bg);
+	box-shadow: var(--va-shadow-sm);
+	color: var(--va-muted);
+	cursor: grab;
+	opacity: 0;
+	transition: opacity 0.12s ease, color 0.12s ease;
+}
+.va-section:hover > .va-section-handle,
+.va-section-handle:focus-visible {
+	opacity: 1;
+}
+.va-section-handle:hover { color: var(--va-sub); }
+.va-section-handle:focus-visible {
+	outline: 2px solid var(--va-accent);
+	outline-offset: 2px;
+}
+.va-section-handle:active { cursor: grabbing; }
+.va-section-handle svg { pointer-events: none; }
+
+/* Dragged out of flow and moved with a transform, so a pointermove never
+   dirties layout for the hit-test that follows it. */
+.va-section.is-va-dragging {
+	opacity: 0.9;
+	z-index: 3;
+	cursor: grabbing;
+	pointer-events: none;
+}
+.va-section.is-va-dragging > .va-card {
+	border-color: var(--va-accent);
+	box-shadow: var(--va-shadow);
+}
+
+.va-section-placeholder {
+	border: 2px dashed var(--va-border);
+	border-radius: var(--va-radius);
+	background: var(--va-bg-hover);
+	min-height: 60px;
+}
+.va-section-placeholder[data-va-width="full"] { grid-column: 1 / -1; }
+
+@media (prefers-reduced-motion: reduce) {
+	.va-section-handle { transition: none; }
 }
 
 /* ---- Card ------------------------------------------------------------- */
