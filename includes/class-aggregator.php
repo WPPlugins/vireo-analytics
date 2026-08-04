@@ -300,6 +300,28 @@ final class Aggregator {
 				$bucket->unique_completions++;
 			}
 		}
+
+		/**
+		 * Fires for each goal completion as it is folded into the daily rollup.
+		 *
+		 * This is the only point where a completion still carries which visitor
+		 * it belonged to and when. The rollup that follows keeps counts per day
+		 * and throws the rest away, which is right for the dashboard but leaves
+		 * nothing able to answer "did the same person do A and then B" — so
+		 * anything wanting sequence, funnels included, has to listen here.
+		 *
+		 * The hash is the rotating salted visitor id, not an identity: it is
+		 * only comparable to other hashes from the same salt window.
+		 *
+		 * @since 0.4.2
+		 *
+		 * @param int    $goal_id      Goal that completed.
+		 * @param string $visitor_hash Salted visitor hash, may be ''.
+		 * @param int    $ts           Unix timestamp of the completion.
+		 * @param float  $value        Value attached to the goal.
+		 * @param string $date         Site-local bucket date, Y-m-d.
+		 */
+		do_action( 'vireo_goal_completed', $goal_id, $visitor_hash, $ts, $value, $date );
 	}
 
 	/**
