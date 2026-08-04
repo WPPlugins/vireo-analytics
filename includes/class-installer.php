@@ -48,6 +48,7 @@ final class Installer {
 		if ( $current === VIREO_VERSION ) {
 			return;
 		}
+		self::migrate_404_key();
 		self::create_tables();
 		// Run the endpoint installer too — picks up the uploads-dir migration
 		// and removes the legacy ABSPATH shim from prior versions.
@@ -59,6 +60,57 @@ final class Installer {
 			CSS_Hash::cleanup_legacy();
 		}
 		update_option( 'vireo_db_version', VIREO_VERSION, false );
+	}
+
+	/**
+	 * Re-key va_404_stats from (date, path, referrer) onto (date, entry_hash).
+	 *
+	 * dbDelta can add a column but will not change a primary key, so this has
+	 * to run first and by hand. It has to run before create_tables() too, or
+	 * dbDelta sees a table whose key it cannot reconcile.
+	 *
+	 * The old key could not tell a broken internal link from a vulnerability
+	 * scanner: both arrive with an empty external referrer, so both collapsed
+	 * into the same row. Adding internal_ref only helps if it is part of the
+	 * key, and putting three varchar(255) columns in one key lands within three
+	 * bytes of InnoDB's limit — hence the hash.
+	 *
+	 * Existing rows keep their counts and get an empty internal_ref, which is
+	 * honest: we genuinely do not know whether those older hits came from a
+	 * link on the site.
+	 */
+	private static function migrate_404_key(): void {
+		global $wpdb;
+		$table = $wpdb->prefix . 'va_404_stats';
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
+			return;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
+		$columns = (array) $wpdb->get_col( "SHOW COLUMNS FROM {$table}" );
+		if ( in_array( 'entry_hash', $columns, true ) ) {
+			return;
+		}
+
+		if ( ! in_array( 'internal_ref', $columns, true ) ) {
+			$wpdb->query( "ALTER TABLE {$table} ADD COLUMN internal_ref varchar(255) NOT NULL DEFAULT '' AFTER referrer" );
+		}
+
+		$wpdb->query( "ALTER TABLE {$table} ADD COLUMN entry_hash char(32) NOT NULL DEFAULT '' AFTER date" );
+		$wpdb->query( "UPDATE {$table} SET entry_hash = MD5(CONCAT(path, CHAR(0), referrer, CHAR(0), internal_ref))" );
+
+		// Two rows could in principle hash alike only if they were already
+		// identical, so this cannot lose a distinct row — but drop duplicates
+		// defensively before the key goes on, or the ALTER fails outright.
+		$wpdb->query(
+			"DELETE t1 FROM {$table} t1
+			 INNER JOIN {$table} t2
+			 ON t1.date = t2.date AND t1.entry_hash = t2.entry_hash AND t1.hits < t2.hits"
+		);
+
+		$wpdb->query( "ALTER TABLE {$table} DROP PRIMARY KEY, ADD PRIMARY KEY (date, entry_hash)" );
 	}
 
 	public static function deactivate(): void {
@@ -183,13 +235,26 @@ final class Installer {
 		);
 
 		dbDelta(
+			// `internal_ref` is the page on this site that linked to the missing
+			// one. It is the difference between a broken link you can fix and a
+			// stranger knocking on a door that was never there — and without it
+			// the report is mostly vulnerability scanners, which is what it was.
+			//
+			// The key is a hash of the three text columns rather than the
+			// columns themselves: (date, path, referrer, internal_ref) as a
+			// composite would be ~3069 bytes against InnoDB's 3072-byte limit,
+			// which is close enough to break on a different collation.
 			"CREATE TABLE {$wpdb->prefix}va_404_stats (
 				date date NOT NULL,
+				entry_hash char(32) NOT NULL DEFAULT '',
 				path varchar(255) NOT NULL DEFAULT '',
 				referrer varchar(255) NOT NULL DEFAULT '',
+				internal_ref varchar(255) NOT NULL DEFAULT '',
 				hits int unsigned NOT NULL DEFAULT 0,
-				PRIMARY KEY  (date,path,referrer),
-				KEY date_hits (date,hits)
+				PRIMARY KEY  (date,entry_hash),
+				KEY date_hits (date,hits),
+				KEY path (path(100)),
+				KEY internal_ref (internal_ref(100))
 			) {$charset_collate};"
 		);
 

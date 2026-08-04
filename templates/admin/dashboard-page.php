@@ -349,7 +349,7 @@ $toggle_compare_url = add_query_arg(
 			<details class="va-ops">
 				<summary class="va-ops-head">
 					<span class="va-ops-title"><?php esc_html_e( 'Issues &amp; campaigns', 'vireo-analytics' ); ?></span>
-					<span class="va-ops-hint"><?php esc_html_e( '404 errors, custom events, campaigns and site search', 'vireo-analytics' ); ?></span>
+					<span class="va-ops-hint"><?php esc_html_e( 'Broken links, custom events, campaigns and site search', 'vireo-analytics' ); ?></span>
 				</summary>
 
 				<div class="va-ops-body">
@@ -365,6 +365,9 @@ $toggle_compare_url = add_query_arg(
 					if ( $va_has_not_found ) {
 						$rows          = $not_found['rows'] ?? [];
 						$prior_by_path = $not_found['prior_by_path'] ?? [];
+						$broken_links  = $not_found['broken'] ?? [];
+						$probe_rows    = $not_found['probes'] ?? [];
+						$split_404     = ! empty( $not_found['split'] );
 						include VIREO_DIR . 'templates/dashboard/404-table.php';
 					}
 

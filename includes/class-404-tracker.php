@@ -1,8 +1,11 @@
 <?php
 /**
- * 404 tracker — Pro.
+ * 404 tracker.
  *
- * Logs 404 hits per (date, path, referrer). Frontend-only; admin, AJAX, REST,
+ * Logs 404 hits per (date, path, referrer, internal_ref). The internal
+ * referrer is what separates a broken link on the site from a stranger
+ * guessing URLs: both arrive with no external referrer, so without it the
+ * report is mostly vulnerability scanners. Frontend-only; admin, AJAX, REST,
  * cron and CLI requests are never recorded. Bot UAs and excluded IPs/paths
  * are skipped via Bot_Filter::request_is_excluded() — same rules as
  * Live_Tracker and Search_Tracker.
@@ -50,14 +53,21 @@ final class NotFound_Tracker {
 		// dbDelta requires a literal table name in the CREATE statement; the
 		// prefix is wpdb-controlled and cannot be user-influenced.
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.SchemaChange
+		// Must stay identical to Installer::create_tables(). Two dbDelta
+		// definitions of the same table that disagree will fight each other on
+		// every upgrade.
 		dbDelta(
 			"CREATE TABLE {$wpdb->prefix}" . self::TABLE . " (
 				date date NOT NULL,
+				entry_hash char(32) NOT NULL DEFAULT '',
 				path varchar(255) NOT NULL DEFAULT '',
 				referrer varchar(255) NOT NULL DEFAULT '',
+				internal_ref varchar(255) NOT NULL DEFAULT '',
 				hits int unsigned NOT NULL DEFAULT 0,
-				PRIMARY KEY  (date, path, referrer),
-				KEY date_hits (date, hits)
+				PRIMARY KEY  (date, entry_hash),
+				KEY date_hits (date, hits),
+				KEY path (path(100)),
+				KEY internal_ref (internal_ref(100))
 			) {$charset_collate};"
 		);
 	}
@@ -125,27 +135,38 @@ final class NotFound_Tracker {
 			return;
 		}
 
+		// An internal referrer used to be discarded, which threw away the only
+		// thing that distinguishes a broken link from a stranger guessing URLs.
+		// A 404 reached from one of your own pages is a link you can go and fix,
+		// and knowing which page linked to it is the whole job.
 		$referrer_host = '';
+		$internal_ref  = '';
 		if ( ! empty( $_SERVER['HTTP_REFERER'] ) ) {
 			$referer_raw = sanitize_text_field( wp_unslash( (string) $_SERVER['HTTP_REFERER'] ) );
 			$host        = wp_parse_url( $referer_raw, PHP_URL_HOST );
-			$site = wp_parse_url( home_url(), PHP_URL_HOST );
+			$site        = wp_parse_url( home_url(), PHP_URL_HOST );
+
 			if ( $host && $host !== $site ) {
 				$referrer_host = (string) $host;
+			} elseif ( $host && $host === $site ) {
+				$ref_path     = (string) wp_parse_url( $referer_raw, PHP_URL_PATH );
+				$internal_ref = '' !== $ref_path ? $ref_path : '/';
 			}
 		}
 
-		$this->record( $path, $referrer_host );
+		$this->record( $path, $referrer_host, $internal_ref );
 	}
 
-	private function record( string $path, string $referrer ): void {
+	private function record( string $path, string $referrer, string $internal_ref = '' ): void {
 		global $wpdb;
 
-		$path     = substr( $path, 0, 255 );
-		$referrer = substr( $referrer, 0, 255 );
+		$path         = substr( $path, 0, 255 );
+		$referrer     = substr( $referrer, 0, 255 );
+		$internal_ref = substr( $internal_ref, 0, 255 );
 		// UTC bucket — matches wp_la_site_stats and our other daily tables.
 		$date  = vireo_bucket_date();
 		$table = self::table_name();
+		$hash  = md5( $path . "\0" . $referrer . "\0" . $internal_ref );
 
 		// Increment first. A 404 on a path we already know costs one UPDATE and
 		// cannot grow the table, which is the overwhelmingly common case on a
@@ -153,11 +174,10 @@ final class NotFound_Tracker {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- counter increment
 		$updated = $wpdb->query(
 			$wpdb->prepare(
-				'UPDATE %i SET hits = hits + 1 WHERE date = %s AND path = %s AND referrer = %s',
+				'UPDATE %i SET hits = hits + 1 WHERE date = %s AND entry_hash = %s',
 				$table,
 				$date,
-				$path,
-				$referrer
+				$hash
 			)
 		);
 
@@ -165,9 +185,9 @@ final class NotFound_Tracker {
 			return;
 		}
 
-		// Only a genuinely new (date, path, referrer) grows the table, so the
-		// daily cap is checked here rather than on every 404. The per-IP limit
-		// above stops one host; this stops a distributed one.
+		// Only a genuinely new (path, referrer, internal_ref) grows the table,
+		// so the daily cap is checked here rather than on every 404. The per-IP
+		// limit above stops one host; this stops a distributed one.
 		if ( self::daily_row_cap_reached( $date ) ) {
 			return;
 		}
@@ -175,13 +195,15 @@ final class NotFound_Tracker {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- counter upsert
 		$wpdb->query(
 			$wpdb->prepare(
-				'INSERT INTO %i (date, path, referrer, hits)
-				 VALUES (%s, %s, %s, 1)
+				'INSERT INTO %i (date, entry_hash, path, referrer, internal_ref, hits)
+				 VALUES (%s, %s, %s, %s, %s, 1)
 				 ON DUPLICATE KEY UPDATE hits = hits + 1',
 				$table,
 				$date,
+				$hash,
 				$path,
-				$referrer
+				$referrer,
+				$internal_ref
 			)
 		);
 	}

@@ -383,7 +383,7 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 		'referrers' => __( 'Referrers', 'vireo-analytics' ),
 		'countries' => __( 'Countries', 'vireo-analytics' ),
 		'devices'   => __( 'Devices', 'vireo-analytics' ),
-		'404s'      => __( '404 errors', 'vireo-analytics' ),
+		'404s'      => __( 'Broken links', 'vireo-analytics' ),
 		'events'    => __( 'Events', 'vireo-analytics' ),
 	];
 	?>

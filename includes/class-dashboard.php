@@ -1282,6 +1282,12 @@ final class Dashboard {
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
 			return [ 'rows' => [], 'prior_by_path' => [] ];
 		}
+		// Older installs predate the internal_ref column; without it every row
+		// looks like a probe, so fall back to the flat report rather than
+		// showing an empty "broken links" section that is merely uninformed.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
+		$has_internal = (bool) $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM {$table} LIKE %s", 'internal_ref' ) );
+
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- short-lived admin query
 		$rows = $wpdb->get_results( $wpdb->prepare(
 			"SELECT path, SUM(hits) AS hits,
@@ -1291,6 +1297,36 @@ final class Dashboard {
 			 GROUP BY path ORDER BY hits DESC LIMIT %d",
 			$table, $start, $end, $limit
 		) );
+
+		// The split that makes this report usable. A 404 reached from one of
+		// your own pages is a link you can go and fix, and the referring page
+		// is the fix location. Everything else is the internet knocking: a
+		// stranger's link, or far more often a vulnerability scanner walking a
+		// wordlist. Same table, two different jobs.
+		$broken = [];
+		$probes = [];
+		if ( $has_internal ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- short-lived admin query
+			$broken = (array) $wpdb->get_results( $wpdb->prepare(
+				"SELECT path, SUM(hits) AS hits,
+				        SUBSTRING_INDEX(GROUP_CONCAT(internal_ref ORDER BY hits DESC SEPARATOR '|'), '|', 1) AS linked_from,
+				        COUNT(DISTINCT internal_ref) AS linking_pages
+				 FROM %i
+				 WHERE date BETWEEN %s AND %s AND internal_ref <> ''
+				 GROUP BY path ORDER BY hits DESC LIMIT %d",
+				$table, $start, $end, $limit
+			) );
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- short-lived admin query
+			$probes = (array) $wpdb->get_results( $wpdb->prepare(
+				"SELECT path, SUM(hits) AS hits,
+				        SUBSTRING_INDEX(GROUP_CONCAT(referrer ORDER BY hits DESC SEPARATOR '|'), '|', 1) AS top_referrer
+				 FROM %i
+				 WHERE date BETWEEN %s AND %s AND internal_ref = ''
+				 GROUP BY path ORDER BY hits DESC LIMIT %d",
+				$table, $start, $end, $limit
+			) );
+		}
 		$prior = [];
 		if ( $with_compare ) {
 			[ $ps, $pe ] = self::compare_range( $start, $end );
@@ -1303,7 +1339,13 @@ final class Dashboard {
 				$prior[ (string) $r->path ] = (int) $r->hits;
 			}
 		}
-		return [ 'rows' => $rows ?: [], 'prior_by_path' => $prior ];
+		return [
+			'rows'          => $rows ?: [],
+			'prior_by_path' => $prior,
+			'broken'        => $broken,
+			'probes'        => $probes,
+			'split'         => $has_internal,
+		];
 	}
 
 	public function get_devices( string $start, string $end, bool $with_compare = false ): array {

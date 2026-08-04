@@ -4,7 +4,7 @@ Tags: analytics, statistics, privacy, gdpr, google-analytics-alternative
 Requires at least: 6.9
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 0.4.2
+Stable tag: 0.4.3
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -129,6 +129,9 @@ The importer is entirely optional. Sites that never run it never contact any thi
 5. Admin bar sparkline — traffic at a glance on every admin page.
 
 == Changelog ==
+
+= 0.4.3 =
+* Changed: the 404 report is now two reports. Pages on your site that link somewhere missing are listed as broken links, with the page doing the linking so you know where to go and fix it. Everything else — mostly automated scanners looking for software you don't run — is listed separately. Previously they were mixed, and on a typical site the handful of real broken links were buried under thousands of probes.
 
 = 0.4.2 =
 * New: goal completions now fire an action carrying which visitor completed which goal and when, so add-ons can measure things the daily totals can't answer — whether the same person completed one goal and then another, which is what a funnel is.
