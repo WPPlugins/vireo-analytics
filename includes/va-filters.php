@@ -402,6 +402,7 @@ function vireo_beacon_rate_limit_file_ok( string $ip, int $budget ): bool {
 
 		rewind( $handle );
 		ftruncate( $handle, 0 );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- writing through the handle we hold an exclusive flock on; WP_Filesystem cannot read-modify-write under a lock, and dropping the lock to use it would let two concurrent requests each read the same counter and lose an increment, which is the whole point of the rate limiter.
 		fwrite( $handle, (string) wp_json_encode( $state ) );
 		fflush( $handle );
 

@@ -4,10 +4,17 @@
  *
  * Exposes the read-only analytics queries as registered abilities so AI agents
  * and other Abilities API clients (command palette, MCP servers) can ask "how's
- * my traffic" without learning the bespoke REST surface. Every ability is
- * informational (`meta.readonly`) and reuses the same Dashboard / Events /
- * Post_Detail query logic that backs the admin dashboard and REST API, so there
- * is one source of truth for the numbers.
+ * my traffic" without learning the bespoke REST surface. Every ability reuses
+ * the same Dashboard / Events / Post_Detail query logic that backs the admin
+ * dashboard and REST API, so there is one source of truth for the numbers.
+ *
+ * Every ability is informational, declared as `meta.annotations.readonly`.
+ * That nesting is load-bearing: core reads the flag from the annotations array
+ * (WP_Ability::$default_annotations), and a `readonly` key at the top of `meta`
+ * is stored but never consulted. With the annotation unset, the run controller
+ * assumes an ability performs updates, requires POST, and answers GET with a
+ * 405 — so a mislabelled read is both unreachable the obvious way and
+ * advertised to agents as something that mutates the site.
  *
  * Registration is guarded by `function_exists( 'wp_register_ability' )`: the
  * Abilities API ships in WordPress core from 6.9, and earlier sites only get
@@ -27,6 +34,25 @@ defined( 'ABSPATH' ) || exit;
 final class Abilities {
 
 	public const CATEGORY = 'vireo-analytics';
+
+	/**
+	 * Annotations for an informational ability.
+	 *
+	 * Both spellings are deliberate. WordPress reads `readonly` / `idempotent`;
+	 * MCP clients read `readOnlyHint` / `idempotentHint`. Current versions of
+	 * the MCP Adapter translate between them, but older ones copy the
+	 * annotations array to the tool verbatim, and whichever copy of the adapter
+	 * loads first on a site wins — WooCommerce, for one, bundles its own. On
+	 * those sites a WordPress-only annotation reaches the client with no
+	 * readOnlyHint at all, and the agent is left to assume a traffic query might
+	 * change something. Emitting both costs two array keys that core ignores.
+	 */
+	private const READ_ANNOTATIONS = [
+		'readonly'       => true,
+		'idempotent'     => true,
+		'readOnlyHint'   => true,
+		'idempotentHint' => true,
+	];
 
 	/** Match the REST API: cap the lookback window at 2 years. */
 	private const MAX_RANGE_DAYS = 730;
@@ -80,7 +106,7 @@ final class Abilities {
 			],
 			'execute_callback'  => [ $this, 'exec_totals' ],
 			'permission_callback' => $permission,
-			'meta'              => [ 'readonly' => true, 'show_in_rest' => true ],
+			'meta'              => [ 'annotations' => self::READ_ANNOTATIONS, 'show_in_rest' => true ],
 		] );
 
 		wp_register_ability( 'vireo-analytics/get-daily-stats', [
@@ -90,7 +116,7 @@ final class Abilities {
 			'input_schema'      => $this->input_schema( $range_props ),
 			'execute_callback'  => [ $this, 'exec_daily' ],
 			'permission_callback' => $permission,
-			'meta'              => [ 'readonly' => true, 'show_in_rest' => true ],
+			'meta'              => [ 'annotations' => self::READ_ANNOTATIONS, 'show_in_rest' => true ],
 		] );
 
 		wp_register_ability( 'vireo-analytics/get-top-pages', [
@@ -100,7 +126,7 @@ final class Abilities {
 			'input_schema'      => $this->input_schema( $range_props + $this->limit_schema_prop( 10 ) ),
 			'execute_callback'  => [ $this, 'exec_top_pages' ],
 			'permission_callback' => $permission,
-			'meta'              => [ 'readonly' => true, 'show_in_rest' => true ],
+			'meta'              => [ 'annotations' => self::READ_ANNOTATIONS, 'show_in_rest' => true ],
 		] );
 
 		wp_register_ability( 'vireo-analytics/get-top-referrers', [
@@ -110,7 +136,7 @@ final class Abilities {
 			'input_schema'      => $this->input_schema( $range_props + $this->limit_schema_prop( 10 ) ),
 			'execute_callback'  => [ $this, 'exec_top_referrers' ],
 			'permission_callback' => $permission,
-			'meta'              => [ 'readonly' => true, 'show_in_rest' => true ],
+			'meta'              => [ 'annotations' => self::READ_ANNOTATIONS, 'show_in_rest' => true ],
 		] );
 
 		wp_register_ability( 'vireo-analytics/get-countries', [
@@ -120,7 +146,7 @@ final class Abilities {
 			'input_schema'      => $this->input_schema( $range_props + $this->limit_schema_prop( 20 ) ),
 			'execute_callback'  => [ $this, 'exec_countries' ],
 			'permission_callback' => $permission,
-			'meta'              => [ 'readonly' => true, 'show_in_rest' => true ],
+			'meta'              => [ 'annotations' => self::READ_ANNOTATIONS, 'show_in_rest' => true ],
 		] );
 
 		wp_register_ability( 'vireo-analytics/get-devices', [
@@ -130,7 +156,7 @@ final class Abilities {
 			'input_schema'      => $this->input_schema( $range_props ),
 			'execute_callback'  => [ $this, 'exec_devices' ],
 			'permission_callback' => $permission,
-			'meta'              => [ 'readonly' => true, 'show_in_rest' => true ],
+			'meta'              => [ 'annotations' => self::READ_ANNOTATIONS, 'show_in_rest' => true ],
 		] );
 
 		wp_register_ability( 'vireo-analytics/get-events', [
@@ -147,7 +173,7 @@ final class Abilities {
 			),
 			'execute_callback'  => [ $this, 'exec_events' ],
 			'permission_callback' => $permission,
-			'meta'              => [ 'readonly' => true, 'show_in_rest' => true ],
+			'meta'              => [ 'annotations' => self::READ_ANNOTATIONS, 'show_in_rest' => true ],
 		] );
 
 		wp_register_ability( 'vireo-analytics/get-post-stats', [
@@ -165,7 +191,7 @@ final class Abilities {
 			),
 			'execute_callback'  => [ $this, 'exec_post' ],
 			'permission_callback' => $permission,
-			'meta'              => [ 'readonly' => true, 'show_in_rest' => true ],
+			'meta'              => [ 'annotations' => self::READ_ANNOTATIONS, 'show_in_rest' => true ],
 		] );
 
 		// Goals — Pro. Permission check folds in the Pro gate, so the ability is
@@ -177,7 +203,7 @@ final class Abilities {
 			'input_schema'      => $this->input_schema( $range_props ),
 			'execute_callback'  => [ $this, 'exec_goals' ],
 			'permission_callback' => $pro_permission,
-			'meta'              => [ 'readonly' => true, 'show_in_rest' => true ],
+			'meta'              => [ 'annotations' => self::READ_ANNOTATIONS, 'show_in_rest' => true ],
 		] );
 	}
 

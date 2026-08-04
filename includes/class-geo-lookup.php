@@ -158,6 +158,13 @@ final class Geo_Lookup {
 			return new \WP_Error( 'vireo_geo_mkdir', __( 'Could not create the database directory.', 'vireo-analytics' ) );
 		}
 
+		// The database itself is a public dataset, so nothing here is secret —
+		// but the directory should not be browsable on a host that leaves
+		// autoindex on, and the data dir next door is hardened the same way.
+		if ( class_exists( __NAMESPACE__ . '\\Salt_Manager' ) ) {
+			Salt_Manager::harden_directory( $dir );
+		}
+
 		if ( false === file_put_contents( $dest, $mmdb ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents -- writing binary DB to uploads
 			return new \WP_Error( 'vireo_geo_write', __( 'Could not write the database file.', 'vireo-analytics' ) );
 		}

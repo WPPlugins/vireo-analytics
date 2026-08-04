@@ -116,6 +116,15 @@ final class NotFound_Tracker {
 			return;
 		}
 
+		// This runs on template_redirect, not through the beacon, so nothing
+		// else on this path is throttled — and both the requested path and the
+		// referrer are attacker-controlled and part of the primary key. Without
+		// a limit, one host requesting random URLs writes a new row per request
+		// for as long as it cares to.
+		if ( function_exists( 'vireo_beacon_rate_limit_ok' ) && ! vireo_beacon_rate_limit_ok( $ip ) ) {
+			return;
+		}
+
 		$referrer_host = '';
 		if ( ! empty( $_SERVER['HTTP_REFERER'] ) ) {
 			$referer_raw = sanitize_text_field( wp_unslash( (string) $_SERVER['HTTP_REFERER'] ) );
@@ -138,6 +147,31 @@ final class NotFound_Tracker {
 		$date  = vireo_bucket_date();
 		$table = self::table_name();
 
+		// Increment first. A 404 on a path we already know costs one UPDATE and
+		// cannot grow the table, which is the overwhelmingly common case on a
+		// real site (a handful of broken links hit over and over).
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- counter increment
+		$updated = $wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i SET hits = hits + 1 WHERE date = %s AND path = %s AND referrer = %s',
+				$table,
+				$date,
+				$path,
+				$referrer
+			)
+		);
+
+		if ( $updated ) {
+			return;
+		}
+
+		// Only a genuinely new (date, path, referrer) grows the table, so the
+		// daily cap is checked here rather than on every 404. The per-IP limit
+		// above stops one host; this stops a distributed one.
+		if ( self::daily_row_cap_reached( $date ) ) {
+			return;
+		}
+
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- counter upsert
 		$wpdb->query(
 			$wpdb->prepare(
@@ -150,6 +184,44 @@ final class NotFound_Tracker {
 				$referrer
 			)
 		);
+	}
+
+	/**
+	 * Whether today has already logged as many distinct 404s as we're willing
+	 * to store.
+	 *
+	 * A site with more than a few hundred distinct broken paths in one day has
+	 * a problem the 404 report already told them about; past that point the
+	 * rows are noise, and on an unthrottled public endpoint they're a way to
+	 * fill someone's database. Counting stops once the cap is hit so a flood
+	 * doesn't turn into a COUNT(*) per request.
+	 *
+	 * Filterable via `vireo_404_max_new_rows_per_day`; 0 or less disables the
+	 * cap for anyone who genuinely wants every path.
+	 */
+	private static function daily_row_cap_reached( string $date ): bool {
+		$cap = (int) apply_filters( 'vireo_404_max_new_rows_per_day', 500 );
+		if ( $cap <= 0 ) {
+			return false;
+		}
+
+		$flag = 'va_404_cap_' . $date;
+		if ( get_transient( $flag ) ) {
+			return true;
+		}
+
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- guarded by the transient above
+		$count = (int) $wpdb->get_var(
+			$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE date = %s', self::table_name(), $date )
+		);
+
+		if ( $count >= $cap ) {
+			set_transient( $flag, 1, HOUR_IN_SECONDS );
+			return true;
+		}
+
+		return false;
 	}
 
 	// ---------------------------------------------------------------------

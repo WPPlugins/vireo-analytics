@@ -26,7 +26,18 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Aggregator {
 
-	/** Marker line we write at the top of each buffer file — skip it silently. */
+	/**
+	 * Legacy marker line, skipped on read so an old buffer written by a build
+	 * that emitted one still parses.
+	 *
+	 * Nothing writes it any more, and the comment here used to claim otherwise.
+	 * It would not be a protection in any case: buffers are `.csv`, so a PHP
+	 * guard line at the top stops nothing. What actually keeps a buffer out of
+	 * the browser is `Salt_Manager::harden_directory()` (.htaccess on Apache,
+	 * web.config on IIS, an index.php stub) plus a 128-bit random filename —
+	 * and on nginx, where neither config file is read, that filename is the
+	 * whole defence. Buffers hold raw IPs and live for about a minute.
+	 */
 	private const BUFFER_MARKER = '<?php exit; ?>';
 
 	private static ?Aggregator $instance = null;
