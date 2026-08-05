@@ -154,7 +154,49 @@ final class NotFound_Tracker {
 			}
 		}
 
+		// The Referer header is attacker-controlled, so a same-host value is a
+		// claim rather than evidence. A scanner requesting /222.php while
+		// sending "Referer: https://yoursite/222.php" would otherwise be filed
+		// as a broken link on your own site, which is exactly the noise this
+		// split exists to remove. Seen in production within a day of shipping.
+		if ( '' !== $internal_ref && ! $this->referrer_is_believable( $internal_ref, $path ) ) {
+			$internal_ref = '';
+		}
+
 		$this->record( $path, $referrer_host, $internal_ref );
+	}
+
+	/**
+	 * Would a real page on this site plausibly have linked here?
+	 *
+	 * Two cheap rejections, both aimed at forged headers rather than at
+	 * legitimate visitors:
+	 *
+	 *   - A page cannot link to itself and 404 in the process. A self-referring
+	 *     404 is always a fabricated header.
+	 *   - A referrer that is itself a known 404 is not a page at all. Scanners
+	 *     walk a wordlist and reuse the last URL as the Referer, which chains
+	 *     one bogus path to the next.
+	 *
+	 * Deliberately not checking that the referring path resolves to a post:
+	 * archives, taxonomies and pretty permalinks handled by other plugins are
+	 * all real pages that url_to_postid() would reject, and silently dropping
+	 * genuine broken links is worse than admitting the occasional forged one.
+	 */
+	private function referrer_is_believable( string $internal_ref, string $path ): bool {
+		if ( $internal_ref === $path ) {
+			return false;
+		}
+
+		global $wpdb;
+		$table = self::table_name();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- only runs for a 404 that claims an internal referrer, which is rare
+		$ref_is_itself_missing = (int) $wpdb->get_var(
+			$wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE path = %s LIMIT 1", $internal_ref )
+		);
+
+		return 0 === $ref_is_itself_missing;
 	}
 
 	private function record( string $path, string $referrer, string $internal_ref = '' ): void {

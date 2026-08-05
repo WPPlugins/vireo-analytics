@@ -1750,3 +1750,24 @@
 	margin: 0 0 8px;
 	padding: 0 14px;
 }
+
+/* Wide tables scroll inside their card rather than pushing the page sideways.
+   The revenue tables carry six columns, which cannot fit a phone, and a page
+   that scrolls horizontally is worse than a table that does. */
+.va-table-scroll {
+	overflow-x: auto;
+	-webkit-overflow-scrolling: touch;
+	/* A grid or flex child defaults to min-width:auto, meaning it refuses to
+	   shrink below its content — so without this the wrapper grows to the
+	   table's width and takes the page with it, and the overflow-x above never
+	   gets a chance to do anything. */
+	min-width: 0;
+}
+/* Same reason, one level up: the card is a grid item. */
+.va-root .va-table-card,
+.va-root .va-card {
+	min-width: 0;
+}
+.va-table-scroll > .va-table {
+	min-width: 480px;
+}
