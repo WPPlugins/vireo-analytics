@@ -150,6 +150,20 @@ final class Installer {
 			) {$charset_collate};"
 		);
 
+		// What the bot filter rejected, by category. Every other analytics
+		// plugin throws this away, which leaves the site owner unable to check
+		// whether the filtering is doing anything. One row per day per
+		// category, so it stays small no matter how hard the crawlers hit.
+		dbDelta(
+			"CREATE TABLE {$wpdb->prefix}va_bot_stats (
+				date date NOT NULL,
+				category varchar(32) NOT NULL DEFAULT 'other',
+				hits int unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY  (date,category)
+			) {$charset_collate};"
+		);
+
+
 		// Working state, not history: which (date, scope, visitor) combinations
 		// have already been counted. The aggregator flushes in batches, so an
 		// in-memory set only dedupes within one flush — a visitor whose views

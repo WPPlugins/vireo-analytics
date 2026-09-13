@@ -345,6 +345,24 @@ function vireo_beacon_rate_limit_ok( string $ip ): bool {
 	return vireo_beacon_rate_limit_file_ok( $ip, $budget );
 }
 
+if ( ! function_exists( 'vireo_rate_limit_key' ) ) {
+	/**
+	 * Collapse an address to the unit a limit should apply to.
+	 *
+	 * A single IPv6 allocation is routinely a /64, which is 18 quintillion
+	 * addresses. Limiting per address means one host rotates freely and never
+	 * meets the limit, so IPv6 is bucketed to its /64 and IPv4 is used whole.
+	 */
+	function vireo_rate_limit_key( string $ip ): string {
+		$packed = @inet_pton( $ip ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged -- malformed input falls through below
+		if ( false === $packed || 16 !== strlen( $packed ) ) {
+			return $ip;
+		}
+		// First 8 bytes = the /64 prefix.
+		return bin2hex( substr( $packed, 0, 8 ) ) . '::/64';
+	}
+}
+
 /**
  * Rate limit without an object cache and without touching the database.
  *
@@ -365,7 +383,7 @@ function vireo_beacon_rate_limit_file_ok( string $ip, int $budget ): bool {
 		return true;
 	}
 
-	$hash   = hash( 'sha256', $ip );
+	$hash   = hash( 'sha256', vireo_rate_limit_key( $ip ) );
 	$window = (int) floor( time() / MINUTE_IN_SECONDS );
 	$file   = $dir . '/rl-' . substr( $hash, 0, 2 ) . '.php';
 
@@ -400,6 +418,15 @@ function vireo_beacon_rate_limit_file_ok( string $ip, int $budget ): bool {
 
 		$state['c'][ $key ] = $count;
 
+		// Cap distinct keys per shard. Without it, an attacker rotating
+		// addresses grows this file unbounded, and every request pays to read,
+		// decode and rewrite the whole thing under an exclusive lock. Dropping
+		// the oldest entries is safe: the window resets each minute anyway.
+		$max_keys = (int) apply_filters( 'vireo_beacon_rate_limit_shard_keys', 2000 );
+		if ( $max_keys > 0 && count( $state['c'] ) > $max_keys ) {
+			$state['c'] = array_slice( $state['c'], -$max_keys, null, true );
+		}
+
 		rewind( $handle );
 		ftruncate( $handle, 0 );
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- writing through the handle we hold an exclusive flock on; WP_Filesystem cannot read-modify-write under a lock, and dropping the lock to use it would let two concurrent requests each read the same counter and lose an increment, which is the whole point of the rate limiter.
@@ -412,5 +439,122 @@ function vireo_beacon_rate_limit_file_ok( string $ip, int $budget ): bool {
 		@flock( $handle, LOCK_UN );
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		fclose( $handle );
+	}
+}
+
+if ( ! function_exists( 'vireo_visitor_opted_out' ) ) {
+	/**
+	 * Has this visitor asked not to be tracked?
+	 *
+	 * Do Not Track (`DNT: 1`) and Global Privacy Control (`Sec-GPC: 1`) are both
+	 * sent as request headers, so one check covers the page request and the
+	 * beacon. Honoured by default: a site owner who needs the pageviews more
+	 * than the signal can return false from `vireo_honor_opt_out`.
+	 *
+	 * @param array<string, mixed> $server $_SERVER, or an equivalent map.
+	 */
+	function vireo_visitor_opted_out( array $server ): bool {
+		if ( ! apply_filters( 'vireo_honor_opt_out', true ) ) {
+			return false;
+		}
+
+		$dnt = isset( $server['HTTP_DNT'] ) ? trim( (string) $server['HTTP_DNT'] ) : '';
+		$gpc = isset( $server['HTTP_SEC_GPC'] ) ? trim( (string) $server['HTTP_SEC_GPC'] ) : '';
+
+		return '1' === $dnt || '1' === $gpc;
+	}
+}
+
+/**
+ * Read Vireo Analytics settings with sensible defaults.
+ *
+ * @return array<string, mixed>
+ */
+function vireo_get_settings(): array {
+	$defaults = [
+		// General.
+		'track_logged_in_admins'   => false,
+		'retention_days'           => 730,
+
+		// Exclusions.
+		'excluded_ips'             => '',
+		'excluded_paths'           => "/wp-admin/*\n/wp-login.php",
+		// Kept for backwards-compat with the Phase 1 tracker; new code reads
+		// `track_logged_in_admins` (inverted) instead.
+		'exclude_logged_in_admins' => true,
+
+		// Weekly email digest.
+		'email_enabled'            => false,
+		'email_recipients'         => '',
+		'email_day'                => 1,  // 1 = Mon, 7 = Sun.
+		'email_hour'               => 9,  // 0-23, site TZ.
+
+		// Auto-event tracking. Off by default — site owners opt in from
+		// Settings → Auto-events. Pro's Outbound_Tracker has a richer version
+		// of `auto_event_outbound`; the Free handler self-disables when Pro
+		// is active to avoid double-fires.
+		'auto_event_downloads'     => false,
+		'auto_event_forms'         => false,
+		'auto_event_mailto'        => false,
+		'auto_event_tel'           => false,
+		'auto_event_outbound'      => false,
+	];
+
+	$settings = get_option( 'vireo_settings', [] );
+	$settings = wp_parse_args( is_array( $settings ) ? $settings : [], $defaults );
+
+	// Keep the two admin-tracking keys coherent. `track_logged_in_admins` is
+	// the UI-facing flag; legacy `exclude_logged_in_admins` is its inverse.
+	$settings['exclude_logged_in_admins'] = empty( $settings['track_logged_in_admins'] );
+
+	return $settings;
+}
+
+if ( ! function_exists( 'vireo_uploads_basedir' ) ) {
+	/**
+	 * Resolve the WordPress uploads basedir. Returns empty string when the
+	 * uploads directory is unavailable (wp_upload_dir() errored) — callers
+	 * must treat an empty result as "no uploads dir, skip this work".
+	 */
+	function vireo_uploads_basedir(): string {
+		// The tracker endpoint runs under SHORTINIT, where WP_CONTENT_URL is
+		// never defined and wp_upload_dir() fatals on it. The installer caches
+		// the resolved path so the beacon can read it without touching the
+		// uploads machinery at all.
+		$cached = (string) get_option( 'vireo_uploads_basedir', '' );
+		if ( '' !== $cached && is_dir( $cached ) ) {
+			return $cached;
+		}
+
+		if ( ! function_exists( 'wp_upload_dir' ) || ! defined( 'WP_CONTENT_URL' ) ) {
+			return '';
+		}
+
+		$uploads = wp_upload_dir( null, false );
+		if ( ! is_array( $uploads ) || ! empty( $uploads['error'] ) || empty( $uploads['basedir'] ) ) {
+			return '';
+		}
+
+		$base = rtrim( (string) $uploads['basedir'], '/\\' );
+
+		// Refresh the cache whenever the resolved path moves (a migration, a
+		// changed UPLOADS constant). Autoload off: only the endpoint and the
+		// aggregator read it.
+		if ( $base !== $cached ) {
+			update_option( 'vireo_uploads_basedir', $base, false );
+		}
+
+		return $base;
+	}
+}
+if ( ! function_exists( 'vireo_data_dir' ) ) {
+	/**
+	 * Runtime data dir for the aggregator's buffer files. Lives under uploads
+	 * so plugin updates don't wipe it. Returns empty string when the uploads
+	 * dir isn't usable.
+	 */
+	function vireo_data_dir(): string {
+		$base = vireo_uploads_basedir();
+		return '' === $base ? '' : $base . '/vireo-analytics';
 	}
 }

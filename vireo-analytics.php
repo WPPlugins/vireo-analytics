@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Vireo Analytics
  * Description: Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking.
- * Version: 0.4.4
+ * Version: 0.5.0
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: RebelCode
@@ -17,7 +17,7 @@ declare( strict_types=1 );
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'VIREO_VERSION', '0.4.4' );
+define( 'VIREO_VERSION', '0.5.0' );
 define( 'VIREO_FILE', __FILE__ );
 define( 'VIREO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'VIREO_URL', plugin_dir_url( __FILE__ ) );
@@ -39,100 +39,9 @@ if ( ! function_exists( 'vireo_plugin_url' ) ) {
 		return VIREO_URL;
 	}
 }
-if ( ! function_exists( 'vireo_uploads_basedir' ) ) {
-	/**
-	 * Resolve the WordPress uploads basedir. Returns empty string when the
-	 * uploads directory is unavailable (wp_upload_dir() errored) — callers
-	 * must treat an empty result as "no uploads dir, skip this work".
-	 */
-	function vireo_uploads_basedir(): string {
-		$uploads = wp_upload_dir( null, false );
-		if ( ! is_array( $uploads ) || ! empty( $uploads['error'] ) || empty( $uploads['basedir'] ) ) {
-			return '';
-		}
-		return rtrim( (string) $uploads['basedir'], '/\\' );
-	}
-}
 
-if ( ! function_exists( 'vireo_data_dir' ) ) {
-	/**
-	 * Runtime data dir for the aggregator's buffer files. Lives under uploads
-	 * so plugin updates don't wipe it. Returns empty string when the uploads
-	 * dir isn't usable.
-	 */
-	function vireo_data_dir(): string {
-		$base = vireo_uploads_basedir();
-		return '' === $base ? '' : $base . '/vireo-analytics';
-	}
-}
 
-if ( ! function_exists( 'vireo_visitor_opted_out' ) ) {
-	/**
-	 * Has this visitor asked not to be tracked?
-	 *
-	 * Do Not Track (`DNT: 1`) and Global Privacy Control (`Sec-GPC: 1`) are both
-	 * sent as request headers, so one check covers the page request and the
-	 * beacon. Honoured by default: a site owner who needs the pageviews more
-	 * than the signal can return false from `vireo_honor_opt_out`.
-	 *
-	 * @param array<string, mixed> $server $_SERVER, or an equivalent map.
-	 */
-	function vireo_visitor_opted_out( array $server ): bool {
-		if ( ! apply_filters( 'vireo_honor_opt_out', true ) ) {
-			return false;
-		}
 
-		$dnt = isset( $server['HTTP_DNT'] ) ? trim( (string) $server['HTTP_DNT'] ) : '';
-		$gpc = isset( $server['HTTP_SEC_GPC'] ) ? trim( (string) $server['HTTP_SEC_GPC'] ) : '';
-
-		return '1' === $dnt || '1' === $gpc;
-	}
-}
-
-/**
- * Read Vireo Analytics settings with sensible defaults.
- *
- * @return array<string, mixed>
- */
-function vireo_get_settings(): array {
-	$defaults = [
-		// General.
-		'track_logged_in_admins'   => false,
-		'retention_days'           => 730,
-
-		// Exclusions.
-		'excluded_ips'             => '',
-		'excluded_paths'           => "/wp-admin/*\n/wp-login.php",
-		// Kept for backwards-compat with the Phase 1 tracker; new code reads
-		// `track_logged_in_admins` (inverted) instead.
-		'exclude_logged_in_admins' => true,
-
-		// Weekly email digest.
-		'email_enabled'            => false,
-		'email_recipients'         => '',
-		'email_day'                => 1,  // 1 = Mon, 7 = Sun.
-		'email_hour'               => 9,  // 0-23, site TZ.
-
-		// Auto-event tracking. Off by default — site owners opt in from
-		// Settings → Auto-events. Pro's Outbound_Tracker has a richer version
-		// of `auto_event_outbound`; the Free handler self-disables when Pro
-		// is active to avoid double-fires.
-		'auto_event_downloads'     => false,
-		'auto_event_forms'         => false,
-		'auto_event_mailto'        => false,
-		'auto_event_tel'           => false,
-		'auto_event_outbound'      => false,
-	];
-
-	$settings = get_option( 'vireo_settings', [] );
-	$settings = wp_parse_args( is_array( $settings ) ? $settings : [], $defaults );
-
-	// Keep the two admin-tracking keys coherent. `track_logged_in_admins` is
-	// the UI-facing flag; legacy `exclude_logged_in_admins` is its inverse.
-	$settings['exclude_logged_in_admins'] = empty( $settings['track_logged_in_admins'] );
-
-	return $settings;
-}
 
 // Shared filter / TZ helpers used by the tracker endpoint too; load early.
 require_once __DIR__ . '/includes/va-filters.php';
@@ -168,6 +77,7 @@ function vireo_init(): void {
 	$includes = [
 		'class-installer',
 		'class-bot-filter',
+		'class-bot-stats',
 		'class-css-hash',
 		'class-ua-parser',
 		'class-geo-lookup',
@@ -219,6 +129,7 @@ function vireo_init(): void {
 	$required_classes = [
 		'VireoAnalytics\\Installer',
 		'VireoAnalytics\\Bot_Filter',
+		'VireoAnalytics\\Bot_Stats',
 		'VireoAnalytics\\CSS_Hash',
 		'VireoAnalytics\\UA_Parser',
 		'VireoAnalytics\\Geo_Lookup',
@@ -306,6 +217,7 @@ function vireo_init(): void {
 		require_once VIREO_DIR . 'pro/loader.php';
 	}
 }
+add_action( 'vireo_verify_endpoint', [ 'VireoAnalytics\\Endpoint_Installer', 'verify' ] );
 add_action( 'plugins_loaded', 'vireo_init' );
 
 /**

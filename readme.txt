@@ -2,9 +2,9 @@
 Contributors: rebelcode, jeangalea
 Tags: analytics, statistics, privacy, gdpr, google-analytics-alternative
 Requires at least: 6.9
-Tested up to: 7.0
+Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.4.4
+Stable tag: 0.5.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -24,7 +24,7 @@ It's designed to be a drop-in replacement for Jetpack Stats or Google Analytics 
 * Top content, top referrers, countries, and device breakdowns.
 * Cookie-free tracking — no consent banner needed for basic analytics.
 * Daily-rotating salted hashes for visitor identity — GDPR-compatible out of the box.
-* Server-side tracking that works with caching plugins — every pageview gets counted, even on cached pages.
+* Counts pageviews with or without JavaScript. A no-script pixel catches readers whose browser never runs the tracker, and both paths keep working behind a full-page cache.
 * Admin-bar sparkline showing today's traffic at a glance.
 * Per-post analytics column on the Posts list screen.
 * Custom events API for tracking button clicks, form submissions, and other interactions.
@@ -32,7 +32,9 @@ It's designed to be a drop-in replacement for Jetpack Stats or Google Analytics 
 * Weekly email digest delivered to your inbox.
 * CSV export of any dashboard view.
 * One-click import from Koko Analytics and Jetpack Stats.
-* Bot filtering via an up-to-date user-agent database.
+* Bot filtering you can actually see. Crawlers, AI trainers, SEO tools, uptime monitors, link previews and headless browsers are sorted into categories and reported back to you, so you can check what was excluded instead of taking it on trust.
+* Catches automated browsers that lie about who they are. A headless browser can send any user agent it likes, so the tracker checks the flags the automation tools set on themselves.
+* Skips prefetched and prerendered pages, which the reader may never actually look at.
 * Honours Do Not Track and Global Privacy Control: visitors who ask not to be tracked are not tracked, with no setting to turn on.
 * Per-site "exclude logged-in admins" setting.
 
@@ -129,6 +131,17 @@ The importer is entirely optional. Sites that never run it never contact any thi
 5. Admin bar sparkline — traffic at a glance on every admin page.
 
 == Changelog ==
+
+= 0.5.0 =
+* New: pageviews are counted even when JavaScript never runs. A no-script pixel catches readers whose browser blocks or strips the tracker, and it keeps working behind a full-page cache.
+* New: the bot filter reports what it caught. Crawlers, AI trainers, SEO tools, uptime monitors, link previews and headless browsers are sorted into categories and shown above your totals, so you can see what was excluded instead of taking it on trust.
+* New: automated browsers are no longer counted as readers. A headless browser can send any user agent it likes, so the tracker now checks the flags the automation tools set on themselves.
+* New: prefetched and prerendered pages are skipped. The browser fetched them speculatively and the reader may never look at them.
+* Improved: wider crawler coverage, including Amazonbot, OAI-SearchBot, ChatGPT-User, Meta's crawler and CommonCrawl.
+* Improved: the tracker posts to its own endpoint instead of admin-ajax, which skips loading every other plugin and your theme on each pageview. The more plugins a site runs, the bigger the saving. It never affected how fast a page loaded for the reader, but it did tie up a PHP worker and a database connection each time, and those run out before bandwidth does. Hosts that block direct PHP in wp-content keep using the old route automatically.
+* Fixed: page paths containing accented or non-Latin characters were recorded with those characters missing. A Japanese or Cyrillic slug could be reduced to little more than slashes, so those pages were effectively invisible in your reports. They are now recorded as written.
+* Fixed: the per-IP request limit counted each IPv6 address separately. A single IPv6 allocation covers billions of addresses, so one visitor could rotate past the limit indefinitely; IPv6 is now grouped by network block.
+* Fixed: the feature list claimed server-side tracking counted every pageview. That was never true of a JavaScript beacon; with the no-script pixel added, the claim now matches what the plugin does.
 
 = 0.4.4 =
 * Fixed: automated scanners could get themselves listed as broken links on your site by faking the page they came from. A referrer is now only believed when it could plausibly be a real page — it cannot be the missing page itself, and it cannot be another address that is also missing.

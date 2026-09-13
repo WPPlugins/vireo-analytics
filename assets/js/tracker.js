@@ -40,6 +40,21 @@
 		return;
 	}
 
+	// Browser automation. The server-side user-agent filter only catches bots
+	// that declare themselves, and a headless browser driving a real engine can
+	// send whatever user-agent it likes. These flags are set by the automation
+	// frameworks, so they survive a spoofed user-agent.
+	if (
+		navigator.webdriver === true ||
+		window._phantom ||
+		window.__nightmare ||
+		window.Cypress ||
+		window.__playwright ||
+		window.__puppeteer_evaluation_script__
+	) {
+		return;
+	}
+
 	function send( body ) {
 		try {
 			if ( navigator.sendBeacon ) {

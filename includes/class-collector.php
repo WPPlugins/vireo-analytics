@@ -129,6 +129,28 @@ final class Collector {
 	}
 
 	/**
+	 * Append a filtered-bot record. One line per rejected request.
+	 *
+	 * Only the category is kept. The user agent is attacker-controlled text
+	 * that nothing displays, so storing it would grow the table without bound
+	 * for no benefit.
+	 *
+	 * Line shape:
+	 *   [ 'b', ts, category ]
+	 *
+	 * @param array{ts?: int, category?: string} $bot
+	 */
+	public static function append_bot( array $bot ): bool {
+		return self::append_line(
+			[
+				'b',
+				(int) ( $bot['ts'] ?? time() ),
+				substr( (string) ( $bot['category'] ?? 'other' ), 0, 32 ),
+			]
+		);
+	}
+
+	/**
 	 * Append a goal completion record to the buffer. One line per (goal_id,
 	 * visitor_hash, timestamp). The aggregator dedupes on (date, goal_id,
 	 * visitor_hash) to derive `unique_completions`; total `completions` is

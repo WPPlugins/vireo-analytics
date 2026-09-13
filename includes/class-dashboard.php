@@ -378,6 +378,10 @@ final class Dashboard {
 		// The "why your numbers look lower than other tools" note, until dismissed.
 		$va_bot_explainer_dismissed = (bool) get_user_meta( get_current_user_id(), self::BOT_EXPLAINER_META, true );
 
+		// What the filter rejected over the same range as the numbers above.
+		$va_bots       = Bot_Stats::summary( $start, $end );
+		$va_bot_share  = Bot_Stats::filtered_share( (int) $va_bots['total'], (int) ( $hero['pageviews'] ?? 0 ) );
+
 		// Custom events. When `event` is present in the URL, drill into values
 		// for that event name; otherwise show the top events for the range.
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in self::request_is_trusted()

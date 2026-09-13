@@ -69,7 +69,12 @@ final class Salt_Manager {
 		$existing = is_array( $existing ) ? $existing : [];
 
 		$bundle = [
-			'current'  => wp_generate_password( 48, true, true ),
+			// random_bytes(), not wp_generate_password(): rotation happens
+			// lazily on the first beacon after the site-timezone day flips, and
+			// that beacon reaches the SHORTINIT endpoint where pluggable.php is
+			// never loaded. This is an HMAC key, so 48 hex chars is at least as
+			// strong as the password it replaces.
+			'current'  => bin2hex( random_bytes( 24 ) ),
 			'previous' => (string) ( $existing['current'] ?? '' ),
 			'date'     => vireo_bucket_date(),
 		];
@@ -121,8 +126,13 @@ final class Salt_Manager {
 	 */
 	public static function schedule_cron(): void {
 		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
-			// Fire at the next UTC midnight, then every 24h.
-			$next_midnight = strtotime( 'tomorrow UTC' );
+			// Fire at the next midnight in the site's timezone, because that is
+			// when vireo_bucket_date() rolls over and the salt is considered
+			// stale. Scheduling at UTC midnight instead left a window every day
+			// where the lazy rotation in get_salts() did the work.
+			$tz            = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
+			$tomorrow      = new DateTimeImmutable( 'tomorrow', $tz );
+			$next_midnight = $tomorrow->getTimestamp();
 			wp_schedule_event( $next_midnight ?: ( time() + DAY_IN_SECONDS ), 'daily', self::CRON_HOOK );
 		}
 	}

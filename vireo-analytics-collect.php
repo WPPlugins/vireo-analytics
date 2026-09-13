@@ -36,7 +36,11 @@ function vireo_collect_request(): void {
 	// Tracker beacons cannot ship a CSRF nonce (they are anonymous, fire
 	// from cached HTML, and the site owner gets no signal benefit from one).
 	// Each value is sanitized at first read before any further use.
-	$allowed = [ 'kind', 'path', 'post_id', 'nv', 'up', 'referrer', 'test', 'name', 'value' ];
+	// `path` is handled separately below. sanitize_text_field() deletes
+	// percent-encoded octets, and a browser sends REQUEST_URI encoded, so
+	// running it here turned /caf%C3%A9/ into /caf/ and a Japanese slug into
+	// bare slashes. Validation still happens on the encoded form.
+	$allowed = [ 'kind', 'post_id', 'nv', 'up', 'referrer', 'test', 'name', 'value', 'nojs' ];
 	$params  = [];
 	foreach ( $allowed as $key ) {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- public tracker beacon, see comment above.
@@ -48,14 +52,42 @@ function vireo_collect_request(): void {
 		}
 	}
 
+	// Raw, still-encoded path. Control characters are stripped before anything
+	// else looks at it; the decode happens only after validation has passed.
+	$raw_path = '';
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- public tracker beacon, see comment above.
+	if ( isset( $_POST['path'] ) ) {
+		$raw_path = wp_unslash( (string) $_POST['path'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public tracker beacon.
+	} elseif ( isset( $_GET['path'] ) ) {
+		$raw_path = wp_unslash( (string) $_GET['path'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+	}
+	$raw_path = (string) preg_replace( '/[\x00-\x1F\x7F]/', '', $raw_path );
+	if ( '' !== $raw_path ) {
+		$params['path'] = $raw_path;
+	}
+
 	if ( empty( $params ) ) {
 		vireo_respond( 400 );
 		return;
 	}
 
-	// Test ping from the admin diagnostic — short-circuit to 204.
+	// Test ping from the admin diagnostic, and from Endpoint_Installer::verify().
+	//
+	// It deliberately exercises the two things that can fail on the SHORTINIT
+	// path but not under full WordPress: rotating the visitor salt, and writing
+	// to the buffer directory. A ping that short-circuits before those would
+	// report a healthy endpoint while real beacons fatalled, which is exactly
+	// how a missing pluggable.php function went unnoticed.
 	if ( isset( $params['test'] ) ) {
-		vireo_respond( 204 );
+		$healthy = \VireoAnalytics\Collector::test_writable();
+		try {
+			$salts   = \VireoAnalytics\Salt_Manager::instance()->get_salts();
+			$healthy = $healthy && '' !== (string) ( $salts['current'] ?? '' );
+		} catch ( \Throwable $e ) {
+			$healthy = false;
+		}
+		vireo_respond( $healthy ? 204 : 500 );
 		return;
 	}
 
@@ -74,15 +106,29 @@ function vireo_collect_request(): void {
 		return;
 	}
 
-	// Bot + salt guards are shared by both pageview + event paths.
-	if ( \VireoAnalytics\Bot_Filter::is_bot_request( $ua, $_SERVER ) ) {
+	// Per-IP rate limit. Silent-200 on overage so attackers don't learn the
+	// threshold. Tune via `vireo_beacon_rate_limit_per_minute` (default 60/min).
+	if ( function_exists( 'vireo_beacon_rate_limit_ok' ) && ! vireo_beacon_rate_limit_ok( $ip ) ) {
 		vireo_respond( 200 );
 		return;
 	}
 
-	// Per-IP rate limit. Silent-200 on overage so attackers don't learn the
-	// threshold. Tune via `vireo_beacon_rate_limit_per_minute` (default 60/min).
-	if ( function_exists( 'vireo_beacon_rate_limit_ok' ) && ! vireo_beacon_rate_limit_ok( $ip ) ) {
+	// Bot + salt guards are shared by both pageview + event paths. A rejected
+	// request is recorded by category before it's dropped, so the dashboard can
+	// show what the filter caught rather than asking the site owner to take it
+	// on trust. Nothing identifying is stored; see Collector::append_bot().
+	$bot_category = \VireoAnalytics\Bot_Filter::classify( $ua, $_SERVER );
+	if ( '' !== $bot_category ) {
+		\VireoAnalytics\Collector::append_bot(
+			[
+				'ts'       => time(),
+				'category' => $bot_category,
+			]
+		);
+		if ( ! empty( $params['nojs'] ) ) {
+			vireo_respond_pixel();
+			return;
+		}
 		vireo_respond( 200 );
 		return;
 	}
@@ -115,6 +161,27 @@ function vireo_collect_request(): void {
 		vireo_respond( 400 );
 		return;
 	}
+
+	// Validation passed on the encoded form, so decode for storage and display.
+	// Re-strip control characters, because %00 and friends only become
+	// characters at this point, and drop any tags the decode revealed.
+	$path = rawurldecode( $path );
+	$path = (string) preg_replace( '/[\x00-\x1F\x7F]/', '', $path );
+	$path = sanitize_text_field( $path );
+	if ( '' === $path || '/' !== $path[0] ) {
+		vireo_respond( 400 );
+		return;
+	}
+
+	// Re-check for traversal after decoding. The pre-decode validation sees a
+	// perfectly ordinary URL path, because %2e%2e%2f only becomes ../ here, and
+	// a literal ../ is rejected above. Nothing reads this value from disk, but
+	// there is no reason to keep attacker-chosen junk in the paths table.
+	if ( false !== strpos( $path, '../' ) || false !== strpos( $path, '..\\' ) ) {
+		vireo_respond( 400 );
+		return;
+	}
+	$path = substr( $path, 0, 500 );
 
 	$post_id  = isset( $params['post_id'] ) ? (int) $params['post_id'] : 0;
 	$referrer = isset( $params['referrer'] )
@@ -152,6 +219,13 @@ function vireo_collect_request(): void {
 	// Goal matching (Pro). Rules file is written by the admin; if it doesn't
 	// exist or is empty the branch is a single isset check per request.
 	vireo_match_goals( [ 'kind' => 'page', 'ts' => time(), 'visitor_hash' => $visitor_hash, 'path' => $path ] );
+
+	// The no-JS fallback arrives as an <img>, so answer it with a real image
+	// rather than an empty 204.
+	if ( ! empty( $params['nojs'] ) ) {
+		vireo_respond_pixel();
+		return;
+	}
 
 	vireo_respond( $ok ? 204 : 500 );
 }
@@ -216,8 +290,24 @@ function vireo_respond( int $status ): void {
 	nocache_headers();
 	header( 'X-Robots-Tag: noindex, nofollow' );
 	header( 'Tk: N' ); // W3C Do Not Track signal.
-	// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $status is cast to int above; no string output
-	wp_die( '', '', [ 'response' => (int) $status ] );
+	// Deliberately not wp_die(). Outside an ajax request it falls through to
+	// the default handler, which renders the full "WordPress > Error" page,
+	// inline CSS and all, on every single beacon response. That is several KB
+	// of HTML nobody reads, on the hot path.
+	exit;
+}
+
+/**
+ * Answer the no-JS pixel with a 1x1 transparent GIF and terminate.
+ */
+function vireo_respond_pixel(): void {
+	status_header( 200 );
+	nocache_headers();
+	header( 'X-Robots-Tag: noindex, nofollow' );
+	header( 'Tk: N' );
+	header( 'Content-Type: image/gif' );
+	echo base64_decode( 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- fixed binary GIF literal.
+	exit;
 }
 
 endif; // function_exists guard.

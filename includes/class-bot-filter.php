@@ -27,28 +27,97 @@ final class Bot_Filter {
 	 * @param array|null $headers Optional header map (defaults to $_SERVER).
 	 */
 	public static function is_bot_request( string $ua, ?array $headers = null ): bool {
+		return '' !== self::classify( $ua, $headers );
+	}
+
+	/**
+	 * Ordered category patterns. First match wins, so the specific families
+	 * sit above the generic `bot|crawl|spider` catch-all. The keys are stored
+	 * in va_bot_stats and rendered on the dashboard, so renaming one is a
+	 * breaking change for existing history.
+	 */
+	private const CATEGORY_PATTERNS = [
+		'ai'        => 'GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-Web|anthropic-ai|PerplexityBot|Perplexity-User|CCBot|Bytespider|Google-Extended|Applebot-Extended|meta-externalagent|FacebookBot|Amazonbot|cohere-ai|Diffbot|ImagesiftBot|Timpibot|omgili|YouBot|AI2Bot|Firecrawl',
+		'search'    => 'Googlebot|Storebot-Google|Google-InspectionTool|Bingbot|BingPreview|Slurp|DuckDuckBot|DuckAssistBot|YandexBot|Baiduspider|sogou|Exabot|PetalBot|Applebot|Qwantify|SeznamBot|NaverBot',
+		'seo'       => 'AhrefsBot|SemrushBot|MJ12bot|DotBot|BLEXBot|Barkrowler|SerpstatBot|ZoominfoBot|rogerbot|MegaIndex|DataForSeo|Screaming Frog|SiteAuditBot|LinkpadBot|Neevabot',
+		'uptime'    => 'UptimeRobot|StatusCake|Pingdom|site24x7|newrelic|Better Uptime|betterstack|HetrixTools|Uptime-Kuma|NodePing|Monitoring',
+		'social'    => 'facebookexternalhit|Twitterbot|LinkedInBot|Slackbot|WhatsApp|TelegramBot|Discordbot|Pinterest|redditbot|Mastodon|SkypeUriPreview',
+		'automation'=> 'HeadlessChrome|Lighthouse|GTmetrix|PhantomJS|Selenium|Playwright|Puppeteer|Cypress|Chrome-Lighthouse|PTST',
+		'scripted'  => 'curl/|Wget|python-requests|python-urllib|aiohttp|Go-http-client|okhttp|Java/|libwww|Scrapy|axios|node-fetch|Guzzle|http[-_]?client|WordPress/',
+		'archive'   => 'ia_archiver|archive\.org_bot|Wayback|LinkChecker|validator|W3C_Validator',
+		'other'     => 'bot\b|bot/|crawl|spider|slurp|scraper|scanner|fetcher|checker|analyzer|transcoder|feedfetcher',
+	];
+
+	/**
+	 * Classify a request. Returns a category key, or an empty string when the
+	 * request looks human.
+	 *
+	 * Categories exist so the dashboard can show what was filtered rather than
+	 * only how much. The UA regex stays filterable via `vireo_bot_ua_pattern`;
+	 * when a site overrides it, a match reports as `other`.
+	 *
+	 * @param string     $ua      Raw User-Agent string.
+	 * @param array|null $headers Optional header map (defaults to $_SERVER).
+	 */
+	public static function classify( string $ua, ?array $headers = null ): string {
 		$headers = $headers ?? $_SERVER;
 
-		if ( ! empty( $headers['HTTP_CF_MITIGATED'] ) ) {
-			return true;
-		}
-		if ( ! empty( $headers['HTTP_CF_VERIFIED_BOT'] ) ) {
-			return true;
+		if ( ! empty( $headers['HTTP_CF_MITIGATED'] ) || ! empty( $headers['HTTP_CF_VERIFIED_BOT'] ) ) {
+			return 'other';
 		}
 		if ( isset( $headers['HTTP_CF_THREAT_SCORE'] ) && (int) $headers['HTTP_CF_THREAT_SCORE'] >= 50 ) {
-			return true;
+			return 'other';
+		}
+
+		// Prefetch and prerender. The browser is fetching a page the reader has
+		// not asked for and may never look at, so counting it inflates views.
+		foreach ( [ 'HTTP_PURPOSE', 'HTTP_SEC_PURPOSE', 'HTTP_X_PURPOSE', 'HTTP_X_MOZ' ] as $key ) {
+			if ( ! empty( $headers[ $key ] ) && preg_match( '~prefetch|prerender|preview~i', (string) $headers[ $key ] ) ) {
+				return 'prefetch';
+			}
 		}
 
 		if ( '' === $ua ) {
 			// Empty UA is suspicious — treat as bot.
-			return true;
+			return 'other';
 		}
 
-		$pattern = function_exists( 'apply_filters' )
-			? (string) apply_filters( 'vireo_bot_ua_pattern', self::DEFAULT_UA_PATTERN )
-			: self::DEFAULT_UA_PATTERN;
+		// A site-supplied pattern replaces the built-in set wholesale, so it
+		// can't be split into categories. Report those matches as `other`.
+		if ( function_exists( 'apply_filters' ) ) {
+			$pattern = (string) apply_filters( 'vireo_bot_ua_pattern', self::DEFAULT_UA_PATTERN );
+			if ( $pattern !== self::DEFAULT_UA_PATTERN ) {
+				return preg_match( '~(' . $pattern . ')~i', $ua ) ? 'other' : '';
+			}
+		}
 
-		return (bool) preg_match( '~(' . $pattern . ')~i', $ua );
+		foreach ( self::CATEGORY_PATTERNS as $key => $pattern ) {
+			if ( preg_match( '~(' . $pattern . ')~i', $ua ) ) {
+				return $key;
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * Category keys in dashboard display order, mapped to their labels.
+	 *
+	 * @return array<string,string>
+	 */
+	public static function categories(): array {
+		return [
+			'ai'         => __( 'AI crawlers', 'vireo-analytics' ),
+			'search'     => __( 'Search engines', 'vireo-analytics' ),
+			'seo'        => __( 'SEO tools', 'vireo-analytics' ),
+			'uptime'     => __( 'Uptime monitors', 'vireo-analytics' ),
+			'social'     => __( 'Link previews', 'vireo-analytics' ),
+			'automation' => __( 'Headless browsers', 'vireo-analytics' ),
+			'scripted'   => __( 'Scripts and clients', 'vireo-analytics' ),
+			'archive'    => __( 'Archivers and validators', 'vireo-analytics' ),
+			'prefetch'   => __( 'Prefetch and prerender', 'vireo-analytics' ),
+			'other'      => __( 'Other bots', 'vireo-analytics' ),
+		];
 	}
 
 	/**

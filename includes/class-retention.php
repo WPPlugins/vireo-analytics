@@ -30,6 +30,7 @@ final class Retention {
 		'va_device_stats',
 		'va_404_stats',
 		'va_event_stats',
+		'va_bot_stats',
 	];
 
 	/**

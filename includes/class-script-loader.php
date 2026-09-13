@@ -53,6 +53,73 @@ final class Script_Loader {
 		// have wired their own assets. WP still emits everything together at
 		// wp_print_footer_scripts.
 		add_action( 'wp_enqueue_scripts', [ $this, 'enqueue_tracker' ], 99 );
+
+		// No-JS fallback. Renders only for visitors whose browser never runs
+		// the beacon, so it cannot double-count: noscript content is inert
+		// whenever scripts are enabled. Safe under full-page caching, because
+		// the pixel URL carries the same path the cached HTML was built for.
+		add_action( 'wp_footer', [ $this, 'render_noscript_pixel' ], 99 );
+	}
+
+	/**
+	 * Where the beacon posts.
+	 *
+	 * endpoint.php boots WordPress with SHORTINIT, skipping every plugin and
+	 * the theme, which on a thirty-plugin site is the difference between a
+	 * ~380ms request and a ~5ms one. Hosts that refuse to execute PHP inside
+	 * wp-content fail the install check, and those sites stay on admin-ajax.
+	 */
+	private static function collect_url(): string {
+		if ( class_exists( Endpoint_Installer::class ) && Endpoint_Installer::is_usable() ) {
+			return Endpoint_Installer::url();
+		}
+		return admin_url( 'admin-ajax.php' );
+	}
+
+	/**
+	 * Emit a 1x1 pixel inside <noscript> so a pageview still lands when
+	 * JavaScript is unavailable, blocked, or stripped in transit.
+	 */
+	public function render_noscript_pixel(): void {
+		if ( ! $this->should_track() ) {
+			return;
+		}
+
+		$settings = vireo_get_settings();
+		if ( ! empty( $settings['disable_noscript_pixel'] ) ) {
+			return;
+		}
+
+		$path = isset( $_SERVER['REQUEST_URI'] )
+			? sanitize_text_field( wp_unslash( (string) $_SERVER['REQUEST_URI'] ) )
+			: '';
+		$path = (string) wp_parse_url( $path, PHP_URL_PATH );
+		if ( '' === $path ) {
+			$path = '/';
+		}
+
+		if ( function_exists( 'vireo_path_matches_rules' ) ) {
+			$excluded_paths = vireo_parse_lines( (string) ( $settings['excluded_paths'] ?? '' ) );
+			if ( $excluded_paths && vireo_path_matches_rules( $path, $excluded_paths ) ) {
+				return;
+			}
+		}
+
+		$src = add_query_arg(
+			[
+				'action'  => 'vireo_collect',
+				'kind'    => 'pageview',
+				'nojs'    => 1,
+				'path'    => $path,
+				'post_id' => is_singular() ? (int) get_queried_object_id() : 0,
+			],
+			self::collect_url()
+		);
+
+		printf(
+			'<noscript><img src="%s" alt="" width="1" height="1" style="position:absolute;left:-9999px;top:-9999px" /></noscript>',
+			esc_url( $src )
+		);
 	}
 
 	private function exclude_from_optimizers(): void {
@@ -118,7 +185,7 @@ final class Script_Loader {
 		$post_id = is_singular() ? (int) get_queried_object_id() : 0;
 
 		$config = [
-			'url'    => esc_url_raw( admin_url( 'admin-ajax.php' ) ),
+			'url'    => esc_url_raw( self::collect_url() ),
 			'path'   => $path,
 			'postId' => $post_id,
 		];

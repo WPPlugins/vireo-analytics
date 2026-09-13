@@ -63,6 +63,10 @@ final class Aggregator {
 	/** @var array<string, array<int, object{completions:int, unique_completions:int, total_value:float}>> date => goal_id => counts */
 	private array $goal_rollup = [];
 
+	/** @var array<string, array<string, object{hits:int}>> date => category => counts */
+	private array $bot_rollup = [];
+
+
 	/** @var array<string, array<int, object{pageviews:int, visitors:int, hour:int}>> date => hour => counts */
 	private array $hour_rollup = [];
 
@@ -262,6 +266,8 @@ final class Aggregator {
 				$this->fold_event( $record );
 			} elseif ( $type === 'g' ) {
 				$this->fold_goal( $record );
+			} elseif ( $type === 'b' ) {
+				$this->fold_bot( $record );
 			}
 		}
 	}
@@ -640,6 +646,7 @@ final class Aggregator {
 				'write_goal_rollup',
 				'write_hour_rollup',
 				'write_post_referrer_rollup',
+				'write_bot_rollup',
 			] as $writer
 		) {
 			$wpdb->last_error = '';
@@ -797,6 +804,53 @@ final class Aggregator {
 				);
 			}
 		}
+	}
+
+	/**
+	 * Apply a single filtered-bot record to the bot rollups.
+	 *
+	 * @param array<int, mixed> $payload [ts, category, ua]
+	 */
+	private function fold_bot( array $payload ): void {
+		if ( count( $payload ) < 2 ) {
+			return;
+		}
+
+		$ts       = (int) ( $payload[0] ?? 0 );
+		$category = (string) ( $payload[1] ?? 'other' );
+
+		if ( '' === $category ) {
+			$category = 'other';
+		}
+
+		$date = vireo_bucket_date( $ts );
+
+		$bucket = $this->bot_rollup[ $date ][ $category ] ??= (object) [ 'hits' => 0 ];
+		$bucket->hits++;
+	}
+
+	private function write_bot_rollup(): void {
+		global $wpdb;
+
+		if ( $this->bot_rollup !== [] ) {
+			$table = $wpdb->prefix . 'va_bot_stats';
+			foreach ( $this->bot_rollup as $date => $by_category ) {
+				foreach ( $by_category as $category => $bucket ) {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator writes, cache not applicable
+					$wpdb->query(
+						$wpdb->prepare(
+							'INSERT INTO %i (date, category, hits) VALUES (%s, %s, %d)
+							ON DUPLICATE KEY UPDATE hits = hits + VALUES(hits)',
+							$table,
+							$date,
+							$category,
+							$bucket->hits
+						)
+					);
+				}
+			}
+		}
+
 	}
 
 	private function write_event_rollup(): void {
