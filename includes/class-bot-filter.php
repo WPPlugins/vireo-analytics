@@ -97,9 +97,46 @@ final class Bot_Filter {
 			}
 		}
 
+		// Extended signature set. The patterns above cover the common families
+		// cheaply; this catches the long tail, currently around 800 named
+		// agents, without bundling the library they came from.
+		foreach ( self::extended_signatures() as $key => $pattern ) {
+			if ( preg_match( '~(' . $pattern . ')~i', $ua ) ) {
+				return $key;
+			}
+		}
+
 		return '';
 	}
 
+
+	/**
+	 * Load the generated signature set, once per request.
+	 *
+	 * Kept in a data file rather than in this class so it can be regenerated
+	 * without touching logic, and skipped entirely by the `vireo_bot_signatures`
+	 * filter on sites that would rather not pay for it.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function extended_signatures(): array {
+		static $cache = null;
+
+		if ( null !== $cache ) {
+			return $cache;
+		}
+
+		$file = VIREO_DIR . 'data/bots.php';
+		$data = is_readable( $file ) ? require $file : [];
+		$data = is_array( $data ) ? $data : [];
+
+		if ( function_exists( 'apply_filters' ) ) {
+			$data = (array) apply_filters( 'vireo_bot_signatures', $data );
+		}
+
+		$cache = $data;
+		return $cache;
+	}
 	/**
 	 * Category keys in dashboard display order, mapped to their labels.
 	 *

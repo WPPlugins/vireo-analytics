@@ -1,0 +1,240 @@
+<?php
+
+namespace VireoAnalytics;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Buffer writer. Appends one serialized pageview per line to a CSV-ish buffer
+ * file in wp-content/uploads/vireo-analytics/. The Aggregator cron reads the
+ * file, parses it, and flushes rollups into the DB.
+ *
+ * Format: one line per event, `serialize()`'d PHP array. We keep PHP's native
+ * serialization (rather than CSV) because paths / referrers can contain commas,
+ * quotes, and unicode; escaping CSV properly at 5ms budget isn't worth it when
+ * `unserialize` with `allowed_classes => false` is already safe.
+ *
+ * Line shape for pageviews:
+ *   [ 'p', ts, path, post_id, new_visitor, unique_pageview, referrer, ua, ip, visitor_hash ]
+ *
+ * `visitor_hash` was added after the initial scaffold (server-side uniqueness
+ * rollout). Older buffer lines without it still parse — Aggregator falls back
+ * to the legacy IP-keyed dedupe logic.
+ *
+ * Static helpers so this file is reusable from the tracker endpoint too.
+ */
+final class Collector {
+
+	/**
+	 * Resolve the buffer directory (under wp-content/uploads). Shares the
+	 * data dir with the aggregator buffer files; buffer files are
+	 * disambiguated by the `buffer-` filename prefix.
+	 */
+	public static function upload_dir(): string {
+		return vireo_data_dir();
+	}
+
+	/**
+	 * Active buffer filename. Re-uses an existing non-busy buffer file in the
+	 * directory if one exists (so concurrent writes keep appending to the same
+	 * file), otherwise generates a fresh random name.
+	 */
+	public static function buffer_filename(): string {
+		$dir = self::upload_dir();
+
+		if ( is_dir( $dir ) ) {
+			$filenames = scandir( $dir );
+			if ( is_array( $filenames ) ) {
+				foreach ( $filenames as $filename ) {
+					if ( str_starts_with( $filename, 'buffer-' ) && ! str_ends_with( $filename, '.busy' ) ) {
+						return "{$dir}/{$filename}";
+					}
+				}
+			}
+		}
+
+		return sprintf( '%s/buffer-%s.csv', $dir, bin2hex( random_bytes( 16 ) ) );
+	}
+
+	/**
+	 * Append a pageview record to the buffer. Returns true on success.
+	 *
+	 * `visitor_hash` is the HMAC output from Salt_Manager::hash_with_salt().
+	 * When present it drives server-side uniqueness in the aggregator;
+	 * `new_visitor` / `unique_pageview` booleans become hints only.
+	 *
+	 * @param array{
+	 *     ts: int,
+	 *     path: string,
+	 *     post_id: int,
+	 *     new_visitor: bool,
+	 *     unique_pageview: bool,
+	 *     referrer: string,
+	 *     ua: string,
+	 *     ip: string,
+	 *     visitor_hash?: string,
+	 * } $pageview
+	 */
+	/**
+	 * Append a custom event to the buffer. Same write-path as pageviews so the
+	 * aggregator processes both in a single cron tick.
+	 *
+	 * Line shape:
+	 *   [ 'e', ts, visitor_hash, name, value ]
+	 *
+	 * @param array{
+	 *     ts?: int,
+	 *     name: string,
+	 *     value?: string,
+	 *     visitor_hash?: string,
+	 * } $event
+	 */
+	public static function append_event( array $event ): bool {
+		$name = (string) ( $event['name'] ?? '' );
+		if ( '' === $name ) {
+			return false;
+		}
+
+		$line = [
+			'e',
+			(int) ( $event['ts'] ?? time() ),
+			(string) ( $event['visitor_hash'] ?? '' ),
+			substr( $name, 0, 100 ),
+			substr( (string) ( $event['value'] ?? '' ), 0, 100 ),
+		];
+
+		return self::append_line( $line );
+	}
+
+	public static function append_pageview( array $pageview ): bool {
+		$line = [
+			'p',
+			(int) ( $pageview['ts'] ?? time() ),
+			substr( (string) ( $pageview['path'] ?? '' ), 0, 500 ),
+			(int) ( $pageview['post_id'] ?? 0 ),
+			! empty( $pageview['new_visitor'] ) ? 1 : 0,
+			! empty( $pageview['unique_pageview'] ) ? 1 : 0,
+			substr( (string) ( $pageview['referrer'] ?? '' ), 0, 500 ),
+			substr( (string) ( $pageview['ua'] ?? '' ), 0, 500 ),
+			(string) ( $pageview['ip'] ?? '' ),
+			(string) ( $pageview['visitor_hash'] ?? '' ),
+			// Country from the host, when the host knows it. Only meaningful at
+			// request time, so it has to travel with the record; the aggregator
+			// runs later on cron and can't ask again. Appended last so older
+			// buffer files still parse.
+			(string) ( $pageview['country'] ?? '' ),
+		];
+
+		return self::append_line( $line );
+	}
+
+	/**
+	 * Append a filtered-bot record. One line per rejected request.
+	 *
+	 * Only the category is kept. The user agent is attacker-controlled text
+	 * that nothing displays, so storing it would grow the table without bound
+	 * for no benefit.
+	 *
+	 * Line shape:
+	 *   [ 'b', ts, category ]
+	 *
+	 * @param array{ts?: int, category?: string} $bot
+	 */
+	public static function append_bot( array $bot ): bool {
+		return self::append_line(
+			[
+				'b',
+				(int) ( $bot['ts'] ?? time() ),
+				substr( (string) ( $bot['category'] ?? 'other' ), 0, 32 ),
+			]
+		);
+	}
+
+	/**
+	 * Append a goal completion record to the buffer. One line per (goal_id,
+	 * visitor_hash, timestamp). The aggregator dedupes on (date, goal_id,
+	 * visitor_hash) to derive `unique_completions`; total `completions` is
+	 * the raw line count.
+	 *
+	 * Line shape:
+	 *   [ 'g', ts, visitor_hash, goal_id, value ]
+	 *
+	 * @param array{
+	 *     ts?: int,
+	 *     goal_id: int,
+	 *     visitor_hash?: string,
+	 *     value?: float,
+	 * } $completion
+	 */
+	public static function append_goal_completion( array $completion ): bool {
+		$goal_id = (int) ( $completion['goal_id'] ?? 0 );
+		if ( $goal_id <= 0 ) {
+			return false;
+		}
+
+		$line = [
+			'g',
+			(int) ( $completion['ts'] ?? time() ),
+			(string) ( $completion['visitor_hash'] ?? '' ),
+			$goal_id,
+			(float) ( $completion['value'] ?? 0 ),
+		];
+
+		return self::append_line( $line );
+	}
+
+	/**
+	 * Append a raw serialized line to the active buffer file. Creates the
+	 * directory if needed. Uses `LOCK_EX` so concurrent writers don't
+	 * interleave lines.
+	 */
+	public static function append_line( array $record ): bool {
+		$filename  = self::buffer_filename();
+		$directory = dirname( $filename );
+
+		if ( ! is_dir( $directory ) ) {
+			if ( ! wp_mkdir_p( $directory ) ) {
+				return false;
+			}
+			// Drop web-access guards: buffer file contains raw IPs + UAs and
+			// must NEVER be directly reachable by the browser.
+			Salt_Manager::harden_directory( $directory );
+		}
+
+		// Hard cap on buffer file size: prevents an attacker from filling disk
+		// by flooding the endpoint. The aggregator flushes every minute so a
+		// legitimate buffer never approaches this limit.
+		if ( is_file( $filename ) && filesize( $filename ) > 50 * 1024 * 1024 ) {
+			return false;
+		}
+
+		$content = serialize( $record ) . PHP_EOL;
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- LOCK_EX append; WP_Filesystem has no equivalent
+		return false !== file_put_contents( $filename, $content, FILE_APPEND | LOCK_EX );
+	}
+
+	/**
+	 * Test that we can write to the buffer directory. Used by the endpoint
+	 * installer's verification step — creates the directory if needed and
+	 * returns true if it's writable.
+	 */
+	public static function test_writable(): bool {
+		$filename  = self::buffer_filename();
+		$directory = dirname( $filename );
+
+		if ( is_file( $filename ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable
+			return is_writable( $filename );
+		}
+
+		if ( ! is_dir( $directory ) ) {
+			if ( ! wp_mkdir_p( $directory ) ) {
+				return false;
+			}
+		}
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable
+		return is_writable( $directory );
+	}
+}

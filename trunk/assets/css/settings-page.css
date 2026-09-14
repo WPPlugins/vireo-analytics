@@ -1,0 +1,126 @@
+/*
+ * Vireo Analytics — Settings page styles.
+ */
+.va-settings .va-section-title {
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: #64748b;
+	margin: 32px 0 8px;
+	padding-top: 16px;
+	border-top: 1px solid #e5e7eb;
+}
+.va-settings .va-section-title:first-of-type {
+	margin-top: 20px;
+	padding-top: 0;
+	border-top: 0;
+}
+.va-settings .va-divider {
+	margin: 32px 0;
+	border: 0;
+	border-top: 1px solid #e5e7eb;
+}
+.va-settings .va-status {
+	display: inline-block;
+	font-weight: 600;
+	font-size: 12px;
+	padding: 3px 10px;
+	border-radius: 999px;
+}
+.va-settings .va-status--ok {
+	background: #ecfdf5;
+	color: #047857;
+}
+.va-settings .va-status--missing {
+	background: #fef2f2;
+	color: #b91c1c;
+}
+.va-settings .va-setup-list {
+	margin: 0 0 0 18px;
+	padding: 0;
+	line-height: 1.6;
+}
+.va-settings .form-table th {
+	font-weight: 600;
+}
+.va-settings .description code {
+	font-size: 12px;
+	background: #f1f5f9;
+	padding: 1px 5px;
+	border-radius: 3px;
+}
+.va-settings .va-code-block {
+	display: block;
+	font-size: 12px;
+	background: #f1f5f9;
+	padding: 10px 12px;
+	border-radius: 6px;
+	color: #0f172a;
+	overflow-x: auto;
+	white-space: pre-wrap;
+	word-break: break-all;
+}
+.va-settings pre.va-code-block {
+	margin: 0;
+}
+.va-settings .va-rest-endpoints {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	line-height: 1.9;
+}
+.va-settings .va-rest-endpoints code {
+	font-size: 12px;
+}
+.va-csv-export-form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 12px 14px;
+	margin: 12px 0 0;
+}
+.va-csv-export-form label {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 12px;
+}
+.va-csv-export-form label span {
+	color: #64748b;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	font-weight: 600;
+	font-size: 10.5px;
+}
+.va-bot-test {
+	max-width: 720px;
+}
+.va-bot-test-result {
+	margin-top: 8px;
+	padding: 10px 12px;
+	border-radius: 6px;
+	font-size: 13px;
+	line-height: 1.5;
+}
+.va-bot-test-result strong { display: block; margin-bottom: 2px; }
+.va-bot-test-result .va-bot-test-reason {
+	color: inherit;
+	opacity: 0.85;
+	font-size: 12px;
+}
+.va-bot-test-blocked {
+	background: #fef2f2;
+	color: #b91c1c;
+	border: 1px solid #fecaca;
+}
+.va-bot-test-ok {
+	background: #ecfdf5;
+	color: #047857;
+	border: 1px solid #a7f3d0;
+}
+.va-bot-test-error {
+	background: #fff7ed;
+	color: #c2410c;
+	border: 1px solid #fed7aa;
+}

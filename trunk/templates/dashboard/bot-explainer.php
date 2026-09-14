@@ -1,0 +1,64 @@
+<?php
+/**
+ * Shows what the bot filter rejected over the current range, and frames why
+ * Vireo's totals sit below what a server-log tool reports.
+ *
+ * Locals: $va_bot_explainer_dismissed (bool), $va_bots (array from
+ * Bot_Stats::summary), $va_bot_share (?float).
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+$va_bot_total = isset( $va_bots['total'] ) ? (int) $va_bots['total'] : 0;
+
+// Nothing filtered yet on a quiet or freshly installed site. "0 filtered"
+// reads as a broken filter, so say nothing until there's something to report.
+if ( $va_bot_total < 1 ) {
+	return;
+}
+
+$va_bot_rows = isset( $va_bots['by_category'] ) && is_array( $va_bots['by_category'] )
+	? array_slice( $va_bots['by_category'], 0, 5 )
+	: [];
+?>
+<div class="va-bot-explainer" data-va-bot-explainer>
+	<p class="va-bot-explainer-headline">
+		<?php
+		printf(
+			/* translators: %s: formatted count of filtered requests. */
+			esc_html__( '%s requests kept out of the numbers above.', 'vireo-analytics' ),
+			'<strong>' . esc_html( number_format_i18n( $va_bot_total ) ) . '</strong>'
+		);
+
+		if ( null !== $va_bot_share ) {
+			echo ' ';
+			printf(
+				/* translators: %s: percentage of all requests that were filtered. */
+				esc_html__( 'That is %s%% of everything that asked for a page.', 'vireo-analytics' ),
+				esc_html( number_format_i18n( (float) $va_bot_share, 1 ) )
+			);
+		}
+		?>
+	</p>
+
+	<?php if ( $va_bot_rows ) : ?>
+		<ul class="va-bot-explainer-breakdown">
+			<?php foreach ( $va_bot_rows as $va_bot_row ) : ?>
+				<li>
+					<span class="va-bot-cat"><?php echo esc_html( (string) $va_bot_row['label'] ); ?></span>
+					<span class="va-bot-hits"><?php echo esc_html( number_format_i18n( (int) $va_bot_row['hits'] ) ); ?></span>
+				</li>
+			<?php endforeach; ?>
+		</ul>
+	<?php endif; ?>
+
+	<p class="va-bot-explainer-text">
+		<?php esc_html_e( 'None of these reached your visitor or pageview totals. It is also why those totals sit below what a server-log tool reports: log readers count every crawler, monitor and scraper as a visit.', 'vireo-analytics' ); ?>
+	</p>
+
+	<?php if ( empty( $va_bot_explainer_dismissed ) ) : ?>
+		<button type="button" class="button-link va-bot-explainer-dismiss" data-va-bot-explainer-dismiss>
+			<?php esc_html_e( 'Got it', 'vireo-analytics' ); ?>
+		</button>
+	<?php endif; ?>
+</div>

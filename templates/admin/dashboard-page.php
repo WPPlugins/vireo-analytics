@@ -279,6 +279,12 @@ $toggle_compare_url = add_query_arg(
 		// JavaScript are never counted. Frames the numbers just read.
 		include VIREO_DIR . 'templates/dashboard/bot-explainer.php';
 
+		// What the AI assistants took, and what they sent back.
+		include VIREO_DIR . 'templates/dashboard/ai-sources.php';
+
+		// Where readers arrive and leave.
+		include VIREO_DIR . 'templates/dashboard/sessions.php';
+
 		// Everything from here to the ops block is user-orderable. The loop stays
 		// in the template rather than moving into a class method because each
 		// partial reads the render method's locals ($drivers, $pages, $chart …),

@@ -1811,3 +1811,82 @@
 .va-table-scroll > .va-table {
 	min-width: 480px;
 }
+
+.va-ai-exchange {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin: 0 0 14px;
+}
+.va-ai-stat {
+	flex: 1 1 150px;
+	padding: 12px 14px;
+	background: var(--va-bg-soft);
+	border: 1px solid var(--va-border-soft);
+	border-radius: 8px;
+}
+.va-ai-rate {
+	background: var(--va-bg);
+	border-color: var(--va-border);
+}
+.va-ai-num {
+	display: block;
+	font-size: 26px;
+	font-weight: 600;
+	line-height: 1.15;
+	font-variant-numeric: tabular-nums;
+	color: var(--va-fg);
+}
+.va-ai-label {
+	display: block;
+	margin-top: 3px;
+	font-size: 12.5px;
+	line-height: 1.35;
+	color: var(--va-sub);
+}
+.va-ai-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 13.5px;
+}
+.va-ai-table th,
+.va-ai-table td {
+	padding: 7px 4px;
+	text-align: left;
+	border-bottom: 1px solid var(--va-border-soft);
+}
+.va-ai-table .va-num {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+.va-ai-note,
+.va-ai-none {
+	margin: 10px 0 0;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--va-muted);
+}
+
+.va-sessions-cols {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 20px;
+}
+.va-sessions-col {
+	flex: 1 1 240px;
+	min-width: 0;
+}
+.va-sessions-sub {
+	margin: 0 0 4px;
+	font-size: 12.5px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: .04em;
+	color: var(--va-sub);
+}
+.va-sessions-col td:first-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 240px;
+}

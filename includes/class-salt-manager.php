@@ -130,8 +130,8 @@ final class Salt_Manager {
 			// when vireo_bucket_date() rolls over and the salt is considered
 			// stale. Scheduling at UTC midnight instead left a window every day
 			// where the lazy rotation in get_salts() did the work.
-			$tz            = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
-			$tomorrow      = new DateTimeImmutable( 'tomorrow', $tz );
+			$tz            = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
+			$tomorrow      = new \DateTimeImmutable( 'tomorrow', $tz );
 			$next_midnight = $tomorrow->getTimestamp();
 			wp_schedule_event( $next_midnight ?: ( time() + DAY_IN_SECONDS ), 'daily', self::CRON_HOOK );
 		}

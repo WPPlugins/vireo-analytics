@@ -1,0 +1,198 @@
+<?php
+/**
+ * Bot filter — UA regex + Cloudflare signal detection.
+ *
+ * All methods are static and pure: identical inputs, identical verdict.
+ */
+
+namespace VireoAnalytics;
+
+defined( 'ABSPATH' ) || exit;
+
+final class Bot_Filter {
+
+	/**
+	 * Default bot UA regex. Public so the tracker endpoint can pre-compile it.
+	 */
+	public const DEFAULT_UA_PATTERN = 'bot|crawl|spider|slurp|ClaudeBot|GPTBot|PerplexityBot|YandexBot|DuckDuckBot|facebookexternalhit|Twitterbot|Googlebot|Bingbot|AhrefsBot|SemrushBot|MJ12bot|DotBot|PetalBot|BingPreview|Applebot|Baiduspider|sogou|Exabot|ia_archiver|archive\.org_bot|LinkChecker|HeadlessChrome|Lighthouse|GTmetrix|Pingdom|UptimeRobot|StatusCake|site24x7|newrelic';
+
+	/**
+	 * True if the request looks like a bot.
+	 *
+	 * Combines UA regex with Cloudflare-provided signals (CF-Mitigated,
+	 * CF-Verified-Bot, CF-Threat-Score). The UA regex is filterable via
+	 * `vireo_bot_ua_pattern` when WordPress is loaded.
+	 *
+	 * @param string     $ua      Raw User-Agent string.
+	 * @param array|null $headers Optional header map (defaults to $_SERVER).
+	 */
+	public static function is_bot_request( string $ua, ?array $headers = null ): bool {
+		return '' !== self::classify( $ua, $headers );
+	}
+
+	/**
+	 * Ordered category patterns. First match wins, so the specific families
+	 * sit above the generic `bot|crawl|spider` catch-all. The keys are stored
+	 * in va_bot_stats and rendered on the dashboard, so renaming one is a
+	 * breaking change for existing history.
+	 */
+	private const CATEGORY_PATTERNS = [
+		'ai'        => 'GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-Web|anthropic-ai|PerplexityBot|Perplexity-User|CCBot|Bytespider|Google-Extended|Applebot-Extended|meta-externalagent|FacebookBot|Amazonbot|cohere-ai|Diffbot|ImagesiftBot|Timpibot|omgili|YouBot|AI2Bot|Firecrawl',
+		'search'    => 'Googlebot|Storebot-Google|Google-InspectionTool|Bingbot|BingPreview|Slurp|DuckDuckBot|DuckAssistBot|YandexBot|Baiduspider|sogou|Exabot|PetalBot|Applebot|Qwantify|SeznamBot|NaverBot',
+		'seo'       => 'AhrefsBot|SemrushBot|MJ12bot|DotBot|BLEXBot|Barkrowler|SerpstatBot|ZoominfoBot|rogerbot|MegaIndex|DataForSeo|Screaming Frog|SiteAuditBot|LinkpadBot|Neevabot',
+		'uptime'    => 'UptimeRobot|StatusCake|Pingdom|site24x7|newrelic|Better Uptime|betterstack|HetrixTools|Uptime-Kuma|NodePing|Monitoring',
+		'social'    => 'facebookexternalhit|Twitterbot|LinkedInBot|Slackbot|WhatsApp|TelegramBot|Discordbot|Pinterest|redditbot|Mastodon|SkypeUriPreview',
+		'automation'=> 'HeadlessChrome|Lighthouse|GTmetrix|PhantomJS|Selenium|Playwright|Puppeteer|Cypress|Chrome-Lighthouse|PTST',
+		'scripted'  => 'curl/|Wget|python-requests|python-urllib|aiohttp|Go-http-client|okhttp|Java/|libwww|Scrapy|axios|node-fetch|Guzzle|http[-_]?client|WordPress/',
+		'archive'   => 'ia_archiver|archive\.org_bot|Wayback|LinkChecker|validator|W3C_Validator',
+		'other'     => 'bot\b|bot/|crawl|spider|slurp|scraper|scanner|fetcher|checker|analyzer|transcoder|feedfetcher',
+	];
+
+	/**
+	 * Classify a request. Returns a category key, or an empty string when the
+	 * request looks human.
+	 *
+	 * Categories exist so the dashboard can show what was filtered rather than
+	 * only how much. The UA regex stays filterable via `vireo_bot_ua_pattern`;
+	 * when a site overrides it, a match reports as `other`.
+	 *
+	 * @param string     $ua      Raw User-Agent string.
+	 * @param array|null $headers Optional header map (defaults to $_SERVER).
+	 */
+	public static function classify( string $ua, ?array $headers = null ): string {
+		$headers = $headers ?? $_SERVER;
+
+		if ( ! empty( $headers['HTTP_CF_MITIGATED'] ) || ! empty( $headers['HTTP_CF_VERIFIED_BOT'] ) ) {
+			return 'other';
+		}
+		if ( isset( $headers['HTTP_CF_THREAT_SCORE'] ) && (int) $headers['HTTP_CF_THREAT_SCORE'] >= 50 ) {
+			return 'other';
+		}
+
+		// Prefetch and prerender. The browser is fetching a page the reader has
+		// not asked for and may never look at, so counting it inflates views.
+		foreach ( [ 'HTTP_PURPOSE', 'HTTP_SEC_PURPOSE', 'HTTP_X_PURPOSE', 'HTTP_X_MOZ' ] as $key ) {
+			if ( ! empty( $headers[ $key ] ) && preg_match( '~prefetch|prerender|preview~i', (string) $headers[ $key ] ) ) {
+				return 'prefetch';
+			}
+		}
+
+		if ( '' === $ua ) {
+			// Empty UA is suspicious — treat as bot.
+			return 'other';
+		}
+
+		// A site-supplied pattern replaces the built-in set wholesale, so it
+		// can't be split into categories. Report those matches as `other`.
+		if ( function_exists( 'apply_filters' ) ) {
+			$pattern = (string) apply_filters( 'vireo_bot_ua_pattern', self::DEFAULT_UA_PATTERN );
+			if ( $pattern !== self::DEFAULT_UA_PATTERN ) {
+				return preg_match( '~(' . $pattern . ')~i', $ua ) ? 'other' : '';
+			}
+		}
+
+		foreach ( self::CATEGORY_PATTERNS as $key => $pattern ) {
+			if ( preg_match( '~(' . $pattern . ')~i', $ua ) ) {
+				return $key;
+			}
+		}
+
+		// Extended signature set. The patterns above cover the common families
+		// cheaply; this catches the long tail, currently around 800 named
+		// agents, without bundling the library they came from.
+		foreach ( self::extended_signatures() as $key => $pattern ) {
+			if ( preg_match( '~(' . $pattern . ')~i', $ua ) ) {
+				return $key;
+			}
+		}
+
+		return '';
+	}
+
+
+	/**
+	 * Load the generated signature set, once per request.
+	 *
+	 * Kept in a data file rather than in this class so it can be regenerated
+	 * without touching logic, and skipped entirely by the `vireo_bot_signatures`
+	 * filter on sites that would rather not pay for it.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function extended_signatures(): array {
+		static $cache = null;
+
+		if ( null !== $cache ) {
+			return $cache;
+		}
+
+		$file = VIREO_DIR . 'data/bots.php';
+		$data = is_readable( $file ) ? require $file : [];
+		$data = is_array( $data ) ? $data : [];
+
+		if ( function_exists( 'apply_filters' ) ) {
+			$data = (array) apply_filters( 'vireo_bot_signatures', $data );
+		}
+
+		$cache = $data;
+		return $cache;
+	}
+	/**
+	 * Category keys in dashboard display order, mapped to their labels.
+	 *
+	 * @return array<string,string>
+	 */
+	public static function categories(): array {
+		return [
+			'ai'         => __( 'AI crawlers', 'vireo-analytics' ),
+			'search'     => __( 'Search engines', 'vireo-analytics' ),
+			'seo'        => __( 'SEO tools', 'vireo-analytics' ),
+			'uptime'     => __( 'Uptime monitors', 'vireo-analytics' ),
+			'social'     => __( 'Link previews', 'vireo-analytics' ),
+			'automation' => __( 'Headless browsers', 'vireo-analytics' ),
+			'scripted'   => __( 'Scripts and clients', 'vireo-analytics' ),
+			'archive'    => __( 'Archivers and validators', 'vireo-analytics' ),
+			'prefetch'   => __( 'Prefetch and prerender', 'vireo-analytics' ),
+			'other'      => __( 'Other bots', 'vireo-analytics' ),
+		];
+	}
+
+	/**
+	 * True if the current request should be excluded based on UA, IP, or path.
+	 * Centralises what "excluded" means so the beacon, the Koko-style hook,
+	 * and the tracker endpoint all enforce identical rules.
+	 *
+	 * @param array{ua:string,ip:string,path:string} $request
+	 * @param array|null                             $headers Optional header map (defaults to $_SERVER).
+	 */
+	public static function request_is_excluded( array $request, ?array $headers = null ): bool {
+		$ua   = (string) ( $request['ua'] ?? '' );
+		$ip   = (string) ( $request['ip'] ?? '' );
+		$path = (string) ( $request['path'] ?? '' );
+
+		if ( self::is_bot_request( $ua, $headers ) ) {
+			return true;
+		}
+
+		// WP-context exclusions (IPs / paths / admin flag).
+		if ( function_exists( 'vireo_get_exclusions' ) ) {
+			$rules = vireo_get_exclusions();
+			if ( ! empty( $rules['ips'] ) && vireo_ip_matches_rules( $ip, $rules['ips'] ) ) {
+				return true;
+			}
+			if ( ! empty( $rules['paths'] ) && vireo_path_matches_rules( $path, $rules['paths'] ) ) {
+				return true;
+			}
+			if ( ! empty( $rules['exclude_logged_in_admins'] )
+				&& function_exists( 'is_user_logged_in' )
+				&& is_user_logged_in()
+				&& function_exists( 'current_user_can' )
+				&& current_user_can( 'manage_options' )
+			) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+}

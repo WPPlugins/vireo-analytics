@@ -1,0 +1,205 @@
+<?php
+/**
+ * Per-post detail view.
+ *
+ * Expected locals (set by Post_Detail::render):
+ *   $va_post, $va_post_url, $va_post_title, $va_back_url, $va_page_title
+ *   $lifetime, $daily, $period, $start, $end, $preset
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside a render method; locals are method-scoped at runtime, not true globals.
+use VireoAnalytics\Dashboard;
+
+$lifetime_pv    = (int) ( $lifetime['pageviews'] ?? 0 );
+$lifetime_vis   = (int) ( $lifetime['visitors'] ?? 0 );
+$first_seen     = $lifetime['first_seen'] ?? null;
+$best_day       = $lifetime['best_day'] ?? null;
+
+$period_pv  = (int) ( $period['pageviews'] ?? 0 );
+$period_vis = (int) ( $period['visitors'] ?? 0 );
+?>
+<div class="wrap va-wrap">
+	<div class="va-root va-post-detail" data-va-start="<?php echo esc_attr( $start ); ?>" data-va-end="<?php echo esc_attr( $end ); ?>">
+
+		<header class="va-page-head">
+			<div class="va-post-head-row">
+				<a class="va-back-link" href="<?php echo esc_url( $va_back_url ); ?>">
+					<?php esc_html_e( '&larr; Overview', 'vireo-analytics' ); ?>
+				</a>
+			</div>
+			<h1 class="va-page-title"><?php echo esc_html( $va_post_title ); ?></h1>
+			<div class="va-page-sub">
+				<?php if ( '' !== $va_post_url ) : ?>
+					<a href="<?php echo esc_url( $va_post_url ); ?>" target="_blank" rel="noopener">
+						<?php echo esc_html( $va_post_url ); ?>
+					</a>
+				<?php else : ?>
+					<?php echo esc_html( '/?p=' . (int) $va_post->ID ); ?>
+				<?php endif; ?>
+			</div>
+		</header>
+
+		<div class="va-row va-row-3 va-hero">
+
+			<div class="va-card va-hero-card">
+				<h2 class="va-card-title"><?php esc_html_e( 'Lifetime pageviews', 'vireo-analytics' ); ?></h2>
+				<div class="va-hero-body">
+					<div class="va-hero-num" title="<?php echo esc_attr( number_format_i18n( $lifetime_pv ) ); ?>">
+						<?php echo esc_html( Dashboard::abbrev( $lifetime_pv ) ); ?>
+					</div>
+				</div>
+				<?php if ( $first_seen ) : ?>
+					<div class="va-hero-sub">
+						<?php
+						printf(
+							/* translators: %s: first-seen date */
+							esc_html__( 'since %s', 'vireo-analytics' ),
+							esc_html( vireo_display_date( (int) strtotime( $first_seen . ' 00:00:00 UTC' ), 'M j, Y' ) )
+						);
+						?>
+					</div>
+				<?php endif; ?>
+			</div>
+
+			<div class="va-card va-hero-card">
+				<h2 class="va-card-title"><?php esc_html_e( 'Lifetime visitors', 'vireo-analytics' ); ?></h2>
+				<div class="va-hero-body">
+					<div class="va-hero-num" title="<?php echo esc_attr( number_format_i18n( $lifetime_vis ) ); ?>">
+						<?php echo esc_html( Dashboard::abbrev( $lifetime_vis ) ); ?>
+					</div>
+				</div>
+				<div class="va-hero-sub"><?php esc_html_e( 'unique, all-time', 'vireo-analytics' ); ?></div>
+			</div>
+
+			<div class="va-card va-hero-card">
+				<h2 class="va-card-title"><?php esc_html_e( 'Best day', 'vireo-analytics' ); ?></h2>
+				<div class="va-hero-body">
+					<?php if ( $best_day ) : ?>
+						<div class="va-hero-num" title="<?php echo esc_attr( number_format_i18n( (int) $best_day['pageviews'] ) ); ?>">
+							<?php echo esc_html( Dashboard::abbrev( (int) $best_day['pageviews'] ) ); ?>
+						</div>
+					<?php else : ?>
+						<div class="va-hero-num">&mdash;</div>
+					<?php endif; ?>
+				</div>
+				<?php if ( $best_day ) : ?>
+					<div class="va-hero-sub">
+						<?php echo esc_html( vireo_display_date( (int) strtotime( (string) $best_day['date'] . ' 00:00:00 UTC' ), 'M j, Y' ) ); ?>
+					</div>
+				<?php else : ?>
+					<div class="va-hero-sub"><?php esc_html_e( 'no traffic yet', 'vireo-analytics' ); ?></div>
+				<?php endif; ?>
+			</div>
+
+		</div>
+
+		<div class="va-row va-row-1">
+			<div class="va-card va-chart-card">
+				<div class="va-card-head">
+					<h2 class="va-card-title">
+						<?php
+						printf(
+							/* translators: 1: start date, 2: end date */
+							esc_html__( 'Daily traffic · %1$s &ndash; %2$s', 'vireo-analytics' ),
+							esc_html( vireo_display_date( (int) strtotime( $start . ' 00:00:00 UTC' ), 'M j' ) ),
+							esc_html( vireo_display_date( (int) strtotime( $end . ' 00:00:00 UTC' ), 'M j, Y' ) )
+						);
+						?>
+					</h2>
+					<div class="va-chart-legend">
+						<span class="va-legend-dot va-legend-pv"></span><?php esc_html_e( 'Pageviews', 'vireo-analytics' ); ?>
+						<span class="va-legend-dot va-legend-vis"></span><?php esc_html_e( 'Visitors', 'vireo-analytics' ); ?>
+					</div>
+				</div>
+
+				<?php
+				$has_data = false;
+				foreach ( $daily as $d ) {
+					if ( (int) ( $d['pageviews'] ?? 0 ) > 0 ) { $has_data = true; break; }
+				}
+				?>
+				<div class="va-chart-host" data-va-chart
+					data-va-series="<?php echo esc_attr( wp_json_encode( $daily ) ); ?>">
+					<?php if ( ! $has_data ) : ?>
+						<div class="va-empty">
+							<div class="va-empty-title"><?php esc_html_e( 'No traffic in this range', 'vireo-analytics' ); ?></div>
+							<div class="va-empty-sub"><?php esc_html_e( 'Pageviews for this post will plot here as they are recorded.', 'vireo-analytics' ); ?></div>
+						</div>
+					<?php endif; ?>
+				</div>
+
+				<div class="va-post-period">
+					<span>
+						<strong><?php echo esc_html( number_format_i18n( $period_pv ) ); ?></strong>
+						<?php esc_html_e( 'pageviews in range', 'vireo-analytics' ); ?>
+					</span>
+					<span>
+						<strong><?php echo esc_html( number_format_i18n( $period_vis ) ); ?></strong>
+						<?php esc_html_e( 'visitors in range', 'vireo-analytics' ); ?>
+					</span>
+				</div>
+			</div>
+		</div>
+
+		<?php
+		// Top referrers for this specific post. Data starts flowing from the
+		// day the va_post_referrer_stats table is installed; the notice below
+		// makes that explicit for historical posts.
+		$va_referrers     = isset( $referrers ) && is_array( $referrers ) ? $referrers : [];
+		$va_ref_info      = isset( $va_referrer_info ) && is_array( $va_referrer_info ) ? $va_referrer_info : [ 'has_data' => false, 'first_seen' => null ];
+		?>
+		<div class="va-card va-board">
+			<div class="va-card-head">
+				<h2 class="va-card-title"><?php esc_html_e( 'Top referrers for this post', 'vireo-analytics' ); ?></h2>
+			</div>
+			<?php if ( empty( $va_referrers ) ) : ?>
+				<div class="va-empty va-empty-inline">
+					<?php if ( $va_ref_info['has_data'] ) : ?>
+						<div class="va-empty-title"><?php esc_html_e( 'No referrers in this range', 'vireo-analytics' ); ?></div>
+						<div class="va-empty-sub"><?php esc_html_e( 'This post had no inbound referrers during the selected period.', 'vireo-analytics' ); ?></div>
+					<?php else : ?>
+						<div class="va-empty-title"><?php esc_html_e( 'Per-post referrer data is being collected', 'vireo-analytics' ); ?></div>
+						<div class="va-empty-sub">
+							<?php esc_html_e( 'Referrers per individual post started tracking with a recent update. Data will appear here as new visitors arrive.', 'vireo-analytics' ); ?>
+						</div>
+					<?php endif; ?>
+				</div>
+			<?php else :
+				if ( ! empty( $va_ref_info['first_seen'] ) ) :
+					$first_ts = (int) strtotime( $va_ref_info['first_seen'] . ' 00:00:00 UTC' );
+			?>
+				<p class="va-board-note">
+					<?php
+					printf(
+						/* translators: %s: date when per-post referrer tracking began */
+						esc_html__( 'Referrer data for this post starts from %s.', 'vireo-analytics' ),
+						esc_html( vireo_display_date( $first_ts, 'M j, Y' ) )
+					);
+					?>
+				</p>
+			<?php endif; ?>
+				<ul class="va-board-list">
+					<?php foreach ( $va_referrers as $r ) :
+						$host  = (string) $r['host'];
+						$count = (int) $r['pageviews'];
+					?>
+						<li class="va-board-row">
+							<span class="va-board-lead">
+								<span class="va-board-label">
+									<span class="va-board-label-main" title="<?php echo esc_attr( $host ); ?>"><?php echo esc_html( $host ); ?></span>
+								</span>
+							</span>
+							<span class="va-board-tail">
+								<span class="va-board-count" title="<?php echo esc_attr( number_format_i18n( $count ) ); ?>"><?php echo esc_html( Dashboard::abbrev( $count ) ); ?></span>
+							</span>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+		</div>
+
+	</div>
+</div>

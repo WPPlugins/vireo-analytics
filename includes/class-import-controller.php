@@ -22,6 +22,11 @@ namespace VireoAnalytics;
 use VireoAnalytics\Importers\Importer_Base;
 use VireoAnalytics\Importers\Jetpack_Importer;
 use VireoAnalytics\Importers\Koko_Importer;
+use VireoAnalytics\Importers\Statify_Importer;
+use VireoAnalytics\Importers\WP_Statistics_Importer;
+use VireoAnalytics\Importers\Burst_Importer;
+use VireoAnalytics\Importers\Independent_Analytics_Importer;
+use VireoAnalytics\Importers\SlimStat_Importer;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -58,9 +63,19 @@ final class Import_Controller {
 		require_once VIREO_DIR . 'includes/class-importer-base.php';
 		require_once $base . 'class-koko-importer.php';
 		require_once $base . 'class-jetpack-importer.php';
+		require_once $base . 'class-statify-importer.php';
+		require_once $base . 'class-wp-statistics-importer.php';
+		require_once $base . 'class-burst-importer.php';
+		require_once $base . 'class-independent-analytics-importer.php';
+		require_once $base . 'class-slimstat-importer.php';
 
-		$this->importers['koko']    = new Koko_Importer();
-		$this->importers['jetpack'] = new Jetpack_Importer();
+		$this->importers['koko']          = new Koko_Importer();
+		$this->importers['jetpack']       = new Jetpack_Importer();
+		$this->importers['statify']       = new Statify_Importer();
+		$this->importers['wp-statistics'] = new WP_Statistics_Importer();
+		$this->importers['burst']         = new Burst_Importer();
+		$this->importers['independent-analytics'] = new Independent_Analytics_Importer();
+		$this->importers['slimstat']              = new SlimStat_Importer();
 	}
 
 	public function get( string $slug ): ?Importer_Base {
