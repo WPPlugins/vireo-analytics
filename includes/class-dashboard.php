@@ -382,10 +382,6 @@ final class Dashboard {
 		$va_bots       = Bot_Stats::summary( $start, $end );
 
 		// What the assistants took versus what they sent back.
-		$va_sessions    = Session_Stats::summary( $start, $end );
-		$va_entry_pages = Session_Stats::top_pages( $start, $end, 'entries', 5 );
-		$va_exit_pages  = Session_Stats::top_pages( $start, $end, 'exits', 5 );
-
 		$va_ai         = AI_Sources::referrals( $start, $end );
 		$va_ai_crawled = AI_Sources::crawl_requests( $start, $end );
 		$va_ai_rate    = AI_Sources::exchange_rate( (int) $va_ai_crawled, (int) $va_ai['total'] );

@@ -150,48 +150,6 @@ final class Installer {
 			) {$charset_collate};"
 		);
 
-		// Session shape, derived at write time and stored as daily totals.
-		// Deliberately not a row per hit: those answer "replay this visitor's
-		// journey", which costs unbounded storage and keeps a linkable trail.
-		// These answer where people arrive, where they leave, how many pages
-		// they read and how often they read only one, which is what the
-		// questions are usually actually about.
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_session_stats (
-				date date NOT NULL,
-				sessions int unsigned NOT NULL DEFAULT 0,
-				bounces int unsigned NOT NULL DEFAULT 0,
-				pageviews int unsigned NOT NULL DEFAULT 0,
-				PRIMARY KEY  (date)
-			) {$charset_collate};"
-		);
-
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_entry_exit_stats (
-				date date NOT NULL,
-				path_id int unsigned NOT NULL,
-				entries int unsigned NOT NULL DEFAULT 0,
-				exits int unsigned NOT NULL DEFAULT 0,
-				PRIMARY KEY  (date,path_id)
-			) {$charset_collate};"
-		);
-
-		// Working state only: the session currently open for each visitor.
-		// Rows are folded into the totals above and deleted once the session
-		// goes quiet, so this never accumulates history.
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_session_state (
-				date date NOT NULL,
-				visitor_hash char(32) NOT NULL,
-				entry_path_id int unsigned NOT NULL DEFAULT 0,
-				last_path_id int unsigned NOT NULL DEFAULT 0,
-				last_ts int unsigned NOT NULL DEFAULT 0,
-				pageviews int unsigned NOT NULL DEFAULT 0,
-				PRIMARY KEY  (date,visitor_hash),
-				KEY last_ts (last_ts)
-			) {$charset_collate};"
-		);
-
 		// What the bot filter rejected, by category. Every other analytics
 		// plugin throws this away, which leaves the site owner unable to check
 		// whether the filtering is doing anything. One row per day per

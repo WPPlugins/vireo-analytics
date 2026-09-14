@@ -31,8 +31,6 @@ final class Retention {
 		'va_404_stats',
 		'va_event_stats',
 		'va_bot_stats',
-		'va_session_stats',
-		'va_entry_exit_stats',
 	];
 
 	/**
@@ -82,7 +80,6 @@ final class Retention {
 		// that setting is about keeping stats, and letting it pin visitor-seen
 		// rows forever would grow the table without bound for no benefit.
 		$this->purge_visitor_seen();
-		$this->purge_session_state();
 
 		// 0 / negative means "never purge" — users selecting the "Never purge"
 		// preset save 0. Default/fallback is 730.
@@ -108,22 +105,6 @@ final class Retention {
 	/**
 	 * Drop visitor-dedupe rows the aggregator will never consult again.
 	 */
-	/**
-	 * Drop session working state left behind by visits that never went quiet
-	 * in a way the aggregator noticed, e.g. a site that stopped receiving
-	 * traffic mid-visit. Anything older than two days cannot still be open.
-	 */
-	private function purge_session_state(): void {
-		global $wpdb;
-		$table = $wpdb->prefix . 'va_session_state';
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
-		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
-			return;
-		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- maintenance delete
-		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE last_ts < %d', $table, time() - ( 2 * DAY_IN_SECONDS ) ) );
-	}
-
 	private function purge_visitor_seen(): void {
 		global $wpdb;
 

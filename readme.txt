@@ -4,7 +4,7 @@ Tags: analytics, statistics, privacy, gdpr, google-analytics-alternative
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.6.0
+Stable tag: 0.6.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -31,7 +31,8 @@ It's designed to be a drop-in replacement for Jetpack Stats or Google Analytics 
 * 404 tracking so you can spot broken inbound links.
 * Weekly email digest delivered to your inbox.
 * CSV export of any dashboard view.
-* One-click import from Koko Analytics and Jetpack Stats.
+* One-click import of your history from Koko Analytics, Jetpack Stats, Statify, WP Statistics, Burst Statistics, Independent Analytics and SlimStat, so switching does not mean starting at zero.
+* See what the AI assistants take against what they send back. ChatGPT, Claude, Gemini, Perplexity, Copilot and others are reported as their own traffic source, alongside how many pages their crawlers fetched and the ratio between the two. Works on history you already collected.
 * Bot filtering you can actually see. Crawlers, AI trainers, SEO tools, uptime monitors, link previews and headless browsers are sorted into categories and reported back to you, so you can check what was excluded instead of taking it on trust.
 * Catches automated browsers that lie about who they are. A headless browser can send any user agent it likes, so the tracker checks the flags the automation tools set on themselves.
 * Skips prefetched and prerendered pages, which the reader may never actually look at.
@@ -127,15 +128,17 @@ The importer is entirely optional. Sites that never run it never contact any thi
 1. Main dashboard overview with 30-day chart and top pages.
 2. Country breakdown with interactive world map.
 3. Settings page.
-4. One-click import banner for existing Koko Analytics or Jetpack Stats data.
+4. One-click import banner for history from another analytics plugin.
 5. Admin bar sparkline — traffic at a glance on every admin page.
 
 == Changelog ==
 
+= 0.6.1 =
+* Fixed: on sites also running Vireo Analytics Pro, 0.6.0 created a table that Pro already owns, with a different structure. Left in place it would have written malformed rows into Pro's entry and exit page data. The feature has been withdrawn from the free plugin, where it duplicated Pro to begin with. Sites without Pro were unaffected; no data is lost either way.
+
 = 0.6.0 =
 * Fixed: activating the plugin could fail with a fatal error when the daily salt rotation had not yet been scheduled, which included every fresh install and any site that was deactivated and reactivated. Introduced in 0.5.0.
 * New: see what the AI assistants take against what they send back. ChatGPT, Claude, Gemini, Perplexity, Copilot and others are reported as their own traffic source, next to how many pages their crawlers fetched, and the ratio between the two. Works on history you already collected.
-* New: visit shape. Where readers arrive, where they leave, how many pages they read, and how often they read one and left. Derived as daily totals, so the order of pages anyone read is never stored.
 * New: import your history from Statify, WP Statistics, Burst Statistics, Independent Analytics and SlimStat, joining the existing Koko Analytics and Jetpack Stats importers.
 * Improved: bot coverage goes from around thirty user-agent patterns to over eight hundred named crawlers, sorted into the same categories the dashboard already reports. AI crawler coverage roughly triples.
 
