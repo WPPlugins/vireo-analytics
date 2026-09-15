@@ -1,10 +1,10 @@
 === Vireo Analytics – Privacy-First WordPress Analytics ===
-Contributors: rebelcode, jeangalea
+Contributors: jeangalea
 Tags: analytics, statistics, privacy, gdpr, google-analytics-alternative
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.6.1
+Stable tag: 0.6.2
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -132,6 +132,15 @@ The importer is entirely optional. Sites that never run it never contact any thi
 5. Admin bar sparkline — traffic at a glance on every admin page.
 
 == Changelog ==
+
+= 0.6.2 =
+This release fixes a fault that could stop a site recording altogether, with nothing to show for it but a dashboard that stopped moving.
+
+* Fixed: one visit the database refused would fail the whole batch, and the retry left a file behind that the plugin then mistook for the buffer it was writing to. Visits kept being saved to it and never reached your reports. Any buffer left stranded this way is picked up and written when you update, so those visits come back.
+* Fixed: search terms and other text containing emoji could be cut in half mid-character, which produces text the database rejects. That is what set the above off. Text is now trimmed on character boundaries.
+* Fixed: when a batch failed partway, the part that had already been written stayed written, so retrying it counted some visits twice.
+* Fixed: the job that writes visits to the database was scheduled once, when the plugin was activated, and never checked again. If it went missing the site stopped recording permanently. It is now put back automatically.
+* Added: when the plugin cannot record, it says so in the admin and in the error log, rather than failing quietly.
 
 = 0.6.1 =
 * Fixed: on sites also running Vireo Analytics Pro, 0.6.0 created a table that Pro already owns, with a different structure. Left in place it would have written malformed rows into Pro's entry and exit page data. The feature has been withdrawn from the free plugin, where it duplicated Pro to begin with. Sites without Pro were unaffected; no data is lost either way.

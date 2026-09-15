@@ -2,11 +2,11 @@
 /**
  * Plugin Name: Vireo Analytics
  * Description: Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking.
- * Version: 0.6.1
+ * Version: 0.6.2
  * Requires at least: 6.9
  * Requires PHP: 7.4
- * Author: RebelCode
- * Author URI: https://rebelcode.com
+ * Author: Jean Galea
+ * Author URI: https://jeangalea.com
  * License: GPL-3.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-3.0.html
  * Text Domain: vireo-analytics
@@ -17,7 +17,7 @@ declare( strict_types=1 );
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'VIREO_VERSION', '0.6.1' );
+define( 'VIREO_VERSION', '0.6.2' );
 define( 'VIREO_FILE', __FILE__ );
 define( 'VIREO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'VIREO_URL', plugin_dir_url( __FILE__ ) );
@@ -185,6 +185,11 @@ function vireo_init(): void {
 	// Aggregator registers the cron hook + custom schedule; must instantiate
 	// on every request so WP finds the handler when the cron event fires.
 	VireoAnalytics\Aggregator::instance();
+
+	// ...and put the flush event back if it has gone missing. Has to come after
+	// the Aggregator, which is what registers the every-minute schedule that
+	// wp_schedule_event() validates against.
+	VireoAnalytics\Installer::ensure_cron();
 
 	// Salt_Manager registers the daily rotation cron handler. Same reasoning —
 	// the hook callback must be bound on every request.

@@ -34,6 +34,12 @@ final class Installer {
 			Salt_Manager::instance()->rotate();
 		}
 
+		// Pick up any buffer the old retry naming stranded on disk. Those hold
+		// real visits that nothing else will ever look at again.
+		if ( class_exists( Aggregator::class ) ) {
+			Aggregator::rescue_stranded_buffers();
+		}
+		self::schedule_cron();
 		update_option( 'vireo_db_version', VIREO_VERSION, false );
 	}
 
@@ -325,9 +331,34 @@ final class Installer {
 	 * Geo_Lookup, Salt_Manager, Email_Reports). This method only ensures the
 	 * events are scheduled.
 	 */
+	/**
+	 * Put the recurring jobs back if any of them have gone missing.
+	 *
+	 * These were scheduled once, at activation, and never looked at again. If
+	 * the flush event is lost afterwards — a deactivate that doesn't reactivate
+	 * cleanly, a migration, two requests racing to write the cron array — the
+	 * site stops recording for good, because nothing re-creates it and the
+	 * buffer has nowhere to drain. Two of six sites checked had lost exactly
+	 * this event, one of them for fifty days.
+	 *
+	 * Cheap enough for every request: wp_next_scheduled() reads the autoloaded
+	 * cron option, so the common case is an array lookup and nothing else.
+	 */
+	public static function ensure_cron(): void {
+		if ( wp_next_scheduled( 'vireo_flush_buffer' ) ) {
+			return;
+		}
+		if ( function_exists( 'wp_installing' ) && wp_installing() ) {
+			return;
+		}
+		self::schedule_cron();
+	}
+
 	private static function schedule_cron(): void {
 		if ( ! wp_next_scheduled( 'vireo_flush_buffer' ) ) {
-			wp_schedule_event( time(), 'vireo_every_minute', 'vireo_flush_buffer' );
+			// Round to the next whole minute so two requests healing at the
+			// same time land on one slot instead of creating two events.
+			wp_schedule_event( (int) ceil( time() / 60 ) * 60, 'vireo_every_minute', 'vireo_flush_buffer' );
 		}
 		if ( ! wp_next_scheduled( 'vireo_purge_ip_cache' ) ) {
 			wp_schedule_event( time(), 'daily', 'vireo_purge_ip_cache' );

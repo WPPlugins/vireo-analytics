@@ -46,7 +46,21 @@ final class Collector {
 			$filenames = scandir( $dir );
 			if ( is_array( $filenames ) ) {
 				foreach ( $filenames as $filename ) {
-					if ( str_starts_with( $filename, 'buffer-' ) && ! str_ends_with( $filename, '.busy' ) ) {
+					// Match the live buffer shape exactly: buffer-<32 hex>.csv.
+					//
+					// This used to accept anything starting with `buffer-` that
+					// did not end in `.busy`, which quietly adopted a failed
+					// snapshot as the live buffer. A snapshot the aggregator
+					// could not write is left as `buffer-….csv.<rand>.busy`,
+					// the replay pass renames it to `….busy.replay`, and that
+					// name satisfied both halves of the old test. New hits were
+					// then appended to a file nothing would ever write, run()
+					// renamed it to `.busy` again, replay renamed it to
+					// `.replay` again, and the name grew a suffix per cycle
+					// while the data never reached the database. Seen in the
+					// wild at ten stacked suffixes and six megabytes, five
+					// weeks after it started.
+					if ( 1 === preg_match( '/^buffer-[0-9a-f]{32}\.csv$/', $filename ) ) {
 						return "{$dir}/{$filename}";
 					}
 				}
@@ -54,6 +68,37 @@ final class Collector {
 		}
 
 		return sprintf( '%s/buffer-%s.csv', $dir, bin2hex( random_bytes( 16 ) ) );
+	}
+
+	/**
+	 * Trim text to a byte budget without leaving a broken character behind.
+	 *
+	 * This used to be a plain substr(), which cuts at a byte offset and will
+	 * happily split a multi-byte character in half. The result is not valid
+	 * UTF-8, MySQL rejects the row outright, and because the aggregator treats
+	 * any failed write as a failed batch the whole snapshot is retried forever.
+	 * That is how five weeks of traffic was lost on a live site: search-spam
+	 * bots submitting emoji, landing exactly on the 100-byte boundary.
+	 *
+	 * Anything still malformed after the cut is dropped rather than passed on,
+	 * because the alternative is one bad byte costing every record behind it.
+	 */
+	private static function clip( string $value, int $bytes ): string {
+		if ( '' === $value ) {
+			return '';
+		}
+
+		$value = function_exists( 'mb_strcut' )
+			? mb_strcut( $value, 0, $bytes, 'UTF-8' )
+			: substr( $value, 0, $bytes );
+
+		if ( 1 !== preg_match( '//u', $value ) ) {
+			$value = function_exists( 'mb_convert_encoding' )
+				? mb_convert_encoding( $value, 'UTF-8', 'UTF-8' )
+				: (string) preg_replace( '/[^\x00-\x7F]/', '', $value );
+		}
+
+		return $value;
 	}
 
 	/**
@@ -99,8 +144,8 @@ final class Collector {
 			'e',
 			(int) ( $event['ts'] ?? time() ),
 			(string) ( $event['visitor_hash'] ?? '' ),
-			substr( $name, 0, 100 ),
-			substr( (string) ( $event['value'] ?? '' ), 0, 100 ),
+			self::clip( $name, 100 ),
+			self::clip( (string) ( $event['value'] ?? '' ), 100 ),
 		];
 
 		return self::append_line( $line );
@@ -110,12 +155,12 @@ final class Collector {
 		$line = [
 			'p',
 			(int) ( $pageview['ts'] ?? time() ),
-			substr( (string) ( $pageview['path'] ?? '' ), 0, 500 ),
+			self::clip( (string) ( $pageview['path'] ?? '' ), 500 ),
 			(int) ( $pageview['post_id'] ?? 0 ),
 			! empty( $pageview['new_visitor'] ) ? 1 : 0,
 			! empty( $pageview['unique_pageview'] ) ? 1 : 0,
-			substr( (string) ( $pageview['referrer'] ?? '' ), 0, 500 ),
-			substr( (string) ( $pageview['ua'] ?? '' ), 0, 500 ),
+			self::clip( (string) ( $pageview['referrer'] ?? '' ), 500 ),
+			self::clip( (string) ( $pageview['ua'] ?? '' ), 500 ),
 			(string) ( $pageview['ip'] ?? '' ),
 			(string) ( $pageview['visitor_hash'] ?? '' ),
 			// Country from the host, when the host knows it. Only meaningful at
@@ -145,7 +190,7 @@ final class Collector {
 			[
 				'b',
 				(int) ( $bot['ts'] ?? time() ),
-				substr( (string) ( $bot['category'] ?? 'other' ), 0, 32 ),
+				self::clip( (string) ( $bot['category'] ?? 'other' ), 32 ),
 			]
 		);
 	}
