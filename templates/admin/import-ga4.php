@@ -1,6 +1,6 @@
 <?php
 /**
- * Import from Google Analytics 4 — page template.
+ * Import from Google Analytics 4 page template.
  *
  * Expected in scope:
  *   $importer           GA4_Importer
@@ -43,14 +43,20 @@ $property_val = $saved['property_id'] ?? '';
 
 		<details class="va-import-help">
 			<summary><?php esc_html_e( 'How to get the key file', 'vireo-analytics' ); ?></summary>
+			<p><strong><?php esc_html_e( 'In Google Cloud Console', 'vireo-analytics' ); ?></strong> (console.cloud.google.com)</p>
 			<ol>
-				<li><?php esc_html_e( 'In Google Cloud Console, create a project and enable the Google Analytics Data API.', 'vireo-analytics' ); ?></li>
-				<li><?php esc_html_e( 'Create a service account, then add a key to it and choose JSON. The file downloads once.', 'vireo-analytics' ); ?></li>
-				<li><?php esc_html_e( 'In Google Analytics, open Admin, then Property access management, and give that service account address Viewer access.', 'vireo-analytics' ); ?></li>
-				<li><?php esc_html_e( 'Your property ID is the number under Admin, then Property details.', 'vireo-analytics' ); ?></li>
+				<li><?php esc_html_e( 'Create a project, or open one you already have.', 'vireo-analytics' ); ?></li>
+				<li><?php esc_html_e( 'Under APIs and services, enable the Google Analytics Data API. The plain Analytics API is a different one and will not work.', 'vireo-analytics' ); ?></li>
+				<li><?php esc_html_e( 'Under IAM and admin, then Service accounts, create a service account. Its address ends in .iam.gserviceaccount.com, and you need that address for the next part.', 'vireo-analytics' ); ?></li>
+				<li><?php esc_html_e( 'Open the service account, go to Keys, add a key, and choose JSON. The file downloads once and Google will not give it to you again.', 'vireo-analytics' ); ?></li>
+			</ol>
+			<p><strong><?php esc_html_e( 'In Google Analytics', 'vireo-analytics' ); ?></strong> (analytics.google.com)</p>
+			<ol start="5">
+				<li><?php esc_html_e( 'Open Admin, then Property access management, and add the service account address with Viewer access. Grant it on the property you want to import, not on the account.', 'vireo-analytics' ); ?></li>
+				<li><?php esc_html_e( 'Your property ID is the number under Admin, then Property details. It is digits only, not the G- measurement ID.', 'vireo-analytics' ); ?></li>
 			</ol>
 			<p>
-				<?php esc_html_e( 'The key stays in your database and is only used to ask Google for your own data. It is never sent anywhere else.', 'vireo-analytics' ); ?>
+				<?php esc_html_e( 'Then open the downloaded file in a text editor and paste all of it, braces included, into the box below. The key stays in your database and is only used to ask Google for your own data. It is never sent anywhere else.', 'vireo-analytics' ); ?>
 			</p>
 		</details>
 
@@ -90,8 +96,46 @@ $property_val = $saved['property_id'] ?? '';
 			</p>
 
 			<p class="va-import-warning">
-				<?php esc_html_e( 'Importing the same dates twice adds the numbers twice. If a run stops partway, narrow the range to what is missing rather than starting again from the beginning.', 'vireo-analytics' ); ?>
+				<?php esc_html_e( 'Importing the same dates twice adds the numbers twice, and that cannot be undone. If a run stops partway, narrow the range to what is missing rather than starting again from the beginning.', 'vireo-analytics' ); ?>
 			</p>
+
+			<?php
+			$va_ga4_history = \VireoAnalytics\Import_History::all( 'ga4' );
+			if ( ! empty( $va_ga4_history ) ) :
+				?>
+				<div class="va-import-history">
+					<p><strong><?php esc_html_e( 'Already imported', 'vireo-analytics' ); ?></strong></p>
+					<ul>
+						<?php foreach ( array_slice( $va_ga4_history, 0, 5 ) as $va_ga4_run ) : ?>
+							<li>
+								<?php
+								if ( '' !== $va_ga4_run['start'] && '' !== $va_ga4_run['end'] ) {
+									printf(
+										/* translators: 1: start date, 2: end date, 3: how long ago the import ran */
+										esc_html__( '%1$s to %2$s, imported %3$s ago', 'vireo-analytics' ),
+										esc_html( $va_ga4_run['start'] ),
+										esc_html( $va_ga4_run['end'] ),
+										esc_html( human_time_diff( $va_ga4_run['at'] ) )
+									);
+								} else {
+									printf(
+										/* translators: %s: how long ago the import ran */
+										esc_html__( 'Imported %s ago', 'vireo-analytics' ),
+										esc_html( human_time_diff( $va_ga4_run['at'] ) )
+									);
+								}
+								?>
+							</li>
+						<?php endforeach; ?>
+					</ul>
+					<p>
+						<label>
+							<input type="checkbox" name="confirm_overlap" value="1" />
+							<?php esc_html_e( 'Import these dates again anyway, adding to what is already stored.', 'vireo-analytics' ); ?>
+						</label>
+					</p>
+				</div>
+			<?php endif; ?>
 
 			<p>
 				<button type="submit" class="button button-primary" id="va-import-start" <?php disabled( ! $is_available ); ?>>
@@ -104,7 +148,9 @@ $property_val = $saved['property_id'] ?? '';
 		</form>
 
 		<div id="va-import-progress" class="va-import-progress" hidden>
-			<div class="va-import-progress-bar">
+			<div class="va-import-progress-bar" id="va-import-progress-bar" role="progressbar"
+				aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+				aria-label="<?php esc_attr_e( 'Import progress', 'vireo-analytics' ); ?>">
 				<div class="va-import-progress-fill" id="va-import-progress-fill"></div>
 			</div>
 			<p class="va-import-progress-text">
@@ -113,7 +159,7 @@ $property_val = $saved['property_id'] ?? '';
 			</p>
 		</div>
 
-		<div id="va-import-result" class="va-import-result" hidden></div>
+		<div id="va-import-result" class="va-import-result" role="status" aria-live="polite" hidden></div>
 
 		<?php if ( $has_key ) : ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="va-import-forget">

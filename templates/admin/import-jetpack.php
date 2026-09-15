@@ -113,7 +113,9 @@ $end_val   = '' !== $saved['date_end'] ? $saved['date_end'] : $default_end;
 		</form>
 
 		<div id="va-import-progress" class="va-import-progress" <?php echo $running ? '' : 'hidden'; ?>>
-			<div class="va-import-progress-bar">
+			<div class="va-import-progress-bar" id="va-import-progress-bar" role="progressbar"
+				aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+				aria-label="<?php esc_attr_e( 'Import progress', 'vireo-analytics' ); ?>">
 				<div class="va-import-progress-fill" id="va-import-progress-fill"></div>
 			</div>
 			<div class="va-import-progress-text">
@@ -122,6 +124,6 @@ $end_val   = '' !== $saved['date_end'] ? $saved['date_end'] : $default_end;
 			</div>
 		</div>
 
-		<div id="va-import-result" class="va-import-result" hidden></div>
+		<div id="va-import-result" class="va-import-result" role="status" aria-live="polite" hidden></div>
 	</div>
 </div>

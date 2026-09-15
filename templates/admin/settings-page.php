@@ -309,7 +309,7 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 		$tz_label = function_exists( 'wp_timezone_string' ) ? wp_timezone_string() : 'UTC';
 		?>
 		<h2 class="va-section-title"><?php esc_html_e( 'Weekly email digest', 'vireo-analytics' ); ?></h2>
-		<p class="description"><?php esc_html_e( 'A plain, data-only snapshot of the last seven days — top pages, referrers, and country mix. No LLM, no external calls.', 'vireo-analytics' ); ?></p>
+		<p class="description"><?php esc_html_e( 'A plain, data-only snapshot of the last seven days: top pages, referrers, and country mix. No LLM, no external calls.', 'vireo-analytics' ); ?></p>
 		<table class="form-table" role="presentation">
 			<tr>
 				<th scope="row"><?php esc_html_e( 'Enable', 'vireo-analytics' ); ?></th>
@@ -391,6 +391,23 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 	<p class="description">
 		<?php esc_html_e( 'Brings in the searches people ran before they arrived. Google strips the query from the referrer, so this is the only place it exists. Uses the same kind of service account key as the Analytics importer, with read-only access.', 'vireo-analytics' ); ?>
 	</p>
+
+	<details class="va-setup-help">
+		<summary><?php esc_html_e( 'How to get the key file', 'vireo-analytics' ); ?></summary>
+		<p><strong><?php esc_html_e( 'In Google Cloud Console', 'vireo-analytics' ); ?></strong> (console.cloud.google.com)</p>
+		<ol>
+			<li><?php esc_html_e( 'Create a project, or open one you already have.', 'vireo-analytics' ); ?></li>
+			<li><?php esc_html_e( 'Under APIs and services, enable the Google Search Console API.', 'vireo-analytics' ); ?></li>
+			<li><?php esc_html_e( 'Under IAM and admin, then Service accounts, create a service account. Its address ends in .iam.gserviceaccount.com. You need that address for the next part.', 'vireo-analytics' ); ?></li>
+			<li><?php esc_html_e( 'Open the service account, go to Keys, add a key, and choose JSON. The file downloads once and Google will not give it to you again.', 'vireo-analytics' ); ?></li>
+		</ol>
+		<p><strong><?php esc_html_e( 'In Search Console', 'vireo-analytics' ); ?></strong> (search.google.com/search-console)</p>
+		<ol start="5">
+			<li><?php esc_html_e( 'Open Settings, then Users and permissions, and add the service account address with Restricted access.', 'vireo-analytics' ); ?></li>
+			<li><?php esc_html_e( 'Copy the property exactly as Search Console lists it. A domain property looks like sc-domain:example.com. A URL-prefix property is the full address including https:// and any trailing slash. The two are different properties and the wrong one returns nothing.', 'vireo-analytics' ); ?></li>
+		</ol>
+		<p><?php esc_html_e( 'Then open the downloaded file in a text editor and paste all of it, braces included, into the box below.', 'vireo-analytics' ); ?></p>
+	</details>
 
 	<?php if ( $va_gsc_on && ! empty( $va_gsc_state['error'] ) ) : ?>
 		<div class="notice notice-warning inline">
@@ -537,7 +554,7 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 
 	<h2 class="va-section-title"><?php esc_html_e( 'Export CSV', 'vireo-analytics' ); ?></h2>
 	<p class="description">
-		<?php esc_html_e( 'Download your analytics as CSV for the last 30 days. Streams directly — no external service, nothing leaves your server.', 'vireo-analytics' ); ?>
+		<?php esc_html_e( 'Download your analytics as CSV for the last 30 days. Streams directly, so no external service sees it and nothing leaves your server.', 'vireo-analytics' ); ?>
 	</p>
 	<?php
 	$csv_end   = gmdate( 'Y-m-d', strtotime( '-1 day' ) );

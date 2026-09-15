@@ -41,21 +41,113 @@ final class Salt_Manager {
 	 * @return array{current:string, previous:string, date:string}
 	 */
 	public function get_salts(): array {
-		$bundle = get_option( self::OPTION );
-		if (
-			! is_array( $bundle )
-			|| empty( $bundle['current'] )
-			|| empty( $bundle['date'] )
-			|| $bundle['date'] !== vireo_bucket_date()
-		) {
-			$bundle = $this->rotate();
-		}
+		$today     = vireo_bucket_date();
+		$yesterday = gmdate( 'Y-m-d', strtotime( $today . ' -1 day' ) );
 
 		return [
-			'current'  => isset( $bundle['current'] ) ? (string) $bundle['current'] : '',
-			'previous' => isset( $bundle['previous'] ) ? (string) $bundle['previous'] : '',
-			'date'     => isset( $bundle['date'] ) ? (string) $bundle['date'] : vireo_bucket_date(),
+			'current'  => $this->salt_for( $today ),
+			// Never minted on demand. If yesterday has no salt the site was not
+			// recording then, and inventing one now would not dedupe anything.
+			'previous' => (string) get_option( self::day_option( $yesterday ), '' ),
+			'date'     => $today,
 		];
+	}
+
+	private static function day_option( string $date ): string {
+		return self::OPTION . '_' . $date;
+	}
+
+	/**
+	 * The salt for one date, minting it once across every concurrent request.
+	 *
+	 * Rotation used to be a read, a generate and a write. Around the day
+	 * boundary several first-requests could each find the bundle stale, each
+	 * generate a different salt and each write it, and each then hashed its own
+	 * visitor with the salt it had just invented. Only the last write survived,
+	 * so the others hashed under a salt nobody stored and those visitors were
+	 * counted again as new.
+	 *
+	 * The claim is now a single INSERT against the unique index on
+	 * option_name, so exactly one request creates the row and everyone else
+	 * reads what that one wrote. add_option() cannot do this: core implements
+	 * it as INSERT ... ON DUPLICATE KEY UPDATE option_value = VALUES(...),
+	 * which overwrites rather than refusing.
+	 */
+	private function salt_for( string $date ): string {
+		$key = self::day_option( $date );
+
+		$existing = (string) get_option( $key, '' );
+		if ( '' !== $existing ) {
+			return $existing;
+		}
+
+		// Reached at most once a day. If this site is mid-upgrade and still has
+		// the old single-bundle option, adopt its salt for the day it belongs
+		// to rather than minting a second one and recounting everyone already
+		// seen today.
+		$this->migrate_legacy_bundle();
+
+		$existing = (string) get_option( $key, '' );
+		if ( '' !== $existing ) {
+			return $existing;
+		}
+
+		global $wpdb;
+
+		$candidate = bin2hex( random_bytes( 24 ) );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic claim; add_option() upserts and cannot express this
+		$claimed = $wpdb->query(
+			$wpdb->prepare(
+				"INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
+				$key,
+				$candidate
+			)
+		);
+
+		if ( 1 === (int) $claimed ) {
+			$this->prune( $date );
+			return $candidate;
+		}
+
+		// Someone else claimed it. Their row is committed, so read it rather
+		// than trusting a cache entry written before the insert landed.
+		wp_cache_delete( $key, 'options' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- must bypass the cache, see above
+		$stored = (string) $wpdb->get_var(
+			$wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", $key )
+		);
+
+		// If the row still cannot be read the database is refusing writes, and
+		// returning the candidate keeps this one request hashing consistently.
+		return '' !== $stored ? $stored : $candidate;
+	}
+
+	/**
+	 * Drop salts older than yesterday.
+	 *
+	 * Keeping them would undo the point of rotating: once a day's salt is gone
+	 * its hashes cannot be recomputed from an IP, even by someone holding the
+	 * database.
+	 */
+	private function prune( string $today ): void {
+		global $wpdb;
+
+		$keep = [ self::day_option( $today ), self::day_option( gmdate( 'Y-m-d', strtotime( $today . ' -1 day' ) ) ) ];
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- both placeholders are bound below
+		$stale = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s AND option_name NOT IN (%s, %s)",
+				$wpdb->esc_like( self::OPTION . '_' ) . '%',
+				$keep[0],
+				$keep[1]
+			)
+		);
+
+		foreach ( (array) $stale as $name ) {
+			delete_option( (string) $name );
+		}
 	}
 
 	/**
@@ -65,25 +157,45 @@ final class Salt_Manager {
 	 * @return array{current:string, previous:string, date:string}
 	 */
 	public function rotate(): array {
-		$existing = get_option( self::OPTION, [] );
-		$existing = is_array( $existing ) ? $existing : [];
+		// Kept for the daily cron hook. Minting today's salt ahead of the first
+		// beacon also prunes anything older than yesterday. random_bytes()
+		// rather than wp_generate_password(): the first beacon after the day
+		// flips reaches the SHORTINIT endpoint, where pluggable.php is never
+		// loaded. This is an HMAC key, so 48 hex characters is at least as
+		// strong as the password it replaces.
+		return $this->get_salts();
+	}
 
-		$bundle = [
-			// random_bytes(), not wp_generate_password(): rotation happens
-			// lazily on the first beacon after the site-timezone day flips, and
-			// that beacon reaches the SHORTINIT endpoint where pluggable.php is
-			// never loaded. This is an HMAC key, so 48 hex chars is at least as
-			// strong as the password it replaces.
-			'current'  => bin2hex( random_bytes( 24 ) ),
-			'previous' => (string) ( $existing['current'] ?? '' ),
-			'date'     => vireo_bucket_date(),
-		];
+	/**
+	 * Carry a pre-existing bundle over to the per-day key once.
+	 *
+	 * Without this, upgrading mid-day would mint a fresh salt for a day that
+	 * already had one, and every visitor already seen that day would be counted
+	 * a second time.
+	 */
+	private function migrate_legacy_bundle(): void {
+		$bundle = get_option( self::OPTION );
+		if ( ! is_array( $bundle ) || empty( $bundle['current'] ) || empty( $bundle['date'] ) ) {
+			return;
+		}
 
-		// autoload=false — the tracker reads this option directly through
-		// get_salts(); there is no on-disk mirror.
-		update_option( self::OPTION, $bundle, false );
+		global $wpdb;
 
-		return $bundle;
+		foreach ( [ 'current' => (string) $bundle['date'], 'previous' => gmdate( 'Y-m-d', strtotime( (string) $bundle['date'] . ' -1 day' ) ) ] as $slot => $date ) {
+			if ( empty( $bundle[ $slot ] ) ) {
+				continue;
+			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- one-time migration, must not overwrite a claim
+			$wpdb->query(
+				$wpdb->prepare(
+					"INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
+					self::day_option( $date ),
+					(string) $bundle[ $slot ]
+				)
+			);
+		}
+
+		delete_option( self::OPTION );
 	}
 
 	/**

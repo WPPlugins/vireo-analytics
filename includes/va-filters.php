@@ -260,40 +260,121 @@ function vireo_classify_source( string $referrer ): array {
 }
 
 /**
+ * Networks whose forwarding headers are believed, when the connection
+ * actually came from one of them.
+ *
+ * Loopback and the private ranges cover a front-end on the same host or on
+ * the same LAN. The Cloudflare ranges are included because a Cloudflare-fronted
+ * site sees an edge address in REMOTE_ADDR, and without them every visitor
+ * would collapse onto a handful of edge IPs: the per-address rate limit would
+ * then throttle the site's own recording rather than an abuser.
+ *
+ * Override with the `vireo_trusted_proxies` filter to name your own, for
+ * instance a load balancer that is not on a private range.
+ *
+ * @return array<int,string> CIDRs and bare addresses.
+ */
+function vireo_trusted_proxies(): array {
+	$defaults = [
+		'127.0.0.0/8',
+		'::1/128',
+		'10.0.0.0/8',
+		'172.16.0.0/12',
+		'192.168.0.0/16',
+		'169.254.0.0/16',
+		'fc00::/7',
+		'fe80::/10',
+		// Cloudflare, from cloudflare.com/ips as of 2026-09-15.
+		'173.245.48.0/20',
+		'103.21.244.0/22',
+		'103.22.200.0/22',
+		'103.31.4.0/22',
+		'141.101.64.0/18',
+		'108.162.192.0/18',
+		'190.93.240.0/20',
+		'188.114.96.0/20',
+		'197.234.240.0/22',
+		'198.41.128.0/17',
+		'162.158.0.0/15',
+		'104.16.0.0/13',
+		'104.24.0.0/14',
+		'172.64.0.0/13',
+		'131.0.72.0/22',
+		'2400:cb00::/32',
+		'2606:4700::/32',
+		'2803:f800::/32',
+		'2405:b500::/32',
+		'2405:8100::/32',
+		'2a06:98c0::/29',
+		'2c0f:f248::/32',
+	];
+
+	return (array) apply_filters( 'vireo_trusted_proxies', $defaults );
+}
+
+/**
  * Resolve the client's IP. Defaults to REMOTE_ADDR only.
  *
- * Sites sitting behind a trusted reverse proxy (Cloudflare, an nginx
- * front-end, a load balancer) should opt in to proxy-header trust:
+ * Sites behind a reverse proxy (Cloudflare, an nginx front-end, a load
+ * balancer) opt in to proxy-header trust:
  *
  *     add_filter( 'vireo_trust_proxy_headers', '__return_true' );
  *
- * Trusting these headers on a host that *isn't* behind a known proxy is
- * a vulnerability — any visitor can send CF-Connecting-IP / X-Forwarded-For
- * with an arbitrary value and impersonate any IP, bypassing exclusion
- * rules and skewing visitor uniqueness counts. The default is intentionally
- * the safe one even though it under-attributes on Cloudflare-fronted sites.
+ * Opting in used to mean believing the first syntactically valid address in
+ * CF-Connecting-IP, X-Forwarded-For or X-Real-IP, whoever sent it. Any visitor
+ * could then forge a header and claim to be any address, which bypasses the
+ * per-address rate limit and the excluded-IP rules and manufactures a fresh
+ * visitor identity on demand. The headers are now read only when the
+ * connection itself arrived from a network in vireo_trusted_proxies().
+ *
+ * X-Forwarded-For is a chain appended to by each hop, so it is walked from the
+ * nearest hop backwards, skipping addresses that are themselves trusted
+ * proxies. The first address that is not one of ours is the client. Reading it
+ * left to right would return whatever the client put there first.
  */
 function vireo_get_client_ip( ?array $headers = null ): string {
-	$headers     = $headers ?? $_SERVER;
-	$trust_proxy = (bool) apply_filters( 'vireo_trust_proxy_headers', false );
+	$headers = $headers ?? $_SERVER;
 
-	if ( $trust_proxy ) {
-		foreach ( [ 'HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP' ] as $key ) {
-			if ( empty( $headers[ $key ] ) ) {
-				continue;
-			}
-			// X-Forwarded-For may be a comma list; take the first valid IP.
-			$candidates = array_map( 'trim', explode( ',', (string) $headers[ $key ] ) );
-			foreach ( $candidates as $candidate ) {
-				if ( filter_var( $candidate, FILTER_VALIDATE_IP ) ) {
-					return $candidate;
-				}
-			}
+	$remote = isset( $headers['REMOTE_ADDR'] ) ? trim( (string) $headers['REMOTE_ADDR'] ) : '';
+	$remote = filter_var( $remote, FILTER_VALIDATE_IP ) ? $remote : '';
+
+	if ( ! (bool) apply_filters( 'vireo_trust_proxy_headers', false ) ) {
+		return $remote;
+	}
+
+	$trusted = vireo_trusted_proxies();
+
+	// The hop that actually connected has to be one we put there.
+	if ( '' === $remote || ! vireo_ip_matches_rules( $remote, $trusted ) ) {
+		return $remote;
+	}
+
+	// Single-value headers set by the edge itself.
+	foreach ( [ 'HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP' ] as $key ) {
+		if ( empty( $headers[ $key ] ) ) {
+			continue;
+		}
+		$candidate = trim( (string) $headers[ $key ] );
+		if ( filter_var( $candidate, FILTER_VALIDATE_IP ) ) {
+			return $candidate;
 		}
 	}
 
-	$remote = isset( $headers['REMOTE_ADDR'] ) ? trim( (string) $headers['REMOTE_ADDR'] ) : '';
-	return filter_var( $remote, FILTER_VALIDATE_IP ) ? $remote : '';
+	if ( ! empty( $headers['HTTP_X_FORWARDED_FOR'] ) ) {
+		$chain = array_map( 'trim', explode( ',', (string) $headers['HTTP_X_FORWARDED_FOR'] ) );
+		for ( $i = count( $chain ) - 1; $i >= 0; $i-- ) {
+			$candidate = $chain[ $i ];
+			if ( ! filter_var( $candidate, FILTER_VALIDATE_IP ) ) {
+				continue;
+			}
+			if ( vireo_ip_matches_rules( $candidate, $trusted ) ) {
+				continue;
+			}
+			return $candidate;
+		}
+	}
+
+	return $remote;
 }
 
 /**

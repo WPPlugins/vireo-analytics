@@ -198,6 +198,7 @@ final class Import_Controller {
 			'startBtnId'      => 'va-import-start',
 			'cancelBtnId'     => 'va-import-cancel',
 			'progressId'      => 'va-import-progress',
+			'progressBarId'   => 'va-import-progress-bar',
 			'progressFillId'  => 'va-import-progress-fill',
 			'progressLabelId' => 'va-import-progress-label',
 			'progressPctId'   => 'va-import-progress-pct',
@@ -422,6 +423,26 @@ final class Import_Controller {
 			exit;
 		}
 
+		// Imported figures are added to what is already stored, so a range that
+		// overlaps one already brought in counts those days twice, with no way
+		// to take it back afterwards. Say which run overlaps and make the person
+		// confirm rather than discovering it in the totals.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above
+		$confirmed = ! empty( $_POST['confirm_overlap'] );
+		$overlaps  = Import_History::overlapping( 'ga4', $date_start, $date_end );
+
+		if ( ! empty( $overlaps ) && ! $confirmed ) {
+			self::set_flash(
+				sprintf(
+					/* translators: %s: list of date ranges already imported */
+					__( 'You have already imported Google Analytics data covering %s. Importing it again adds those numbers on top of the ones already stored, and that cannot be undone. Narrow the dates to what is missing, or tick the box to import anyway.', 'vireo-analytics' ),
+					Import_History::describe( $overlaps )
+				)
+			);
+			wp_safe_redirect( add_query_arg( 'overlap', '1', $redirect ) );
+			exit;
+		}
+
 		$importer->save_params(
 			[
 				'key_json'    => $key_json,
@@ -553,6 +574,19 @@ final class Import_Controller {
 			}
 		}
 
+		// Captured before the run, because an importer clears its stored
+		// parameters when it finishes and the range would be gone by the time
+		// there is something to record.
+		$range = [ 'start' => '', 'end' => '' ];
+		if ( isset( $params['date_start'] ) || isset( $params['date_end'] ) ) {
+			$range['start'] = sanitize_text_field( (string) ( $params['date_start'] ?? '' ) );
+			$range['end']   = sanitize_text_field( (string) ( $params['date_end'] ?? '' ) );
+		} elseif ( method_exists( $importer, 'get_saved_params' ) ) {
+			$saved          = (array) $importer->get_saved_params();
+			$range['start'] = sanitize_text_field( (string) ( $saved['date_start'] ?? '' ) );
+			$range['end']   = sanitize_text_field( (string) ( $saved['date_end'] ?? '' ) );
+		}
+
 		// The offset comes from the browser and the importer's upserts are
 		// additive, so replaying a chunk adds its numbers a second time. That's a
 		// live risk: the client retries on a dropped response, and the response
@@ -615,6 +649,7 @@ final class Import_Controller {
 
 		if ( ! empty( $result['done'] ) ) {
 			delete_option( $ledger_key );
+			Import_History::record( $slug, $range['start'], $range['end'] );
 		}
 
 		wp_send_json_success( $result );

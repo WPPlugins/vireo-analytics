@@ -46,6 +46,9 @@ final class Aggregator {
 	/** Where a stalled aggregator is recorded so someone can actually see it. */
 	public const STALL_OPTION = 'vireo_aggregator_stall';
 
+	/** Live buffers drained in one tick. Bounded so a backlog cannot run the cron past its timeout. */
+	private const MAX_BUFFERS_PER_RUN = 20;
+
 	private static ?Aggregator $instance = null;
 
 	/** @var array<string, object{pageviews:int, visitors:int}> date => counts */
@@ -147,24 +150,49 @@ final class Aggregator {
 		// than leaving them to rot in uploads.
 		$this->replay_abandoned_snapshots();
 
-		$live_buffer = Collector::buffer_filename();
-		if ( ! is_file( $live_buffer ) ) {
+		// Usually one file. Two requests that both find no live buffer will each
+		// mint one, and draining only the first lets a burst create them faster
+		// than they are drained, with each new file carrying its own size
+		// allowance.
+		$live_buffers = Collector::live_buffers();
+		if ( empty( $live_buffers ) ) {
 			return;
 		}
 
-		// Swap the live buffer out of the way so new pageviews land in a fresh
-		// file while we process this snapshot. rename() is atomic on POSIX (unlike
-		// WP_Filesystem::move()), so concurrent writers can't interleave with our
-		// read. The name is unique per run so two overlapping crons can never
-		// fight over the same snapshot.
-		$snapshot = self::snapshot_name( $live_buffer, 1 );
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename,Generic.PHP.NoSilencedErrors.Discouraged -- benign on race; we just skip this tick
-		if ( ! @rename( $live_buffer, $snapshot ) ) {
-			self::record_stall( 'could not rename the live buffer for processing', $live_buffer );
-			return;
+		$drained = 0;
+		$ok      = false;
+
+		foreach ( $live_buffers as $live_buffer ) {
+			if ( $drained >= self::MAX_BUFFERS_PER_RUN ) {
+				// The rest keep until the next tick rather than running this one
+				// past the cron timeout and leaving snapshots half-written.
+				break;
+			}
+
+			if ( ! is_file( $live_buffer ) ) {
+				continue;
+			}
+
+			// Swap the live buffer out of the way so new pageviews land in a fresh
+			// file while we process this snapshot. rename() is atomic on POSIX (unlike
+			// WP_Filesystem::move()), so concurrent writers can't interleave with our
+			// read. The name is unique per run so two overlapping crons can never
+			// fight over the same snapshot.
+			$snapshot = self::snapshot_name( $live_buffer, 1 );
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename,Generic.PHP.NoSilencedErrors.Discouraged -- benign on race; we just skip this tick
+			if ( ! @rename( $live_buffer, $snapshot ) ) {
+				self::record_stall( 'could not rename the live buffer for processing', $live_buffer );
+				continue;
+			}
+
+			$drained++;
+
+			if ( $this->process_snapshot( $snapshot ) ) {
+				$ok = true;
+			}
 		}
 
-		if ( $this->process_snapshot( $snapshot ) ) {
+		if ( $ok ) {
 			self::clear_stall();
 		}
 	}

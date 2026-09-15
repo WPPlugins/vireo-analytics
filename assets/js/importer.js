@@ -37,9 +37,16 @@
 		var fill = byId( cfg.progressFillId );
 		var pctEl = byId( cfg.progressPctId );
 		var labelEl = byId( cfg.progressLabelId );
+		var bar = byId( cfg.progressBarId );
 		if ( fill ) fill.style.width = pct + '%';
 		if ( pctEl ) pctEl.textContent = pct + '%';
 		if ( labelEl ) labelEl.textContent = label || '';
+		// A width alone tells a screen reader nothing; aria-valuenow is what it
+		// reads, so it has to move with the fill.
+		if ( bar ) {
+			bar.setAttribute( 'aria-valuenow', String( pct ) );
+			bar.setAttribute( 'aria-valuetext', pct + '% ' + ( label || '' ) );
+		}
 	}
 
 	function showResult( cfg, kind, message ) {
@@ -51,9 +58,18 @@
 			el.removeChild( el.firstChild );
 		}
 		el.className = 'va-import-result va-import-result--' + kind;
+		// An error has to interrupt; a success can wait for a pause.
+		el.setAttribute( 'role', 'error' === kind ? 'alert' : 'status' );
+		el.setAttribute( 'aria-live', 'error' === kind ? 'assertive' : 'polite' );
 		var p = document.createElement( 'p' );
 		p.textContent = message;
 		el.appendChild( p );
+		// Send focus to the outcome so a keyboard or screen-reader user lands on
+		// it rather than back at the top of the form.
+		if ( 'function' === typeof el.focus ) {
+			el.setAttribute( 'tabindex', '-1' );
+			el.focus();
+		}
 	}
 
 	function showFooter( cfg ) {

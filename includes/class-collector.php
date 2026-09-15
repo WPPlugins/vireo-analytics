@@ -71,6 +71,92 @@ final class Collector {
 	}
 
 	/**
+	 * Every file currently matching the live-buffer shape, oldest first.
+	 *
+	 * Normally there is one. There can be more: buffer_filename() reuses an
+	 * existing live buffer when it finds one, but two requests that both find
+	 * none will each mint a name, and both are then live. The aggregator drains
+	 * all of them rather than the first, or a burst can create buffers faster
+	 * than one-per-minute drains them.
+	 *
+	 * @return array<int,string> Absolute paths.
+	 */
+	public static function live_buffers(): array {
+		$dir = self::upload_dir();
+		if ( ! is_dir( $dir ) ) {
+			return [];
+		}
+
+		$filenames = scandir( $dir );
+		if ( ! is_array( $filenames ) ) {
+			return [];
+		}
+
+		$out = [];
+		foreach ( $filenames as $filename ) {
+			if ( 1 === preg_match( '/^buffer-[0-9a-f]{32}\.csv$/', $filename ) ) {
+				$out[] = "{$dir}/{$filename}";
+			}
+		}
+
+		usort(
+			$out,
+			static function ( string $a, string $b ): int {
+				return ( @filemtime( $a ) ?: 0 ) <=> ( @filemtime( $b ) ?: 0 ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged -- a vanished file sorts first and is skipped later
+			}
+		);
+
+		return $out;
+	}
+
+	/**
+	 * Bytes currently held by everything in the buffer directory.
+	 *
+	 * The per-file cap alone does not bound disk use: each new live buffer
+	 * carries its own allowance, and snapshots and parked `.failed` files sit
+	 * alongside them. Measured once per request.
+	 */
+	public static function dir_bytes(): int {
+		static $cached = null;
+		if ( null !== $cached ) {
+			return $cached;
+		}
+
+		$dir = self::upload_dir();
+		if ( ! is_dir( $dir ) ) {
+			$cached = 0;
+			return $cached;
+		}
+
+		$filenames = scandir( $dir );
+		if ( ! is_array( $filenames ) ) {
+			$cached = 0;
+			return $cached;
+		}
+
+		$total = 0;
+		foreach ( $filenames as $filename ) {
+			if ( 0 !== strpos( $filename, 'buffer-' ) ) {
+				continue;
+			}
+			$total += (int) @filesize( "{$dir}/{$filename}" ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged -- a file removed mid-scan counts as zero
+		}
+
+		$cached = $total;
+		return $cached;
+	}
+
+	/**
+	 * Ceiling for everything the buffer directory holds, in bytes.
+	 *
+	 * Reached only when the aggregator has stopped draining, so the Site Health
+	 * backlog check is the thing that explains it.
+	 */
+	public static function dir_byte_ceiling(): int {
+		return (int) apply_filters( 'vireo_buffer_dir_max_bytes', 250 * 1024 * 1024 );
+	}
+
+	/**
 	 * Trim text to a byte budget without leaving a broken character behind.
 	 *
 	 * This used to be a plain substr(), which cuts at a byte offset and will
@@ -280,6 +366,15 @@ final class Collector {
 		// by flooding the endpoint. The aggregator flushes every minute so a
 		// legitimate buffer never approaches this limit.
 		if ( is_file( $filename ) && filesize( $filename ) > 50 * 1024 * 1024 ) {
+			return false;
+		}
+
+		// The per-file cap does not bound the directory. A burst arriving while
+		// no live buffer exists makes several of them, each with its own
+		// allowance, and failed snapshots park here too. Stop writing once the
+		// directory as a whole is too big, whatever the shape of the files in
+		// it.
+		if ( self::dir_bytes() > self::dir_byte_ceiling() ) {
 			return false;
 		}
 

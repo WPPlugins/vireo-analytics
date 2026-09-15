@@ -85,7 +85,9 @@ use VireoAnalytics\Import_Controller;
 			</form>
 
 			<div id="va-import-progress" class="va-import-progress" hidden>
-				<div class="va-import-progress-bar">
+				<div class="va-import-progress-bar" id="va-import-progress-bar" role="progressbar"
+					aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+					aria-label="<?php esc_attr_e( 'Import progress', 'vireo-analytics' ); ?>">
 					<div class="va-import-progress-fill" id="va-import-progress-fill"></div>
 				</div>
 				<div class="va-import-progress-text">
@@ -94,7 +96,7 @@ use VireoAnalytics\Import_Controller;
 				</div>
 			</div>
 
-			<div id="va-import-result" class="va-import-result" hidden></div>
+			<div id="va-import-result" class="va-import-result" role="status" aria-live="polite" hidden></div>
 
 			<?php if ( $plugin_active ) : ?>
 				<div class="va-import-footer" id="va-import-footer" hidden>
