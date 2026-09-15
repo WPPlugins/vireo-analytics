@@ -271,12 +271,20 @@ class Reader {
 	}
 
 	private $pointer_depth = 0;
-	const MAX_POINTER_DEPTH = 1;
+
+	// Bounds pointer following so a malformed file cannot exhaust the stack by
+	// chaining pointers in a loop. Every level increments this, so a cycle is
+	// caught however it is constructed.
+	//
+	// This was 1, on the reading that the spec forbids nested pointers. It
+	// forbids a pointer whose target is itself a pointer; it says nothing
+	// about a pointer to a map whose values are pointers, which is how City
+	// databases deduplicate repeated place names and happens several levels
+	// deep on ordinary lookups. Country databases are shallow enough that the
+	// old limit never fired, so this only surfaced when city data arrived.
+	const MAX_POINTER_DEPTH = 16;
 
 	private function decode_pointer( $ctrl, $offset ) {
-		// Prevent pointer-cycle DoS: a malformed MMDB file could contain a
-		// pointer that points to another pointer in a loop, exhausting the
-		// stack. MaxMind's spec forbids nested pointers — cap at one level.
 		if ( $this->pointer_depth >= self::MAX_POINTER_DEPTH ) {
 			throw new InvalidDatabaseException( 'MMDB pointer cycle or nesting too deep' );
 		}

@@ -117,6 +117,48 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 			</tr>
 		</table>
 
+		<h2 class="va-section-title"><?php esc_html_e( 'Who can see the numbers', 'vireo-analytics' ); ?></h2>
+
+		<table class="form-table" role="presentation">
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Roles with access', 'vireo-analytics' ); ?></th>
+				<td>
+					<?php
+					$va_role_names   = \VireoAnalytics\Roles::assignable();
+					$va_roles_active = \VireoAnalytics\Roles::with_access();
+					?>
+					<fieldset>
+						<legend class="screen-reader-text">
+							<?php esc_html_e( 'Roles that can view analytics', 'vireo-analytics' ); ?>
+						</legend>
+
+						<?php // Unticking everything submits no checkbox at all; this says the section was on the form. ?>
+						<input type="hidden" name="vireo_settings[analytics_roles_present]" value="1" />
+
+						<label>
+							<input type="checkbox" checked disabled />
+							<?php esc_html_e( 'Administrator', 'vireo-analytics' ); ?>
+							<span class="description"><?php esc_html_e( '(always)', 'vireo-analytics' ); ?></span>
+						</label><br />
+
+						<?php foreach ( $va_role_names as $va_role_slug => $va_role_name ) : ?>
+							<label>
+								<input type="checkbox"
+									name="vireo_settings[analytics_roles][]"
+									value="<?php echo esc_attr( $va_role_slug ); ?>"
+									<?php checked( in_array( $va_role_slug, $va_roles_active, true ) ); ?> />
+								<?php echo esc_html( $va_role_name ); ?>
+							</label><br />
+						<?php endforeach; ?>
+					</fieldset>
+
+					<p class="description">
+						<?php esc_html_e( 'Lets someone read the dashboard without making them an administrator. Changing settings, running imports and everything destructive still needs full administrator rights.', 'vireo-analytics' ); ?>
+					</p>
+				</td>
+			</tr>
+		</table>
+
 		<h2 class="va-section-title"><?php esc_html_e( 'Exclusions', 'vireo-analytics' ); ?></h2>
 		<p class="description"><?php esc_html_e( 'Skip pageviews from known bots, your own IPs, or internal paths. Bot UAs are filtered automatically; these rules run on top.', 'vireo-analytics' ); ?></p>
 		<table class="form-table" role="presentation">
@@ -193,6 +235,16 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 				</td>
 			</tr>
 		</table>
+
+		<?php
+		/**
+		 * Room for an add-on to offer its own geo database. Pro's city lookup
+		 * uses a separate download from the country one above, and without a
+		 * slot here there was nowhere to put the button, so the feature could
+		 * not be switched on at all.
+		 */
+		do_action( 'vireo_settings_after_geo' );
+		?>
 
 		<?php $pro_active = (bool) apply_filters( 'vireo_pro_is_active', false ); ?>
 		<h2 class="va-section-title"><?php esc_html_e( 'Auto-events', 'vireo-analytics' ); ?></h2>
@@ -311,13 +363,126 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 		<?php submit_button( __( 'Save settings', 'vireo-analytics' ) ); ?>
 	</form>
 
+	<h2 class="va-section-title" id="vireo-gsc"><?php esc_html_e( 'Search Console', 'vireo-analytics' ); ?></h2>
+
+	<?php
+	$va_gsc_state  = \VireoAnalytics\Search_Console::state();
+	$va_gsc_on     = \VireoAnalytics\Search_Console::configured();
+	$va_gsc_email  = $va_gsc_on ? \VireoAnalytics\Search_Console::account_email() : '';
+	$va_gsc_site   = \VireoAnalytics\Search_Console::settings()['site_url'];
+
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only flash after an admin-post redirect; the page itself is capability-gated
+	$va_gsc_notice = isset( $_GET['vireo_gsc'] ) ? sanitize_key( (string) $_GET['vireo_gsc'] ) : '';
+	// The message itself comes from a short-lived transient set by the handler,
+	// not from the URL, so a crafted link cannot put words in this notice.
+	$va_gsc_msg = \VireoAnalytics\Search_Console::take_flash();
+	?>
+
+	<?php if ( 'error' === $va_gsc_notice ) : ?>
+		<div class="notice notice-error"><p><?php echo esc_html( $va_gsc_msg ); ?></p></div>
+	<?php elseif ( 'saved' === $va_gsc_notice ) : ?>
+		<div class="notice notice-success"><p><?php esc_html_e( 'Search Console connected. The first sync runs shortly.', 'vireo-analytics' ); ?></p></div>
+	<?php elseif ( 'synced' === $va_gsc_notice ) : ?>
+		<div class="notice notice-success"><p><?php esc_html_e( 'Search Console data refreshed.', 'vireo-analytics' ); ?></p></div>
+	<?php elseif ( 'disconnected' === $va_gsc_notice ) : ?>
+		<div class="notice notice-success"><p><?php esc_html_e( 'Search Console disconnected.', 'vireo-analytics' ); ?></p></div>
+	<?php endif; ?>
+
+	<p class="description">
+		<?php esc_html_e( 'Brings in the searches people ran before they arrived. Google strips the query from the referrer, so this is the only place it exists. Uses the same kind of service account key as the Analytics importer, with read-only access.', 'vireo-analytics' ); ?>
+	</p>
+
+	<?php if ( $va_gsc_on && ! empty( $va_gsc_state['error'] ) ) : ?>
+		<div class="notice notice-warning inline">
+			<p>
+				<?php
+				printf(
+					/* translators: %s: error message from Google */
+					esc_html__( 'The last sync failed: %s', 'vireo-analytics' ),
+					esc_html( (string) $va_gsc_state['error'] )
+				);
+				?>
+			</p>
+		</div>
+	<?php elseif ( $va_gsc_on && ! empty( $va_gsc_state['synced'] ) ) : ?>
+		<p class="description">
+			<?php
+			printf(
+				/* translators: 1: human-readable duration, 2: first date, 3: last date */
+				esc_html__( 'Last refreshed %1$s ago, covering %2$s to %3$s.', 'vireo-analytics' ),
+				esc_html( human_time_diff( (int) $va_gsc_state['synced'] ) ),
+				esc_html( (string) ( $va_gsc_state['from'] ?? '' ) ),
+				esc_html( (string) ( $va_gsc_state['to'] ?? '' ) )
+			);
+			?>
+		</p>
+	<?php endif; ?>
+
+	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<input type="hidden" name="action" value="vireo_gsc_save" />
+		<?php wp_nonce_field( 'vireo_gsc_save' ); ?>
+
+		<table class="form-table" role="presentation">
+			<tr>
+				<th scope="row"><label for="va_gsc_key"><?php esc_html_e( 'Service account key (JSON)', 'vireo-analytics' ); ?></label></th>
+				<td>
+					<textarea id="va_gsc_key" name="key_json" rows="4" class="large-text code" autocomplete="off"
+						placeholder="<?php echo esc_attr( $va_gsc_on ? __( 'A key is saved. Leave this empty to keep it.', 'vireo-analytics' ) : '{ "type": "service_account", ... }' ); ?>"></textarea>
+					<?php if ( '' !== $va_gsc_email ) : ?>
+						<p class="description">
+							<?php
+							printf(
+								/* translators: %s: service account email address */
+								esc_html__( 'Add %s as a user on the property in Search Console, with Restricted access.', 'vireo-analytics' ),
+								'<code>' . esc_html( $va_gsc_email ) . '</code>'
+							);
+							?>
+						</p>
+					<?php endif; ?>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="va_gsc_site"><?php esc_html_e( 'Property', 'vireo-analytics' ); ?></label></th>
+				<td>
+					<input type="text" id="va_gsc_site" name="site_url" class="regular-text"
+						value="<?php echo esc_attr( $va_gsc_site ); ?>"
+						placeholder="<?php echo esc_attr( home_url( '/' ) ); ?>" />
+					<p class="description">
+						<?php esc_html_e( 'Copy it exactly as Search Console shows it. A domain property looks like sc-domain:example.com.', 'vireo-analytics' ); ?>
+					</p>
+				</td>
+			</tr>
+		</table>
+
+		<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Save Search Console settings', 'vireo-analytics' ); ?></button></p>
+	</form>
+
+	<?php if ( $va_gsc_on ) : ?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline">
+			<input type="hidden" name="action" value="vireo_gsc_sync" />
+			<input type="hidden" name="days" value="90" />
+			<?php wp_nonce_field( 'vireo_gsc_sync' ); ?>
+			<button type="submit" class="button"><?php esc_html_e( 'Fetch the last 90 days now', 'vireo-analytics' ); ?></button>
+		</form>
+
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline">
+			<input type="hidden" name="action" value="vireo_gsc_disconnect" />
+			<?php wp_nonce_field( 'vireo_gsc_disconnect' ); ?>
+			<button type="submit" class="button"><?php esc_html_e( 'Disconnect', 'vireo-analytics' ); ?></button>
+		</form>
+	<?php endif; ?>
+
+
 	<hr class="va-divider">
 
 	<h2 class="va-section-title"><?php esc_html_e( 'Import data', 'vireo-analytics' ); ?></h2>
 	<p class="description">
-		<?php esc_html_e( 'Bring your history into Vireo Analytics in a single click. Importing is non-destructive — your source data is not modified.', 'vireo-analytics' ); ?>
+		<?php esc_html_e( 'Bring your history into Vireo Analytics. Your source data is never modified. Imported figures are added to what is already stored, so importing the same dates twice counts them twice.', 'vireo-analytics' ); ?>
 	</p>
 	<p>
+		<a class="button" href="<?php echo esc_url( add_query_arg( 'page', \VireoAnalytics\Import_Controller::PAGE_GA4, admin_url( 'admin.php' ) ) ); ?>">
+			<?php esc_html_e( 'Import from Google Analytics', 'vireo-analytics' ); ?>
+		</a>
 		<a class="button" href="<?php echo esc_url( add_query_arg( 'page', \VireoAnalytics\Import_Controller::PAGE_KOKO, admin_url( 'admin.php' ) ) ); ?>">
 			<?php esc_html_e( 'Import from Koko Analytics', 'vireo-analytics' ); ?>
 		</a>

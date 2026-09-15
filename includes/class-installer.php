@@ -15,6 +15,40 @@ final class Installer {
 
 	public const CAPABILITY = 'view_vireo_analytics';
 
+	/**
+	 * Install on every site of a network.
+	 *
+	 * Capped, because a network with tens of thousands of sites would time out
+	 * long before it finished and leave the activation half-done. Sites beyond
+	 * the cap are not abandoned: each one installs itself on its first request,
+	 * which is what the empty-version check in the bootstrap is for.
+	 */
+	public static function activate_network(): void {
+		if ( ! is_multisite() ) {
+			self::activate();
+			return;
+		}
+
+		$limit = (int) apply_filters( 'vireo_network_activation_limit', 200 );
+		$limit = max( 1, min( 10000, $limit ) );
+
+		$sites = get_sites(
+			[
+				'number'   => $limit,
+				'fields'   => 'ids',
+				'archived' => 0,
+				'deleted'  => 0,
+				'spam'     => 0,
+			]
+		);
+
+		foreach ( (array) $sites as $site_id ) {
+			switch_to_blog( (int) $site_id );
+			self::activate();
+			restore_current_blog();
+		}
+	}
+
 	public static function activate(): void {
 		self::create_tables();
 		self::schedule_cron();
@@ -40,7 +74,7 @@ final class Installer {
 			Aggregator::rescue_stranded_buffers();
 		}
 		self::schedule_cron();
-		update_option( 'vireo_db_version', VIREO_VERSION, false );
+		update_option( 'vireo_db_version', self::schema_version(), false );
 	}
 
 	/**
@@ -49,9 +83,15 @@ final class Installer {
 	 * user to deactivate/reactivate. Guarded by an option-versioned short-circuit
 	 * so we don't re-run dbDelta on every pageload.
 	 */
+	/** The schema revision this code expects. */
+	public static function schema_version(): string {
+		return defined( 'VIREO_DB_VERSION' ) ? VIREO_DB_VERSION : VIREO_VERSION;
+	}
+
 	public static function maybe_upgrade(): void {
+		$target  = self::schema_version();
 		$current = (string) get_option( 'vireo_db_version', '' );
-		if ( $current === VIREO_VERSION ) {
+		if ( $current === $target ) {
 			return;
 		}
 		self::migrate_404_key();
@@ -65,7 +105,7 @@ final class Installer {
 		if ( class_exists( CSS_Hash::class ) ) {
 			CSS_Hash::cleanup_legacy();
 		}
-		update_option( 'vireo_db_version', VIREO_VERSION, false );
+		update_option( 'vireo_db_version', $target, false );
 	}
 
 	/**
@@ -166,6 +206,52 @@ final class Installer {
 				category varchar(32) NOT NULL DEFAULT 'other',
 				hits int unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (date,category)
+			) {$charset_collate};"
+		);
+
+		// Search Console: one row per (day, query), plus one per day with an
+		// empty query holding the site totals. The totals are stored rather
+		// than summed because Google truncates the query list and withholds
+		// rare ones, so a sum would under-report every day.
+		dbDelta(
+			"CREATE TABLE {$wpdb->prefix}va_gsc_stats (
+				date date NOT NULL,
+				query_hash char(32) NOT NULL,
+				query varchar(190) NOT NULL DEFAULT '',
+				clicks int unsigned NOT NULL DEFAULT 0,
+				impressions int unsigned NOT NULL DEFAULT 0,
+				position_x10 int unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY  (date,query_hash),
+				KEY date_clicks (date,clicks)
+			) {$charset_collate};"
+		);
+
+		// Notes pinned to a date, so a spike six weeks ago still has an
+		// explanation attached to it.
+		dbDelta(
+			"CREATE TABLE {$wpdb->prefix}va_annotations (
+				id bigint unsigned NOT NULL AUTO_INCREMENT,
+				date date NOT NULL,
+				label varchar(160) NOT NULL DEFAULT '',
+				created_by bigint unsigned NOT NULL DEFAULT 0,
+				created_at bigint unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY  (id),
+				KEY date (date)
+			) {$charset_collate};"
+		);
+
+		// Core Web Vitals, as histograms rather than totals. These are graded
+		// on the 75th percentile, and a percentile cannot be recovered from a
+		// sum and a count: a handful of very slow loads is precisely what an
+		// average hides. One row per (day, metric, bucket) keeps the footprint
+		// flat no matter how much traffic arrives.
+		dbDelta(
+			"CREATE TABLE {$wpdb->prefix}va_vitals_stats (
+				date date NOT NULL,
+				metric varchar(3) NOT NULL DEFAULT '',
+				bucket smallint unsigned NOT NULL DEFAULT 0,
+				samples int unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY  (date,metric,bucket)
 			) {$charset_collate};"
 		);
 

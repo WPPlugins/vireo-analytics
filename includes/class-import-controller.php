@@ -27,6 +27,7 @@ use VireoAnalytics\Importers\WP_Statistics_Importer;
 use VireoAnalytics\Importers\Burst_Importer;
 use VireoAnalytics\Importers\Independent_Analytics_Importer;
 use VireoAnalytics\Importers\SlimStat_Importer;
+use VireoAnalytics\Importers\GA4_Importer;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -34,6 +35,7 @@ final class Import_Controller {
 
 	public const PAGE_KOKO            = 'vireo-analytics-import-koko';
 	public const PAGE_JETPACK         = 'vireo-analytics-import-jetpack';
+	public const PAGE_GA4             = 'vireo-analytics-import-ga4';
 	public const ONBOARDING_USER_META = 'vireo_onboarding_dismissed';
 
 	private static ?self $instance = null;
@@ -53,6 +55,8 @@ final class Import_Controller {
 
 		add_action( 'admin_menu', [ $this, 'register_pages' ] );
 		add_action( 'admin_post_vireo_start_jetpack_import', [ $this, 'handle_start_jetpack' ] );
+		add_action( 'admin_post_vireo_start_ga4_import', [ $this, 'handle_start_ga4' ] );
+		add_action( 'admin_post_vireo_forget_ga4_key', [ $this, 'handle_forget_ga4' ] );
 		add_action( 'wp_ajax_vireo_import_chunk', [ $this, 'ajax_import_chunk' ] );
 		add_action( 'wp_ajax_vireo_import_dismiss_onboarding', [ $this, 'ajax_dismiss_onboarding' ] );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_assets' ] );
@@ -60,6 +64,7 @@ final class Import_Controller {
 
 	private function register_importers(): void {
 		$base = VIREO_DIR . 'importers/';
+		require_once VIREO_DIR . 'includes/class-google-auth.php';
 		require_once VIREO_DIR . 'includes/class-importer-base.php';
 		require_once $base . 'class-koko-importer.php';
 		require_once $base . 'class-jetpack-importer.php';
@@ -68,6 +73,7 @@ final class Import_Controller {
 		require_once $base . 'class-burst-importer.php';
 		require_once $base . 'class-independent-analytics-importer.php';
 		require_once $base . 'class-slimstat-importer.php';
+		require_once $base . 'class-ga4-importer.php';
 
 		$this->importers['koko']          = new Koko_Importer();
 		$this->importers['jetpack']       = new Jetpack_Importer();
@@ -76,6 +82,7 @@ final class Import_Controller {
 		$this->importers['burst']         = new Burst_Importer();
 		$this->importers['independent-analytics'] = new Independent_Analytics_Importer();
 		$this->importers['slimstat']              = new SlimStat_Importer();
+		$this->importers['ga4']                   = new GA4_Importer();
 	}
 
 	public function get( string $slug ): ?Importer_Base {
@@ -90,25 +97,38 @@ final class Import_Controller {
 		return $this->importers['jetpack'];
 	}
 
-	public function register_pages(): void {
-		// Null parent => not visible in the sidebar; still accessible by slug.
-		add_submenu_page(
-			'',
-			__( 'Import from Koko Analytics', 'vireo-analytics' ),
-			__( 'Import from Koko Analytics', 'vireo-analytics' ),
-			'manage_options',
-			self::PAGE_KOKO,
-			[ $this, 'render_koko_page' ]
-		);
+	public function get_ga4(): GA4_Importer {
+		return $this->importers['ga4'];
+	}
 
-		add_submenu_page(
-			'',
-			__( 'Import from Jetpack Stats', 'vireo-analytics' ),
-			__( 'Import from Jetpack Stats', 'vireo-analytics' ),
-			'manage_options',
-			self::PAGE_JETPACK,
-			[ $this, 'render_jetpack_page' ]
-		);
+	public function register_pages(): void {
+		// Empty parent => not visible in the sidebar; still reachable by slug.
+		$pages = [
+			[ self::PAGE_KOKO, __( 'Import from Koko Analytics', 'vireo-analytics' ), 'render_koko_page' ],
+			[ self::PAGE_JETPACK, __( 'Import from Jetpack Stats', 'vireo-analytics' ), 'render_jetpack_page' ],
+			[ self::PAGE_GA4, __( 'Import from Google Analytics', 'vireo-analytics' ), 'render_ga4_page' ],
+		];
+
+		foreach ( $pages as list( $slug, $label, $callback ) ) {
+			$hook = add_submenu_page( '', $label, $label, 'manage_options', $slug, [ $this, $callback ] );
+
+			if ( ! is_string( $hook ) || '' === $hook ) {
+				continue;
+			}
+
+			// A page with no parent never appears in the menu tree, so WordPress
+			// cannot work out a title for it and leaves the global null. Core
+			// then passes that null straight into strip_tags(), which PHP 8.1
+			// deprecates, and the warning prints above the page on any site
+			// showing errors. `load-` fires before the admin header is built,
+			// which is the last point where setting this still helps.
+			add_action(
+				'load-' . $hook,
+				static function () use ( $label ): void {
+					$GLOBALS['title'] = $label;
+				}
+			);
+		}
 	}
 
 	public function enqueue_assets( string $hook ): void {
@@ -117,6 +137,7 @@ final class Import_Controller {
 		$import_hooks = [
 			'admin_page_' . self::PAGE_KOKO,
 			'admin_page_' . self::PAGE_JETPACK,
+			'admin_page_' . self::PAGE_GA4,
 		];
 		if ( ! in_array( $hook, $import_hooks, true ) ) {
 			return;
@@ -218,7 +239,56 @@ final class Import_Controller {
 			];
 		}
 
+		if ( 'admin_page_' . self::PAGE_GA4 === $hook ) {
+			$running_nonce = isset( $_GET['_vrn'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['_vrn'] ) ) : '';
+			$running       = '' !== $running_nonce
+				&& false !== wp_verify_nonce( $running_nonce, 'vireo_import_running' )
+				// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified on the line above
+				&& isset( $_GET['running'] ) && '1' === sanitize_key( (string) $_GET['running'] );
+			return [
+				'ga4' => array_merge(
+					$base,
+					[
+						'slug'         => 'ga4',
+						'formId'       => 'va-import-ga4-form',
+						'serverSubmit' => true,
+						'autoStart'    => $running,
+					]
+				),
+			];
+		}
+
 		return null;
+	}
+
+	/** Where an importer's flash message waits for the current user. */
+	private static function flash_key(): string {
+		return 'vireo_import_flash_' . get_current_user_id();
+	}
+
+	/**
+	 * Park a message for the next request instead of putting it in the URL.
+	 *
+	 * These were rendered from a query argument straight into an admin notice.
+	 * Escaped, so nothing ran, but a crafted link could still put an
+	 * attacker's words in a red box on an admin screen.
+	 */
+	private static function set_flash( string $message ): void {
+		if ( '' !== $message ) {
+			set_transient( self::flash_key(), $message, 60 );
+		}
+	}
+
+	private static function take_flash(): string {
+		$message = get_transient( self::flash_key() );
+
+		if ( ! is_string( $message ) || '' === $message ) {
+			return '';
+		}
+
+		delete_transient( self::flash_key() );
+
+		return $message;
 	}
 
 	// -------------------------------------------------------------------------
@@ -253,13 +323,124 @@ final class Import_Controller {
 		$default_end   = gmdate( 'Y-m-d' );
 		$default_start = gmdate( 'Y-m-d', strtotime( '-365 days' ) );
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only flash message after admin-post redirect; capability checked above
-		$vireo_import_error = isset( $_GET['vireo_import_error'] )
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			? sanitize_text_field( wp_unslash( (string) $_GET['vireo_import_error'] ) )
-			: '';
+		// Read from a short-lived transient, not the URL, so a crafted link
+		// cannot put words in this notice.
+		$vireo_import_error = self::take_flash();
 
 		include VIREO_DIR . 'templates/admin/import-jetpack.php';
+	}
+
+	public function render_ga4_page(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), 403 );
+		}
+
+		$importer      = $this->get_ga4();
+		$is_available  = $importer->is_available();
+		$saved         = $importer->get_saved_params();
+		$has_key       = $importer->has_saved_key();
+		$account_email = $importer->service_account_email();
+
+		$default_end   = gmdate( 'Y-m-d', strtotime( '-1 day' ) );
+		$default_start = gmdate( 'Y-m-d', strtotime( '-365 days' ) );
+
+		// Read from a short-lived transient, not the URL, so a crafted link
+		// cannot put words in this notice.
+		$vireo_import_error = self::take_flash();
+
+		include VIREO_DIR . 'templates/admin/import-ga4.php';
+	}
+
+	/**
+	 * Forget the stored service-account key.
+	 *
+	 * Once pasted there was no way to remove it short of deleting the plugin,
+	 * so a key handed over for a one-off import stayed in the database for the
+	 * life of the site. Anyone who can reach this screen can revoke it.
+	 */
+	public function handle_forget_ga4(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), '', [ 'response' => 403 ] );
+		}
+		check_admin_referer( 'vireo_forget_ga4_key' );
+
+		$this->get_ga4()->clear_params();
+
+		self::set_flash( __( 'The saved key has been removed.', 'vireo-analytics' ) );
+		wp_safe_redirect( add_query_arg( [ 'page' => self::PAGE_GA4 ], admin_url( 'admin.php' ) ) );
+		exit;
+	}
+
+	// -------------------------------------------------------------------------
+	// Form handler (Google Analytics start)
+	// -------------------------------------------------------------------------
+
+	public function handle_start_ga4(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), 403 );
+		}
+		check_admin_referer( 'vireo_start_ga4_import' );
+
+		$redirect = add_query_arg( [ 'page' => self::PAGE_GA4 ], admin_url( 'admin.php' ) );
+
+		// The key is JSON with newlines inside the private key, so it must not
+		// go through sanitize_text_field(), which would flatten it and break
+		// the signature. It is validated by being parsed instead.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above
+		$key_json = isset( $_POST['key_json'] ) ? trim( wp_unslash( (string) $_POST['key_json'] ) ) : '';
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above
+		$property = isset( $_POST['property_id'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['property_id'] ) ) : '';
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above
+		$date_start = isset( $_POST['date_start'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['date_start'] ) ) : '';
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above
+		$date_end = isset( $_POST['date_end'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['date_end'] ) ) : '';
+
+		$importer = $this->get_ga4();
+
+		if ( '' !== $key_json ) {
+			$parsed = json_decode( $key_json, true );
+			if ( ! is_array( $parsed ) || empty( $parsed['client_email'] ) || empty( $parsed['private_key'] ) ) {
+				self::set_flash( __( 'That key file could not be read. Paste the whole JSON file, including the private key.', 'vireo-analytics' ) );
+				wp_safe_redirect( $redirect );
+				exit;
+			}
+		} elseif ( ! $importer->has_saved_key() ) {
+			self::set_flash( __( 'Paste the service account key file to begin.', 'vireo-analytics' ) );
+			wp_safe_redirect( $redirect );
+			exit;
+		}
+
+		if ( '' === preg_replace( '/\D+/', '', $property ) ) {
+			self::set_flash( __( 'Enter the numeric GA4 property ID.', 'vireo-analytics' ) );
+			wp_safe_redirect( $redirect );
+			exit;
+		}
+
+		if ( '' === $date_start || '' === $date_end || $date_end < $date_start ) {
+			self::set_flash( __( 'Choose a start date on or before the end date.', 'vireo-analytics' ) );
+			wp_safe_redirect( $redirect );
+			exit;
+		}
+
+		$importer->save_params(
+			[
+				'key_json'    => $key_json,
+				'property_id' => $property,
+				'date_start'  => $date_start,
+				'date_end'    => $date_end,
+			]
+		);
+
+		wp_safe_redirect(
+			add_query_arg(
+				[
+					'running' => '1',
+					'_vrn'    => wp_create_nonce( 'vireo_import_running' ),
+				],
+				$redirect
+			)
+		);
+		exit;
 	}
 
 	// -------------------------------------------------------------------------
@@ -287,13 +468,8 @@ final class Import_Controller {
 		);
 
 		if ( '' === $api_key || '' === $blog_uri || '' === $date_start || '' === $date_end ) {
-			wp_safe_redirect(
-				add_query_arg(
-					'vireo_import_error',
-					__( 'All fields are required.', 'vireo-analytics' ),
-					$redirect
-				)
-			);
+			self::set_flash( __( 'All fields are required.', 'vireo-analytics' ) );
+			wp_safe_redirect( $redirect );
 			exit;
 		}
 
@@ -303,26 +479,16 @@ final class Import_Controller {
 		}
 		$host = wp_parse_url( $blog_uri, PHP_URL_HOST );
 		if ( ! is_string( $host ) || '' === $host ) {
-			wp_safe_redirect(
-				add_query_arg(
-					'vireo_import_error',
-					__( 'Invalid Blog URI.', 'vireo-analytics' ),
-					$redirect
-				)
-			);
+			self::set_flash( __( 'Invalid Blog URI.', 'vireo-analytics' ) );
+			wp_safe_redirect( $redirect );
 			exit;
 		}
 		$blog_uri = $host;
 
 		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date_start )
 			|| ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date_end ) ) {
-			wp_safe_redirect(
-				add_query_arg(
-					'vireo_import_error',
-					__( 'Dates must be in YYYY-MM-DD format.', 'vireo-analytics' ),
-					$redirect
-				)
-			);
+			self::set_flash( __( 'Dates must be in YYYY-MM-DD format.', 'vireo-analytics' ) );
+			wp_safe_redirect( $redirect );
 			exit;
 		}
 
@@ -403,12 +569,21 @@ final class Import_Controller {
 
 		if ( isset( $done[ (string) $offset ] ) ) {
 			// Already applied. Don't import again — just move the client along.
+			//
+			// The step has to come from the ledger, not from a constant. It
+			// used to add a flat 100, which is not any importer's chunk size:
+			// the date-windowed ones advance 14 days (Analytics) or 30
+			// (Jetpack), so replaying one chunk would have skipped months
+			// without a word. Nothing retries today, so this never fired, but
+			// it would have been silent when it did.
+			$recorded = $done[ (string) $offset ];
+
 			wp_send_json_success(
 				[
 					'imported'    => 0,
-					'next_offset' => $offset + 100,
-					'total'       => (int) ( $done[ (string) $offset ]['total'] ?? 0 ),
-					'done'        => (bool) ( $done[ (string) $offset ]['done'] ?? false ),
+					'next_offset' => (int) ( $recorded['next_offset'] ?? $offset ),
+					'total'       => (int) ( $recorded['total'] ?? 0 ),
+					'done'        => (bool) ( $recorded['done'] ?? false ),
 					'replayed'    => true,
 				]
 			);
@@ -430,8 +605,11 @@ final class Import_Controller {
 		}
 
 		$done[ (string) $offset ] = [
-			'total' => (int) ( $result['total'] ?? 0 ),
-			'done'  => (bool) ( $result['done'] ?? false ),
+			'total'       => (int) ( $result['total'] ?? 0 ),
+			'done'        => (bool) ( $result['done'] ?? false ),
+			// Remembered so a replay resumes where this chunk actually ended,
+			// whatever window size the importer uses.
+			'next_offset' => (int) ( $result['next_offset'] ?? $offset ),
 		];
 		update_option( $ledger_key, $done, false );
 

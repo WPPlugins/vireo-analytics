@@ -174,6 +174,36 @@ final class Collector {
 	}
 
 	/**
+	 * Append one Core Web Vitals sample.
+	 *
+	 * Line shape:
+	 *   [ 'v', ts, path, lcp_ms, cls_thousandths, inp_ms ]
+	 *
+	 * CLS travels as thousandths so the whole record stays integers; a float
+	 * in a serialized line is the kind of thing that reads back differently on
+	 * a different locale.
+	 *
+	 * @param array{ts?:int, path:string, lcp?:int, cls?:int, inp?:int} $vitals
+	 */
+	public static function append_vitals( array $vitals ): bool {
+		$path = self::clip( (string) ( $vitals['path'] ?? '' ), 500 );
+		if ( '' === $path ) {
+			return false;
+		}
+
+		return self::append_line(
+			[
+				'v',
+				(int) ( $vitals['ts'] ?? time() ),
+				$path,
+				(int) ( $vitals['lcp'] ?? 0 ),
+				(int) ( $vitals['cls'] ?? 0 ),
+				(int) ( $vitals['inp'] ?? 0 ),
+			]
+		);
+	}
+
+	/**
 	 * Append a filtered-bot record. One line per rejected request.
 	 *
 	 * Only the category is kept. The user agent is attacker-controlled text

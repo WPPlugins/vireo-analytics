@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Vireo Analytics
  * Description: Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking.
- * Version: 0.6.2
+ * Version: 0.7.0
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: Jean Galea
@@ -17,7 +17,22 @@ declare( strict_types=1 );
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'VIREO_VERSION', '0.6.2' );
+define( 'VIREO_VERSION', '0.7.0' );
+
+/**
+ * Schema version, deliberately separate from the plugin version.
+ *
+ * The upgrade routine used to compare against VIREO_VERSION, which meant a
+ * release that added a table only migrated if somebody also remembered to
+ * bump the plugin version. Forget it once and every existing site runs new
+ * code against an old schema: the writers insert into tables that are not
+ * there, and because the rollups share one transaction that takes pageviews
+ * down with them.
+ *
+ * Bump this whenever Installer::create_tables() changes. It has nothing to do
+ * with what users see.
+ */
+define( 'VIREO_DB_VERSION', '7' );
 define( 'VIREO_FILE', __FILE__ );
 define( 'VIREO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'VIREO_URL', plugin_dir_url( __FILE__ ) );
@@ -108,6 +123,14 @@ function vireo_init(): void {
 		'class-event-detail',
 		'class-rest-api',
 		'class-abilities',
+		'class-health',
+		'class-vitals',
+		'class-consent',
+		'class-roles',
+		'class-annotations',
+		'class-google-auth',
+		'class-search-console',
+		'class-network',
 	];
 
 	static $missing_logged = [];
@@ -161,6 +184,14 @@ function vireo_init(): void {
 		'VireoAnalytics\\Event_Detail',
 		'VireoAnalytics\\REST_API',
 		'VireoAnalytics\\Abilities',
+		'VireoAnalytics\\Health',
+		'VireoAnalytics\\Vitals',
+		'VireoAnalytics\\Consent',
+		'VireoAnalytics\\Roles',
+		'VireoAnalytics\\Annotations',
+		'VireoAnalytics\\Google_Auth',
+		'VireoAnalytics\\Search_Console',
+		'VireoAnalytics\\Network',
 	];
 	static $class_logged = [];
 	foreach ( $required_classes as $cls ) {
@@ -178,7 +209,14 @@ function vireo_init(): void {
 	// forcing a deactivate/reactivate. Admin-only so we don't take the extra
 	// hit on every frontend request; the check is a single get_option() when
 	// versions already match.
-	if ( is_admin() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+	//
+	// The exception is a site that has never been installed at all, which on a
+	// network happens to every sub-site the activation loop did not reach and
+	// to every site created afterwards. Waiting for someone to open wp-admin
+	// there would mean not recording until they did. The extra condition is a
+	// read of the same autoloaded option, so it costs nothing on the millions
+	// of requests where it is already set.
+	if ( is_admin() || ( defined( 'WP_CLI' ) && WP_CLI ) || '' === (string) get_option( 'vireo_db_version', '' ) ) {
 		VireoAnalytics\Installer::maybe_upgrade();
 	}
 
@@ -190,6 +228,23 @@ function vireo_init(): void {
 	// the Aggregator, which is what registers the every-minute schedule that
 	// wp_schedule_event() validates against.
 	VireoAnalytics\Installer::ensure_cron();
+
+	// Site Health integration. Answers "is this recording right now" on demand,
+	// which is the question nothing could answer when three sites went silent.
+	VireoAnalytics\Health::boot();
+
+	// Declare consent-API compliance so consent plugins stop treating this as
+	// an unknown quantity.
+	VireoAnalytics\Consent::boot();
+
+	// Chart notes: add/remove handlers.
+	VireoAnalytics\Annotations::boot();
+
+	// Search Console sync (daily cron).
+	VireoAnalytics\Search_Console::boot();
+
+	// Network-wide overview, multisite only.
+	VireoAnalytics\Network::boot();
 
 	// Salt_Manager registers the daily rotation cron handler. Same reasoning —
 	// the hook callback must be bound on every request.
@@ -258,15 +313,48 @@ add_action( 'wp_ajax_nopriv_vireo_collect', 'vireo_collect_ajax' );
 /**
  * Activation — create tables, schedule cron, prepare the data directory.
  */
-function vireo_activate(): void {
+function vireo_activate( bool $network_wide = false ): void {
 	require_once VIREO_DIR . 'includes/class-bot-filter.php';
 	require_once VIREO_DIR . 'includes/class-css-hash.php';
 	require_once VIREO_DIR . 'includes/class-endpoint-installer.php';
 	require_once VIREO_DIR . 'includes/class-salt-manager.php';
 	require_once VIREO_DIR . 'includes/class-installer.php';
+
+	// Network activation fires this once for the whole network, not once per
+	// site, so every other site would come up with no tables. Sites the loop
+	// does not reach still install themselves on their first request; this
+	// just means they are ready before it rather than during it.
+	if ( $network_wide && is_multisite() ) {
+		VireoAnalytics\Installer::activate_network();
+		return;
+	}
+
 	VireoAnalytics\Installer::activate();
 }
 register_activation_hook( VIREO_FILE, 'vireo_activate' );
+
+/**
+ * A site created after the plugin was network-activated starts with nothing.
+ */
+function vireo_new_site( $site ): void {
+	// Site creation can happen well outside wp-admin, where this function is
+	// not loaded.
+	if ( ! function_exists( 'is_plugin_active_for_network' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+	}
+
+	if ( ! is_plugin_active_for_network( plugin_basename( VIREO_FILE ) ) ) {
+		return;
+	}
+
+	$blog_id = is_object( $site ) ? (int) $site->blog_id : (int) $site;
+
+	switch_to_blog( $blog_id );
+	require_once VIREO_DIR . 'includes/class-installer.php';
+	VireoAnalytics\Installer::activate();
+	restore_current_blog();
+}
+add_action( 'wp_initialize_site', 'vireo_new_site', 20 );
 
 /**
  * Deactivation — unschedule cron, clean up legacy artifacts.

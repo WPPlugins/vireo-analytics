@@ -150,6 +150,8 @@
 		// Metric toggle: 'pv' | 'vis' | 'both'. Default 'both' for parity with
 		// the existing behaviour.
 		this.metric = (opts.metric === 'pv' || opts.metric === 'vis') ? opts.metric : 'both';
+		// Date -> note. Answers "what happened here" on a spike nobody remembers.
+		this.notes = (opts.notes && typeof opts.notes === 'object') ? opts.notes : {};
 		this.tooltip = null;
 		this.svg = null;
 		this.render();
@@ -527,6 +529,13 @@
 				fmtInt(prev.pageviews)
 			)) + '</div>');
 		}
+		// Own properties only: a bare key lookup would happily return
+		// Object.prototype.constructor for a date of "constructor".
+		const note = Object.prototype.hasOwnProperty.call(this.notes, d.date) ? this.notes[d.date] : '';
+		if (note) {
+			parts.push('<div class="va-chart-tooltip-note">' + escapeHtml(String(note)) + '</div>');
+		}
+
 		this.tooltip.innerHTML = parts.join('');
 
 		const barRect = barEl.getBoundingClientRect();
@@ -822,8 +831,9 @@
 			const data = parseJsonAttr(chartEl, 'data-va-series') || [];
 			const prev = parseJsonAttr(chartEl, 'data-va-series-prev') || [];
 			const metric = chartEl.getAttribute('data-va-metric') || 'both';
+			const notes = parseJsonAttr(chartEl, 'data-va-annotations') || {};
 			if (data.length) {
-				const chart = new VaChart({ el: chartEl, data: data, prior: prev, metric: metric });
+				const chart = new VaChart({ el: chartEl, data: data, prior: prev, metric: metric, notes: notes });
 
 				// The chart is drawn at the container's width, so it has to be
 				// redrawn when that width changes. Without this it would keep the
@@ -1072,4 +1082,111 @@
 	window.VireoAnalytics.Chart = VaChart;
 	window.VireoAnalytics.tweenNumber = tweenNumber;
 	window.VireoAnalytics.abbrev = abbrev;
+
+	/* Chart notes --------------------------------------------------------------
+	 *
+	 * Kept out of the chart renderer: these are a list beside it, not part of the
+	 * drawing, and the tooltip picks the same text up from its own data.
+	 */
+	(function () {
+		const ui = document.querySelector('[data-va-annotations-ui]');
+		if (!ui) return;
+
+		const nonce = ui.getAttribute('data-va-nonce') || '';
+		const list = ui.querySelector('[data-va-annotations-list]');
+		const form = ui.querySelector('[data-va-annotation-form]');
+		const errorEl = ui.querySelector('[data-va-annotation-error]');
+		const emptyEl = ui.querySelector('[data-va-annotations-empty]');
+
+		function showError(message) {
+			if (!errorEl) return;
+			errorEl.textContent = message || '';
+		}
+
+		function bindRemove(button) {
+			button.addEventListener('click', function () {
+				const row = button.closest('[data-va-annotation]');
+				if (!row) return;
+				const id = row.getAttribute('data-va-annotation');
+
+				button.disabled = true;
+				postAdminAjax('vireo_annotation_delete', nonce, { id: id })
+					.then(function (res) {
+						if (!res || !res.success) {
+							throw new Error((res && res.data && res.data.message) || '');
+						}
+						row.remove();
+						if (emptyEl && list && !list.children.length) {
+							emptyEl.hidden = false;
+						}
+					})
+					.catch(function (e) {
+						button.disabled = false;
+						showError(e.message || '');
+					});
+			});
+		}
+
+		ui.querySelectorAll('[data-va-annotation-remove]').forEach(bindRemove);
+
+		if (!form || !list) return;
+
+		form.addEventListener('submit', function (e) {
+			e.preventDefault();
+			showError('');
+
+			const dateEl = form.querySelector('[name="date"]');
+			const labelEl = form.querySelector('[name="label"]');
+			const date = dateEl ? dateEl.value : '';
+			const label = labelEl ? labelEl.value.trim() : '';
+			if (!date || !label) return;
+
+			const submit = form.querySelector('button[type="submit"]');
+			if (submit) submit.disabled = true;
+
+			postAdminAjax('vireo_annotation_add', nonce, { date: date, label: label })
+				.then(function (res) {
+					if (!res || !res.success || !res.data) {
+						throw new Error((res && res.data && res.data.message) || '');
+					}
+
+					const li = document.createElement('li');
+					li.setAttribute('data-va-annotation', String(res.data.id));
+
+					const dateSpan = document.createElement('span');
+					dateSpan.className = 'va-annotation-date';
+					dateSpan.textContent = res.data.date;
+
+					const labelSpan = document.createElement('span');
+					labelSpan.className = 'va-annotation-label';
+					// textContent, not innerHTML: this string came back from the
+					// server but it originated with a user, and there is no reason
+					// for it to be markup.
+					labelSpan.textContent = res.data.label;
+
+					const remove = document.createElement('button');
+					remove.type = 'button';
+					remove.className = 'va-annotation-remove';
+					// Same hook the server-rendered rows carry.
+					remove.setAttribute('data-va-annotation-remove', '');
+					remove.textContent = '×';
+
+					li.appendChild(dateSpan);
+					li.appendChild(labelSpan);
+					li.appendChild(remove);
+					list.appendChild(li);
+					bindRemove(remove);
+
+					if (emptyEl) emptyEl.hidden = true;
+					if (labelEl) labelEl.value = '';
+				})
+				.catch(function (err) {
+					showError(err.message || '');
+				})
+				.finally(function () {
+					if (submit) submit.disabled = false;
+				});
+		});
+	})();
+
 })();

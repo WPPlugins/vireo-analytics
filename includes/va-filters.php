@@ -327,13 +327,30 @@ function vireo_beacon_rate_limit_ok( string $ip ): bool {
 	// deliberately NOT used as a fallback: without a persistent object cache they
 	// land in the options table, and this runs on every public pageview.
 	if ( wp_using_ext_object_cache() ) {
-		$key   = 'vireo_rl_' . substr( hash( 'sha256', $ip ), 0, 32 );
-		$count = (int) get_transient( $key );
-		if ( $count >= $budget ) {
-			return false;
+		// wp_cache_add() and wp_cache_incr() are atomic on Redis and Memcached,
+		// which is the whole point here. Reading a transient, comparing it and
+		// writing back is not: under a parallel flood every request reads the
+		// same count, every request finds itself under budget, and every
+		// request writes the same next value, so the limit can be exceeded by
+		// as many requests as arrive together. The window is fixed rather than
+		// sliding so the key expires on its own.
+		$window = (int) floor( time() / MINUTE_IN_SECONDS );
+		$key    = 'rl_' . substr( hash( 'sha256', vireo_rate_limit_key( $ip ) ), 0, 32 ) . '_' . $window;
+
+		// add() succeeds only for the first request in this window.
+		if ( wp_cache_add( $key, 1, 'vireo', 2 * MINUTE_IN_SECONDS ) ) {
+			return 1 <= $budget;
 		}
-		set_transient( $key, $count + 1, MINUTE_IN_SECONDS );
-		return true;
+
+		$count = wp_cache_incr( $key, 1, 'vireo' );
+		if ( false === $count ) {
+			// The key expired between the add and the incr, or the backend
+			// declined. Let the request through rather than reject on an
+			// ambiguous counter.
+			return true;
+		}
+
+		return (int) $count <= $budget;
 	}
 
 	if ( function_exists( 'apcu_enabled' ) && apcu_enabled() ) {

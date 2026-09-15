@@ -387,6 +387,22 @@ final class Dashboard {
 		$va_ai_rate    = AI_Sources::exchange_rate( (int) $va_ai_crawled, (int) $va_ai['total'] );
 		$va_bot_share  = Bot_Stats::filtered_share( (int) $va_bots['total'], (int) ( $hero['pageviews'] ?? 0 ) );
 
+		// What the pages actually felt like to load, from the people loading
+		// them. Empty until the first samples arrive.
+		$va_vitals     = Vitals::summary( $start, $end );
+
+		// Notes pinned to dates in this range: the chart shows that something
+		// changed, these say what.
+		$va_annotations     = Annotations::for_range( $start, $end );
+		$va_annotation_map  = Annotations::map_for_range( $start, $end );
+		$va_can_annotate    = Annotations::can_write();
+		$va_annotation_nonce = wp_create_nonce( 'vireo_annotations' );
+
+		// What people searched for before they arrived. Empty until Search
+		// Console is connected and has synced at least once.
+		$va_gsc         = Search_Console::summary( $start, $end );
+		$va_gsc_queries = null === $va_gsc ? [] : Search_Console::top_queries( $start, $end, 10 );
+
 		// Custom events. When `event` is present in the URL, drill into values
 		// for that event name; otherwise show the top events for the range.
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in self::request_is_trusted()

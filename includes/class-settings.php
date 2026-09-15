@@ -189,6 +189,26 @@ final class Settings {
 			]
 		);
 
+		// Capabilities live on the roles rather than in this option, so granting
+		// them is a side effect here.
+		//
+		// Two things make that harder than it looks. WordPress runs this
+		// callback more than once per save, so the result has to carry the
+		// chosen roles forward or the second pass sees none posted and revokes
+		// what the first just granted. And unticking every box submits no field
+		// at all, which is indistinguishable from the form not having the
+		// section on it, so the form sends a marker to say it did.
+		if ( class_exists( Roles::class ) && ! empty( $input['analytics_roles_present'] ) ) {
+			$posted_roles = isset( $input['analytics_roles'] ) && is_array( $input['analytics_roles'] )
+				? array_map( 'sanitize_key', $input['analytics_roles'] )
+				: [];
+
+			Roles::apply( $posted_roles );
+
+			$new['analytics_roles']         = Roles::with_access();
+			$new['analytics_roles_present'] = 1;
+		}
+
 		add_settings_error(
 			self::OPTION_KEY,
 			'vireo_settings_saved',

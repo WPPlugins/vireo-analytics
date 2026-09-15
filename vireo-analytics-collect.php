@@ -40,7 +40,7 @@ function vireo_collect_request(): void {
 	// percent-encoded octets, and a browser sends REQUEST_URI encoded, so
 	// running it here turned /caf%C3%A9/ into /caf/ and a Japanese slug into
 	// bare slashes. Validation still happens on the encoded form.
-	$allowed = [ 'kind', 'post_id', 'nv', 'up', 'referrer', 'test', 'name', 'value', 'nojs' ];
+	$allowed = [ 'kind', 'post_id', 'nv', 'up', 'referrer', 'test', 'name', 'value', 'nojs', 'lcp', 'cls', 'inp' ];
 	$params  = [];
 	foreach ( $allowed as $key ) {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- public tracker beacon, see comment above.
@@ -133,6 +133,23 @@ function vireo_collect_request(): void {
 		return;
 	}
 
+	// Exclusion rules, read live from settings. The tracker runs inside
+	// admin-ajax (WordPress is loaded), so there is no need for an on-disk
+	// compiled copy — the option read is already in cache by this point.
+	//
+	// The IP check sits above every dispatch: an address the site owner has
+	// excluded should be excluded from everything it sends, not only from
+	// pageviews. Vitals used to be dispatched before this ran, so an excluded
+	// office machine still shaped the site's Core Web Vitals.
+	$settings       = vireo_get_settings();
+	$excluded_ips   = vireo_parse_lines( (string) ( $settings['excluded_ips'] ?? '' ) );
+	$excluded_paths = vireo_parse_lines( (string) ( $settings['excluded_paths'] ?? '' ) );
+
+	if ( '' !== $ip && ! empty( $excluded_ips ) && vireo_ip_matches_rules( $ip, $excluded_ips ) ) {
+		vireo_respond( 200 );
+		return;
+	}
+
 	if ( 'event' === $kind ) {
 		vireo_collect_event( $params, $ua, $ip );
 		return;
@@ -140,48 +157,26 @@ function vireo_collect_request(): void {
 
 	$path = isset( $params['path'] ) ? substr( (string) $params['path'], 0, 500 ) : '';
 
-	// Exclusion rules, read live from settings. The tracker runs inside
-	// admin-ajax (WordPress is loaded), so there is no need for an on-disk
-	// compiled copy — the option read is already in cache by this point.
-	$settings       = vireo_get_settings();
-	$excluded_ips   = vireo_parse_lines( (string) ( $settings['excluded_ips'] ?? '' ) );
-	$excluded_paths = vireo_parse_lines( (string) ( $settings['excluded_paths'] ?? '' ) );
-	if ( '' !== $ip && ! empty( $excluded_ips ) && vireo_ip_matches_rules( $ip, $excluded_ips ) ) {
-		vireo_respond( 200 );
-		return;
-	}
 	if ( '' !== $path && ! empty( $excluded_paths ) && vireo_path_matches_rules( $path, $excluded_paths ) ) {
 		vireo_respond( 200 );
 		return;
 	}
 
-	// Validate required fields. `path` is mandatory; everything else has a
-	// sensible default.
-	if ( '' === $path || false === filter_var( "https://localhost{$path}", FILTER_VALIDATE_URL, FILTER_FLAG_PATH_REQUIRED ) ) {
+	// Same normalisation for both kinds. Vitals used to keep the encoded form
+	// while pageviews were decoded, so /caf%C3%A9/ was stored twice in two
+	// spellings and the per-page speed table never lined up with the pages
+	// table it is meant to explain.
+	$path = vireo_normalize_request_path( $path );
+
+	if ( '' === $path ) {
 		vireo_respond( 400 );
 		return;
 	}
 
-	// Validation passed on the encoded form, so decode for storage and display.
-	// Re-strip control characters, because %00 and friends only become
-	// characters at this point, and drop any tags the decode revealed.
-	$path = rawurldecode( $path );
-	$path = (string) preg_replace( '/[\x00-\x1F\x7F]/', '', $path );
-	$path = sanitize_text_field( $path );
-	if ( '' === $path || '/' !== $path[0] ) {
-		vireo_respond( 400 );
+	if ( 'vitals' === $kind ) {
+		vireo_collect_vitals( $params, $path );
 		return;
 	}
-
-	// Re-check for traversal after decoding. The pre-decode validation sees a
-	// perfectly ordinary URL path, because %2e%2e%2f only becomes ../ here, and
-	// a literal ../ is rejected above. Nothing reads this value from disk, but
-	// there is no reason to keep attacker-chosen junk in the paths table.
-	if ( false !== strpos( $path, '../' ) || false !== strpos( $path, '..\\' ) ) {
-		vireo_respond( 400 );
-		return;
-	}
-	$path = substr( $path, 0, 500 );
 
 	$post_id  = isset( $params['post_id'] ) ? (int) $params['post_id'] : 0;
 	$referrer = isset( $params['referrer'] )
@@ -261,6 +256,85 @@ function vireo_collect_event( array $params, string $ua, string $ip ): void {
 	);
 
 	vireo_match_goals( [ 'kind' => 'event', 'ts' => time(), 'visitor_hash' => $visitor_hash, 'name' => $name ] );
+
+	vireo_respond( $ok ? 204 : 500 );
+}
+
+/**
+ * Validate and normalise a request path from a beacon.
+ *
+ * Returns '' for anything that is not a plausible path, so callers answer 400.
+ *
+ * Validation happens on the encoded form, because that is what a browser
+ * sends and what FILTER_VALIDATE_URL understands. Decoding comes after, and
+ * the control-character strip is repeated afterwards because %00 and friends
+ * only become characters at that point. Traversal is re-checked for the same
+ * reason: %2e%2e%2f looks like an ordinary path until it is decoded.
+ */
+function vireo_normalize_request_path( string $raw ): string {
+	if ( '' === $raw || false === filter_var( "https://localhost{$raw}", FILTER_VALIDATE_URL, FILTER_FLAG_PATH_REQUIRED ) ) {
+		return '';
+	}
+
+	$path = rawurldecode( $raw );
+	$path = (string) preg_replace( '/[\x00-\x1F\x7F]/', '', $path );
+	$path = sanitize_text_field( $path );
+
+	if ( '' === $path || '/' !== $path[0] ) {
+		return '';
+	}
+
+	if ( false !== strpos( $path, '../' ) || false !== strpos( $path, '..\\' ) ) {
+		return '';
+	}
+
+	return substr( $path, 0, 500 );
+}
+
+/**
+ * Handle `kind=vitals` — one Core Web Vitals sample for a page.
+ *
+ * No visitor hash. Page speed is a property of the page, not of the person who
+ * happened to load it, and there is nothing here worth tying to an individual.
+ * Every value is clamped rather than trusted: the worst a forged beacon can do
+ * is drag one page's percentile around.
+ *
+ * @param array<string, mixed> $params
+ */
+function vireo_collect_vitals( array $params, string $path ): void {
+	// Already validated, decoded and traversal-checked by the caller, the same
+	// way a pageview's path is. Whitespace is stripped on top: it cannot appear
+	// in a path a browser requested, and every distinct string here becomes
+	// several rows in Pro's per-page table, so a forged beacon should not be
+	// able to invent pages freely. The rate limiter caps the volume; this caps
+	// the variety.
+	$path = (string) preg_replace( '/\s+/', '', $path );
+
+	if ( '' === $path || '/' !== $path[0] ) {
+		vireo_respond( 400 );
+		return;
+	}
+
+	// Upper bounds are where the histogram tops out anyway, so anything beyond
+	// them is already indistinguishable from "very bad".
+	$lcp = min( 60000, max( 0, (int) ( $params['lcp'] ?? 0 ) ) );
+	$inp = min( 60000, max( 0, (int) ( $params['inp'] ?? 0 ) ) );
+	$cls = min( 10000, max( 0, (int) ( $params['cls'] ?? 0 ) ) );
+
+	if ( 0 === $lcp && 0 === $inp && 0 === $cls ) {
+		vireo_respond( 204 );
+		return;
+	}
+
+	$ok = \VireoAnalytics\Collector::append_vitals(
+		[
+			'ts'   => time(),
+			'path' => $path,
+			'lcp'  => $lcp,
+			'cls'  => $cls,
+			'inp'  => $inp,
+		]
+	);
 
 	vireo_respond( $ok ? 204 : 500 );
 }

@@ -173,8 +173,33 @@ final class Geo_Lookup {
 		self::$reader      = null;
 		self::$reader_tried = false;
 
+		// Every lookup made before this point resolved to nothing and was
+		// cached as a miss. Left alone, a site that installs the database after
+		// its first visitors keeps reporting them as unknown until those rows
+		// expire, which looks exactly like a database that does not work.
+		// Hits stay: they were right when they were written.
+		self::flush_cached_misses();
+
 		update_option( self::SOURCE_OPTION, [ 'source' => 'dbip', 'updated' => time() ], false );
 		return true;
+	}
+
+	/**
+	 * Drop cached lookups that resolved to nothing, so they are retried against
+	 * whatever database is installed now.
+	 */
+	public static function flush_cached_misses(): void {
+		global $wpdb;
+
+		$table = $wpdb->prefix . 'va_ip_cache';
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- maintenance delete
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
+			return;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- maintenance delete
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE country_code = %s', $table, '' ) );
 	}
 
 	public static function lookup( string $ip ): string {

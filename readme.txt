@@ -1,10 +1,10 @@
-=== Vireo Analytics – Privacy-First WordPress Analytics ===
+=== Vireo Analytics – Privacy-First Website Analytics ===
 Contributors: jeangalea
 Tags: analytics, statistics, privacy, gdpr, google-analytics-alternative
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.6.2
+Stable tag: 0.7.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -12,9 +12,9 @@ Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banne
 
 == Description ==
 
-Vireo Analytics is a self-hosted, privacy-first analytics plugin for WordPress. It gives you the numbers that actually matter — pageviews, visitors, top content, referrers, countries, devices — without cookies, without a consent banner, and without sending a single byte to a third party. All data stays in your own database.
+Vireo Analytics is a self-hosted, privacy-first analytics plugin for WordPress. It gives you the numbers that actually matter: pageviews, visitors, top content, referrers, countries, devices, without cookies, without a consent banner, and without sending a single byte to a third party. All data stays in your own database.
 
-**The numbers you see are the numbers that matter.** Most analytics tools count uptime monitors (StatusCake, UptimeRobot, Pingdom), SEO crawlers (Ahrefs, Semrush), AI bots (GPTBot, ClaudeBot, PerplexityBot), and headless browsers as "visitors" — quietly inflating your stats by 20-40%. Vireo Analytics filters them out at the tracker level with a 30+ pattern bot database and Cloudflare signal detection. What you see is real humans reading your content.
+The numbers you see are the numbers that matter. Most analytics tools count uptime monitors (StatusCake, UptimeRobot, Pingdom), SEO crawlers (Ahrefs, Semrush), AI bots (GPTBot, ClaudeBot, PerplexityBot), and headless browsers as "visitors", inflating your stats by 20 to 40%. Vireo Analytics filters them out at the tracker level against a database of over eight hundred known crawlers, sorted into what each one is doing, plus Cloudflare signals and automation detection. What you see is real humans reading your content.
 
 It's designed to be a drop-in replacement for Jetpack Stats or Google Analytics for site owners who want clarity over dashboards full of noise. If you're already running Koko Analytics, Vireo Analytics can import your existing history in one click. If you're moving off Jetpack Stats, the built-in importer pulls up to 14 months of historical data from the Jetpack API.
 
@@ -22,8 +22,8 @@ It's designed to be a drop-in replacement for Jetpack Stats or Google Analytics 
 
 * Clean, fast dashboard with pageviews, unique visitors, and trend charts.
 * Top content, top referrers, countries, and device breakdowns.
-* Cookie-free tracking — no consent banner needed for basic analytics.
-* Daily-rotating salted hashes for visitor identity — GDPR-compatible out of the box.
+* Cookie-free tracking, so no consent banner is needed for basic analytics.
+* Daily-rotating salted hashes for visitor identity, GDPR-compatible out of the box.
 * Counts pageviews with or without JavaScript. A no-script pixel catches readers whose browser never runs the tracker, and both paths keep working behind a full-page cache.
 * Admin-bar sparkline showing today's traffic at a glance.
 * Per-post analytics column on the Posts list screen.
@@ -37,6 +37,13 @@ It's designed to be a drop-in replacement for Jetpack Stats or Google Analytics 
 * Catches automated browsers that lie about who they are. A headless browser can send any user agent it likes, so the tracker checks the flags the automation tools set on themselves.
 * Skips prefetched and prerendered pages, which the reader may never actually look at.
 * Honours Do Not Track and Global Privacy Control: visitors who ask not to be tracked are not tracked, with no setting to turn on.
+* Core Web Vitals measured from the people actually visiting your site, where a lab tool measures one run on one machine. Loading, responsiveness and visual stability, reported as the 75th percentile Google grades on, because an average hides the slowest quarter of your readers.
+* The searches that brought people in, pulled from Search Console. Google strips the query before your site ever sees it, so this is the only place it exists.
+* One-click import of your history out of Google Analytics 4, alongside the seven WordPress plugins already supported.
+* Notes pinned to a date, so a spike six weeks ago still has an explanation attached to it.
+* Let an editor or a client read the dashboard without making them an administrator.
+* Works across a multisite network, with a single view of every site for whoever runs them.
+* Tells you when it stops recording. Analytics fails silently by nature, and a plugin that has stopped counting looks exactly like a quiet week, so this one raises it in Site Health and in the admin rather than leaving you to notice a flat chart weeks later.
 * Per-site "exclude logged-in admins" setting.
 
 
@@ -72,7 +79,7 @@ Vireo Analytics started with deep respect for Koko's approach and covers the sam
 
 = Why are my numbers lower than [other plugin]? =
 
-You're probably used to inflated numbers. Most other analytics plugins count uptime monitors (StatusCake, UptimeRobot, Pingdom), SEO crawlers (Ahrefs, Semrush, MJ12), AI indexing bots (GPTBot, ClaudeBot, PerplexityBot), and various testing tools as "visitors". Vireo Analytics filters all of those out — the numbers you see are real humans reading your content. On most sites this strips 20-40% of what other tools report. We think that's the right tradeoff; if you disagree there's a filter (`va_bot_ua_pattern`) to relax the pattern.
+You're probably used to inflated numbers. Most other analytics plugins count uptime monitors (StatusCake, UptimeRobot, Pingdom), SEO crawlers (Ahrefs, Semrush, MJ12), AI indexing bots (GPTBot, ClaudeBot, PerplexityBot), and various testing tools as "visitors". Vireo Analytics filters all of those out, so the numbers you see are real humans reading your content. On most sites this strips 20-40% of what other tools report. We think that's the right tradeoff; if you disagree there's a filter (`va_bot_ua_pattern`) to relax the pattern.
 
 = Can I migrate from Jetpack Stats? =
 
@@ -80,15 +87,15 @@ Yes. The built-in importer pulls up to 14 months of historical data from the Jet
 
 = Can I migrate from Google Analytics? =
 
-Not directly — Google Analytics doesn't expose a backfill API that's compatible with our schema. You can run both plugins side by side for a week to confirm the numbers match, then remove GA.
+Not directly. Google Analytics doesn't expose a backfill API that's compatible with our schema. You can run both plugins side by side for a week to confirm the numbers match, then remove GA.
 
 = Does it work with caching plugins? =
 
-Yes. Tracking runs on every page load via a lightweight POST beacon, including cached pages. When you first activate the plugin, you may need to wait for your cache to regenerate before every page starts tracking — once that happens, tracking is universal.
+Yes. Tracking runs on every page load via a lightweight POST beacon, including cached pages. When you first activate the plugin, you may need to wait for your cache to regenerate before every page starts tracking. Once that happens, tracking is universal.
 
 = How does it compare to Google Analytics? =
 
-Google Analytics shows you more (segmentation, audiences, attribution modelling) but requires a cookie banner, sends your visitors' data to Google, and has become increasingly complex. Vireo Analytics answers "how many people visited what, from where, on what device" — which is what most WordPress site owners actually look at. For site owners who don't need enterprise-grade attribution modelling, the tradeoff is usually worth it.
+Google Analytics shows you more (segmentation, audiences, attribution modelling) but requires a cookie banner, sends your visitors' data to Google, and has become increasingly complex. Vireo Analytics answers "how many people visited what, from where, on what device", which is what most WordPress site owners actually look at. For site owners who don't need enterprise-grade attribution modelling, the tradeoff is usually worth it.
 
 = Does it track logged-in admins? =
 
@@ -121,26 +128,87 @@ The Stats API is provided by Automattic Inc. (WordPress.com).
 * Terms of Service: https://wordpress.com/tos/
 * Privacy Policy: https://automattic.com/privacy/
 
-The importer is entirely optional. Sites that never run it never contact any third-party service.
+The importer is entirely optional.
+
+= Google Analytics (optional, importer) =
+
+When a site owner runs the Google Analytics importer, the plugin signs a request with the service-account key they pasted and calls `https://oauth2.googleapis.com/token` for an access token, then `https://analyticsdata.googleapis.com` to read that property's history.
+
+What is sent: the service account's own credentials and a date range. No visitor data, no site content, nothing about anyone reading the site.
+
+When it is sent: only while an import is running, in response to a site owner starting one. The key can be removed from the same screen afterwards.
+
+= Google Search Console (optional) =
+
+When a site owner connects Search Console, the plugin authenticates the same way and calls `https://searchconsole.googleapis.com` to read the searches that led people to the site.
+
+What is sent: the service account's own credentials, the property address the owner entered, and a date range.
+
+When it is sent: once a day on a schedule, and whenever the owner presses the refresh control. This is the one recurring outbound call the plugin makes, and it only happens on sites that have connected Search Console. Disconnecting stops it and removes the schedule.
+
+Both Google APIs are provided by Google LLC.
+
+* Terms of Service: https://policies.google.com/terms
+* Privacy Policy: https://policies.google.com/privacy
+
+= DB-IP (optional, geolocation) =
+
+Country-level geolocation needs a local database, and Pro's city-level detail needs a second one. When a site owner presses the download button, the plugin fetches the current monthly file from `https://download.db-ip.com`.
+
+What is sent: nothing but the request for the file. No site data, no visitor data, no identifiers. Lookups afterwards happen entirely on your own server against the downloaded file; no address is ever sent anywhere.
+
+When it is sent: only when the owner presses the button.
+
+DB-IP Lite data is provided by DB-IP under CC BY 4.0.
+
+* Website: https://db-ip.com/
+* Privacy Policy: https://db-ip.com/legal/privacy
+
+A site that imports nothing, connects nothing and downloads no geolocation database contacts none of these services.
+
+It does make one recurring request to itself: once an hour the plugin posts to its own tracking endpoint to check the fast path is still reachable, because a host rule or a CDN change can break it silently. That request never leaves your server and carries no data about anyone.
+
+None of these paths send visitor data anywhere. Every one of them pulls data in.
 
 == Screenshots ==
 
-1. Main dashboard overview with 30-day chart and top pages.
-2. Country breakdown with interactive world map.
-3. Settings page.
-4. One-click import banner for history from another analytics plugin.
-5. Admin bar sparkline — traffic at a glance on every admin page.
+1. The overview: what the bot filter kept out, what the AI assistants took against what they sent back, and the searches that found you.
+2. Notes pinned to a date, Core Web Vitals measured from real visitors, and what actually changed since the previous period.
+3. Top pages, referrers grouped by how people arrived, and where in the world they were.
+4. Settings, including which roles can read the dashboard without being administrators.
+5. Importing history out of Google Analytics.
 
 == Changelog ==
+
+= 0.7.0 =
+This release fixes a fault that could stop a site recording, and answers several questions the dashboard had been raising without being able to settle.
+
+* Fixed: on a site that had already been running, a new table could be missing while the code that writes to it was live. Because the daily rollups are written together, that one failure rolled back everything written beside it, including pageviews, and the site stopped recording. Schema changes no longer depend on anyone remembering to bump a version, and a missing table now costs its own rows and nothing else.
+* Fixed: deleting the plugin left a Google service-account key, a set of access tokens, four tables and every uploaded database behind. On a network it cleaned only the site you happened to be on. Uninstall now removes all of it, on every site.
+* Fixed: a saved Google key could not be removed once pasted. There is now a control for it, and removing the key drops its cached tokens too.
+* Fixed: Search Console could lose months of history if a sync timed out partway. It now works a day at a time and loses at most the day it was in the middle of.
+* Fixed: speed measurements ignored the excluded-IP list and stored page paths in a different form from everything else, so they never lined up with the pages they described.
+* Fixed: a crafted link could put arbitrary text into an admin notice on the settings screen.
+* Fixed: on a network, activating the plugin set up only one site, and sites created afterwards were never set up at all.
+* Fixed: on sites running Redis or Memcached, the per-address limit on the tracking endpoint counted by reading a value and writing it back, so requests arriving together could all read the same number and all pass. It now counts atomically, and treats an IPv6 allocation as one address rather than as the billions it contains.
+* Fixed: importing from Google Analytics could only be reached by knowing the address of its screen, because nothing linked to it.
+* Added: Core Web Vitals from real visitors, reported as the 75th percentile.
+* Added: Search Console, bringing in the searches people ran before they arrived.
+* Added: import from Google Analytics 4.
+* Added: notes pinned to a date on the chart.
+* Added: choose which roles can read the dashboard, without handing out administrator.
+* Added: a network-wide view on multisite.
+* Added: works with consent plugins that use the WP Consent API, and can be told to wait for consent on sites whose policy asks for it.
+* Added: a Site Health check that says whether the site is recording right now.
 
 = 0.6.2 =
 This release fixes a fault that could stop a site recording altogether, with nothing to show for it but a dashboard that stopped moving.
 
 * Fixed: one visit the database refused would fail the whole batch, and the retry left a file behind that the plugin then mistook for the buffer it was writing to. Visits kept being saved to it and never reached your reports. Any buffer left stranded this way is picked up and written when you update, so those visits come back.
 * Fixed: search terms and other text containing emoji could be cut in half mid-character, which produces text the database rejects. That is what set the above off. Text is now trimmed on character boundaries.
-* Fixed: when a batch failed partway, the part that had already been written stayed written, so retrying it counted some visits twice.
+* Fixed: when a batch failed partway, whatever had already been written stayed written, so retrying it counted some visits twice.
 * Fixed: the job that writes visits to the database was scheduled once, when the plugin was activated, and never checked again. If it went missing the site stopped recording permanently. It is now put back automatically.
-* Added: when the plugin cannot record, it says so in the admin and in the error log, rather than failing quietly.
+* Added: when the plugin cannot record, it says so in the admin and in the error log, rather than failing silently.
 
 = 0.6.1 =
 * Fixed: on sites also running Vireo Analytics Pro, 0.6.0 created a table that Pro already owns, with a different structure. Left in place it would have written malformed rows into Pro's entry and exit page data. The feature has been withdrawn from the free plugin, where it duplicated Pro to begin with. Sites without Pro were unaffected; no data is lost either way.
@@ -163,13 +231,13 @@ This release fixes a fault that could stop a site recording altogether, with not
 * Fixed: the feature list claimed server-side tracking counted every pageview. That was never true of a JavaScript beacon; with the no-script pixel added, the claim now matches what the plugin does.
 
 = 0.4.4 =
-* Fixed: automated scanners could get themselves listed as broken links on your site by faking the page they came from. A referrer is now only believed when it could plausibly be a real page — it cannot be the missing page itself, and it cannot be another address that is also missing.
+* Fixed: automated scanners could get themselves listed as broken links on your site by faking the page they came from. A referrer is now only believed when it could plausibly be a real page: it cannot be the missing page itself, and it cannot be another address that is also missing.
 
 = 0.4.3 =
-* Changed: the 404 report is now two reports. Pages on your site that link somewhere missing are listed as broken links, with the page doing the linking so you know where to go and fix it. Everything else — mostly automated scanners looking for software you don't run — is listed separately. Previously they were mixed, and on a typical site the handful of real broken links were buried under thousands of probes.
+* Changed: the 404 report is now two reports. Pages on your site that link somewhere missing are listed as broken links, with the page doing the linking so you know where to go and fix it. Everything else, mostly automated scanners looking for software you don't run, is listed separately. Previously they were mixed, and on a typical site the handful of real broken links were buried under thousands of probes.
 
 = 0.4.2 =
-* New: goal completions now fire an action carrying which visitor completed which goal and when, so add-ons can measure things the daily totals can't answer — whether the same person completed one goal and then another, which is what a funnel is.
+* New: goal completions now fire an action carrying which visitor completed which goal and when, so add-ons can measure things the daily totals can't answer, such as whether the same person completed one goal and then another, which is what a funnel is.
 
 = 0.4.1 =
 * Fixed: a flood of requests for pages that don't exist could grow the 404 report without limit. Those hits are now rate-limited the same way the tracker is, and there's a cap on how many distinct new paths get recorded per day (filterable, and you can turn it off). Broken links you already know about keep counting as before.
@@ -197,7 +265,7 @@ This release fixes a fault that could stop a site recording altogether, with not
 
 = 0.3.0 =
 * New: a "What changed" panel that tells you why your traffic moved, instead of leaving you to work it out from five leaderboards. It names the pages and referrers that gained and lost the most, and says which one is actually responsible for the change. It won't guess: if the drop is spread thinly across the whole site, it says so rather than blaming whichever page happens to be top of a list.
-* New: the dashboard now warns you when the data itself is wrong. If tracking stops recording, or every visitor's country comes back unknown, or 404s spike, it says so. A tracker that has quietly stopped working looks exactly like a site with no visitors, and nothing used to tell you which one you were looking at.
+* New: the dashboard now warns you when the data itself is wrong. If tracking stops recording, or every visitor's country comes back unknown, or 404s spike, it says so. A tracker that has stopped working looks exactly like a site with no visitors, and nothing used to tell you which one you were looking at.
 * Changed: browsers, operating systems and device types are now one Technology card with tabs, instead of three near-identical cards taking a full row.
 * Changed: 404s, campaigns and site search moved into a collapsed section at the bottom. They're useful when you want them and noise when you don't.
 * Changed: comparison is no longer a Pro feature. It was already showing everyone the numbers while pretending the toggle was locked.
@@ -217,14 +285,14 @@ This release fixes a fault that could stop a site recording altogether, with not
 * Fixed: on sites with full-page caching, traffic could silently stop being counted. Whether a visitor was a bot, or had asked not to be tracked, was decided when the page was built, and that page then got cached and served to everyone else. If a crawler happened to be the request that filled the cache, the tracker was left out of the cached page and every real visitor served it afterwards went uncounted. The page now always carries the tracker and those decisions are made at the point the visit is recorded, which can't be cached. Do Not Track and bot filtering work exactly as before.
 
 = 0.2.8 =
-* Fixed: the dashboard could render as raw, unstyled HTML. Its stylesheet was served from a copy the plugin wrote into your uploads folder, so anything that made that copy unreachable — a host rule, a CDN rewrite, tightened permissions — left the page with no styling at all. The stylesheet now loads from the plugin folder, alongside its JavaScript, where it can't go missing. Old copies in uploads are cleaned up on update.
+* Fixed: the dashboard could render as raw, unstyled HTML. Its stylesheet was served from a copy the plugin wrote into your uploads folder, so anything that made that copy unreachable, a host rule, a CDN rewrite, tightened permissions, left the page with no styling at all. The stylesheet now loads from the plugin folder, alongside its JavaScript, where it can't go missing. Old copies in uploads are cleaned up on update.
 * Countries now work without a MaxMind database on most sites. If your host resolves the visitor's country for you (Cloudflare, CloudFront, and hosts running the nginx GeoIP module all do), Vireo uses that and you don't need to download anything. The MaxMind file is now only a fallback for sites whose host doesn't provide one.
 
 = 0.2.7 =
 * No functional changes. The directory listing now says what the plugin actually does, so people searching for privacy-friendly analytics can find it.
 
 = 0.2.6 =
-* Security: the tracking endpoint is now rate limited on every site. The limiter only worked when a persistent object cache (Redis, Memcached) was installed and quietly did nothing otherwise, which is most sites, leaving the public endpoint open to being flooded. It now falls back to APCu, then to lightweight counter files. It still writes nothing to the database on public requests.
+* Security: the tracking endpoint is now rate limited on every site. The limiter only worked when a persistent object cache (Redis, Memcached) was installed and did nothing otherwise, which is most sites, leaving the public endpoint open to being flooded. It now falls back to APCu, then to lightweight counter files. It still writes nothing to the database on public requests.
 * Fixed: retrying an import chunk could count it twice. Imports are applied additively and the browser retries a chunk when a response is lost, which can happen after the data has already been written. The server now records which chunks it has applied and refuses to apply one twice.
 * Security: the WordPress.com API key used by the Jetpack importer no longer lingers. It was kept in the options table indefinitely if an import failed or was abandoned, it survived uninstalling the plugin, and it was written back into the import form's HTML. It now expires on its own, is cleared when an import fails, is removed on uninstall, and is never rendered into the page.
 

@@ -190,6 +190,15 @@ final class Script_Loader {
 			'postId' => $post_id,
 		];
 
+		// Empty unless the site has opted into waiting for consent. The value
+		// travels into cached HTML, which is fine: it is a site-wide policy,
+		// not a per-visitor decision. The per-visitor part happens in the
+		// browser where caching cannot reach it.
+		$consent_category = class_exists( Consent::class ) ? Consent::category_for_tracker() : '';
+		if ( '' !== $consent_category ) {
+			$config['consent'] = $consent_category;
+		}
+
 		$auto_events = $this->resolve_auto_events( $settings );
 
 		// JSON_HEX_* flags so the encoded blob can't break out of the <script>
@@ -226,6 +235,47 @@ final class Script_Loader {
 
 		wp_add_inline_script( self::SCRIPT_HANDLE, $inline, 'before' );
 		wp_enqueue_script( self::SCRIPT_HANDLE );
+
+		$this->enqueue_vitals( $config );
+	}
+
+	/**
+	 * Core Web Vitals collection, as a separate file from the tracker.
+	 *
+	 * Kept separate because it is the one part a site owner might reasonably
+	 * not want: it costs a second beacon at the end of a visit, and a site that
+	 * only cares about traffic counts has no use for it. Off is a filter away
+	 * and the file is then never requested.
+	 *
+	 * @param array<string,mixed> $config
+	 */
+	private function enqueue_vitals( array $config ): void {
+		if ( ! (bool) apply_filters( 'vireo_collect_web_vitals', true ) ) {
+			return;
+		}
+
+		$handle = 'va-vitals';
+		$ver    = (int) @filemtime( VIREO_DIR . 'assets/js/vitals.js' ) ?: VIREO_VERSION;
+
+		wp_register_script( $handle, VIREO_URL . 'assets/js/vitals.js', [], $ver, true );
+
+		$vitals_config = wp_json_encode(
+			array_filter(
+				[
+					'url'     => (string) ( $config['url'] ?? '' ),
+					'path'    => (string) ( $config['path'] ?? '/' ),
+					'consent' => (string) ( $config['consent'] ?? '' ),
+				]
+			),
+			JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+		);
+
+		if ( false === $vitals_config ) {
+			return;
+		}
+
+		wp_add_inline_script( $handle, 'window.vireoVitals=' . $vitals_config . ';', 'before' );
+		wp_enqueue_script( $handle );
 	}
 
 	/**

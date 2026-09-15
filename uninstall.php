@@ -15,6 +15,43 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 }
 
 /**
+ * Remove a directory and everything in it.
+ *
+ * glob() does not match dotfiles, and every directory this plugin creates is
+ * hardened with a .htaccess. Sweeping with glob() therefore deleted the
+ * contents, left the .htaccess, and rmdir() refused the now "not empty"
+ * directory, so an uninstall left the folders and their web-access guards
+ * behind on every site.
+ */
+function vireo_uninstall_rmdir( string $dir ): void {
+	if ( '' === $dir || ! is_dir( $dir ) ) {
+		return;
+	}
+
+	$entries = scandir( $dir );
+	if ( ! is_array( $entries ) ) {
+		return;
+	}
+
+	foreach ( $entries as $entry ) {
+		if ( '.' === $entry || '..' === $entry ) {
+			continue;
+		}
+
+		$path = $dir . '/' . $entry;
+
+		if ( is_dir( $path ) ) {
+			vireo_uninstall_rmdir( $path );
+		} else {
+			wp_delete_file( $path );
+		}
+	}
+
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+	@rmdir( $dir );
+}
+
+/**
  * Wrapped so the cleanup locals stay function-scoped rather than polluting the
  * global namespace.
  */
@@ -42,6 +79,12 @@ function vireo_uninstall(): void {
 		'va_woo_orders',
 		'va_woo_products',
 		'va_woo_events',
+		// Added after the original list and missed by it: deleting the plugin
+		// left these behind on every install that had them.
+		'va_annotations',
+		'va_bot_stats',
+		'va_gsc_stats',
+		'va_vitals_stats',
 	];
 
 	foreach ( $tables as $table ) {
@@ -63,6 +106,35 @@ function vireo_uninstall(): void {
 	delete_option( 'vireo_visitor_salt' );
 	delete_option( 'vireo_pro_schema_version' );
 
+	// These two hold a Google service-account PRIVATE KEY. Leaving them meant
+	// deleting the plugin left a working credential sitting in wp_options,
+	// where it outlives the plugin, travels in every database export, and is
+	// readable by anything that runs later on the site.
+	delete_option( 'vireo_ga4_import_params' );
+	delete_option( 'vireo_gsc_settings' );
+	delete_option( 'vireo_gsc_state' );
+
+	delete_option( 'vireo_aggregator_stall' );
+	delete_option( 'vireo_endpoint_checked_at' );
+	delete_option( 'vireo_endpoint_usable' );
+	delete_option( 'vireo_geo_source' );
+	delete_option( 'vireo_weekly_email_history' );
+	delete_option( 'vireo_dash_cache_gen' );
+	delete_option( 'vireo_retention_last_run' );
+	delete_option( 'vireo_uploads_basedir' );
+
+	// Cached Google access tokens are keyed by a hash of the key and scope, so
+	// they cannot be named individually. They expire within the hour, but an
+	// uninstall should not leave a usable bearer token behind for that hour.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- uninstall sweep, no caching layer to use
+	$wpdb->query(
+		$wpdb->prepare(
+			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+			$wpdb->esc_like( '_transient_vireo_gtoken_' ) . '%',
+			$wpdb->esc_like( '_transient_timeout_vireo_gtoken_' ) . '%'
+		)
+	);
+
 	wp_clear_scheduled_hook( 'vireo_flush_buffer' );
 	wp_clear_scheduled_hook( 'vireo_purge_ip_cache' );
 	wp_clear_scheduled_hook( 'vireo_rotate_visitor_salt' );
@@ -70,6 +142,10 @@ function vireo_uninstall(): void {
 	wp_clear_scheduled_hook( 'vireo_purge_hour_stats' );
 	wp_clear_scheduled_hook( 'vireo_purge_old_data' );
 	wp_clear_scheduled_hook( 'vireo_woo_purge_events' );
+	wp_clear_scheduled_hook( 'vireo_gsc_sync' );
+	wp_clear_scheduled_hook( 'vireo_purge_page_vitals' );
+	wp_clear_scheduled_hook( 'vireo_verify_endpoint' );
+	wp_clear_scheduled_hook( 'vireo_purge_attribution' );
 
 	// Legacy: older plugin versions dropped a tracker shim at the WordPress root.
 	$legacy_shim = rtrim( ABSPATH, '/\\' ) . '/vireo-analytics-collect.php';
@@ -78,41 +154,22 @@ function vireo_uninstall(): void {
 	}
 
 	// Legacy: older plugin versions wrote runtime data inside the plugin folder.
-	$legacy_data_dir = __DIR__ . '/data';
-	if ( is_dir( $legacy_data_dir ) ) {
-		foreach ( (array) glob( $legacy_data_dir . '/*' ) as $file ) {
-			if ( is_file( $file ) ) {
-				wp_delete_file( $file );
-			}
-		}
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
-		rmdir( $legacy_data_dir );
-	}
+	vireo_uninstall_rmdir( __DIR__ . '/data' );
 
 	// Runtime data directory (aggregator buffer files, hashed dashboard CSS).
 	$uploads = wp_upload_dir( null, false );
 	$data_dir = ( is_array( $uploads ) && empty( $uploads['error'] ) && ! empty( $uploads['basedir'] ) )
 		? rtrim( (string) $uploads['basedir'], '/\\' ) . '/vireo-analytics'
 		: '';
-	if ( is_dir( $data_dir ) ) {
-		// Recurse one level deep so subdirectories (e.g. css/, populated by
-		// CSS_Hash) get swept before the final rmdir.
-		foreach ( (array) glob( $data_dir . '/*' ) as $file ) {
-			if ( is_file( $file ) ) {
-				wp_delete_file( $file );
-			} elseif ( is_dir( $file ) ) {
-				foreach ( (array) glob( $file . '/*' ) as $nested ) {
-					if ( is_file( $nested ) ) {
-						wp_delete_file( $nested );
-					}
-				}
-				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
-				rmdir( $file );
-			}
-		}
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
-		rmdir( $data_dir );
-	}
+	vireo_uninstall_rmdir( $data_dir );
+
+	// Geo databases. These are the largest thing the plugin ever writes: the
+	// city database alone is well over a hundred megabytes, and leaving it
+	// behind means an uninstall frees almost nothing.
+	$geo_dir = ( is_array( $uploads ) && empty( $uploads['error'] ) && ! empty( $uploads['basedir'] ) )
+		? rtrim( (string) $uploads['basedir'], '/\\' ) . '/vireo-analytics-geoip'
+		: '';
+	vireo_uninstall_rmdir( $geo_dir );
 
 	// Pageview buffer directory (jsonl files queued for the aggregator).
 	$buffer_base = ( is_array( $uploads ) && empty( $uploads['error'] ) && ! empty( $uploads['basedir'] ) )
@@ -124,15 +181,34 @@ function vireo_uninstall(): void {
 		// path if we already removed the data dir above (best-effort).
 		$buffer_dir = '';
 	}
-	if ( '' !== $buffer_dir && is_dir( $buffer_dir ) ) {
-		foreach ( (array) glob( $buffer_dir . '/*' ) as $file ) {
-			if ( is_file( $file ) ) {
-				wp_delete_file( $file );
-			}
-		}
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
-		rmdir( $buffer_dir );
-	}
+	vireo_uninstall_rmdir( $buffer_dir );
 }
 
-vireo_uninstall();
+/**
+ * Uninstall runs once for the whole install, so on a network every other
+ * site's tables, options and uploaded databases would survive deletion. Each
+ * site has its own of all three.
+ */
+function vireo_uninstall_everywhere(): void {
+	if ( ! is_multisite() ) {
+		vireo_uninstall();
+		return;
+	}
+
+	$sites = get_sites(
+		[
+			'number' => 10000,
+			'fields' => 'ids',
+		]
+	);
+
+	foreach ( (array) $sites as $site_id ) {
+		switch_to_blog( (int) $site_id );
+		vireo_uninstall();
+		restore_current_blog();
+	}
+
+	delete_site_option( 'vireo_network_rollup' );
+}
+
+vireo_uninstall_everywhere();

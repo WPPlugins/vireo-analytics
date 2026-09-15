@@ -99,6 +99,7 @@ $build_mode_url = static function ( string $mode ): string {
 	</div>
 
 	<div class="va-chart-host" data-va-chart
+		data-va-annotations="<?php echo esc_attr( (string) wp_json_encode( isset( $va_annotation_map ) ? $va_annotation_map : [] ) ); ?>"
 		data-va-series="<?php echo esc_attr( wp_json_encode( $chart ) ); ?>"
 		data-va-metric="<?php echo esc_attr( $metric ); ?>"
 		data-va-mode="<?php echo esc_attr( $chart_mode ); ?>"

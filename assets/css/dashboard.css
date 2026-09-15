@@ -1866,3 +1866,167 @@
 	line-height: 1.5;
 	color: var(--va-muted);
 }
+
+/* Core Web Vitals -------------------------------------------------------- */
+.va-vitals-grid {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-top: 4px;
+}
+.va-vitals-metric {
+	flex: 1 1 170px;
+	padding: 12px 14px;
+	background: var(--va-bg-soft);
+	border: 1px solid var(--va-border-soft);
+	border-left-width: 3px;
+	border-radius: 8px;
+}
+.va-vitals-value {
+	display: block;
+	font-size: 22px;
+	font-weight: 600;
+	line-height: 1.2;
+	color: var(--va-text);
+}
+.va-vitals-label {
+	display: block;
+	margin-top: 2px;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--va-sub);
+}
+.va-vitals-note {
+	display: block;
+	margin-top: 4px;
+	font-size: 11px;
+	line-height: 1.4;
+	color: var(--va-muted);
+}
+/* Google's own grading, so the colours mean the same thing here as in
+   PageSpeed Insights rather than inventing a second scale. */
+.va-vitals-good {
+	border-left-color: #0a7c42;
+}
+.va-vitals-needs-improvement {
+	border-left-color: #b26a00;
+}
+.va-vitals-poor {
+	border-left-color: #b32d2e;
+}
+.va-vitals-footnote {
+	margin: 10px 0 0;
+	font-size: 11px;
+	color: var(--va-muted);
+}
+
+/* Slowest pages (Pro) ----------------------------------------------------- */
+.va-pv-path {
+	max-width: 34ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.va-pv-value {
+	font-weight: 600;
+}
+/* On a table cell the grading has to be the text itself; the left-border
+   treatment the metric tiles use has nothing to sit on here. */
+.va-pv-value.va-vitals-good {
+	color: #0a7c42;
+}
+.va-pv-value.va-vitals-needs-improvement {
+	color: #b26a00;
+}
+.va-pv-value.va-vitals-poor {
+	color: #b32d2e;
+}
+
+/* Chart notes ------------------------------------------------------------- */
+.va-annotations {
+	margin: 10px 0 0;
+	padding: 12px 14px;
+	background: var(--va-bg-soft);
+	border: 1px solid var(--va-border-soft);
+	border-radius: 8px;
+}
+.va-annotations-title {
+	margin: 0 0 8px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--va-sub);
+}
+.va-annotations-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.va-annotations-list li {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 3px 0;
+	font-size: 12px;
+}
+.va-annotation-date {
+	flex: 0 0 auto;
+	font-variant-numeric: tabular-nums;
+	color: var(--va-muted);
+}
+.va-annotation-label {
+	flex: 1 1 auto;
+	color: var(--va-text);
+	/* User text: keep it from pushing the row wider than the card. */
+	overflow-wrap: anywhere;
+}
+.va-annotation-remove {
+	flex: 0 0 auto;
+	padding: 0 4px;
+	border: 0;
+	background: none;
+	font-size: 14px;
+	line-height: 1;
+	color: var(--va-muted);
+	cursor: pointer;
+}
+.va-annotation-remove:hover {
+	color: var(--va-down);
+}
+.va-annotations-empty {
+	margin: 0;
+	font-size: 12px;
+	color: var(--va-muted);
+}
+.va-annotation-form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: 10px;
+}
+.va-annotation-form input[type="text"] {
+	flex: 1 1 200px;
+	min-width: 0;
+}
+.va-annotation-error {
+	flex: 1 1 100%;
+	font-size: 12px;
+	color: var(--va-down);
+}
+.va-chart-tooltip-note {
+	margin-top: 4px;
+	padding-top: 4px;
+	border-top: 1px solid var(--va-border-soft);
+	font-style: italic;
+	overflow-wrap: anywhere;
+}
+
+/* Search Console ---------------------------------------------------------- */
+.va-gsc-query {
+	max-width: 38ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

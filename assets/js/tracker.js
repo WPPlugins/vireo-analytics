@@ -55,7 +55,52 @@
 		return;
 	}
 
+	// --- consent ---------------------------------------------------------
+	//
+	// Only engaged when the site has asked for it; cfg.consent is absent
+	// otherwise and none of this runs. Anything measured before consent
+	// arrives is held rather than dropped, so granting it mid-visit does not
+	// lose the pageview that prompted the banner in the first place.
+	var pending = [];
+
+	function consentGranted() {
+		if ( ! cfg.consent ) {
+			return true;
+		}
+		try {
+			return typeof window.wp_has_consent === 'function' && window.wp_has_consent( cfg.consent );
+		} catch ( e ) {
+			return false;
+		}
+	}
+
+	if ( cfg.consent ) {
+		document.addEventListener( 'wp_listen_for_consent_change', function ( e ) {
+			var detail = e && e.detail ? e.detail : {};
+			if ( detail[ cfg.consent ] !== 'allow' || ! consentGranted() ) {
+				return;
+			}
+			var held = pending;
+			pending = [];
+			for ( var i = 0; i < held.length; i++ ) {
+				rawSend( held[ i ] );
+			}
+		} );
+	}
+
 	function send( body ) {
+		if ( ! consentGranted() ) {
+			// Cap it. A visitor who never answers the banner should not
+			// accumulate an unbounded queue over a long session.
+			if ( pending.length < 20 ) {
+				pending.push( body );
+			}
+			return;
+		}
+		rawSend( body );
+	}
+
+	function rawSend( body ) {
 		try {
 			if ( navigator.sendBeacon ) {
 				var blob = new Blob( [ body ], { type: 'application/x-www-form-urlencoded' } );

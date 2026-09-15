@@ -44,7 +44,7 @@ final class Aggregator {
 	private const MAX_SNAPSHOT_ATTEMPTS = 5;
 
 	/** Where a stalled aggregator is recorded so someone can actually see it. */
-	private const STALL_OPTION = 'vireo_aggregator_stall';
+	public const STALL_OPTION = 'vireo_aggregator_stall';
 
 	private static ?Aggregator $instance = null;
 
@@ -90,6 +90,18 @@ final class Aggregator {
 
 	/** Why the last flush failed, kept so the stall record can say. */
 	private string $last_write_error = '';
+
+	/**
+	 * Core Web Vitals histograms: date => metric => bucket => samples.
+	 *
+	 * Buckets rather than a running total, because the number that matters for
+	 * these is the 75th percentile and an average cannot be recovered into one.
+	 * A handful of very slow loads is exactly what a mean hides and a
+	 * percentile exposes.
+	 *
+	 * @var array<string, array<string, array<int,int>>>
+	 */
+	private array $vitals_rollup = [];
 
 	public static function instance(): self {
 		if ( self::$instance === null ) {
@@ -470,6 +482,158 @@ final class Aggregator {
 				$this->fold_goal( $record );
 			} elseif ( $type === 'b' ) {
 				$this->fold_bot( $record );
+			} elseif ( $type === 'v' ) {
+				$this->fold_vitals( $record );
+			}
+		}
+	}
+
+	/**
+	 * Bucket one Core Web Vitals sample.
+	 *
+	 * Widths are chosen around the thresholds Google grades on, so the
+	 * good/poor boundary always falls on a bucket edge rather than inside one:
+	 * LCP at 2.5s and 4s, INP at 200ms and 500ms, CLS at 0.1 and 0.25.
+	 *
+	 * @param array<int, mixed> $payload [ts, path, lcp, cls, inp]
+	 */
+	private function fold_vitals( array $payload ): void {
+		$ts = (int) ( $payload[0] ?? 0 );
+		if ( $ts <= 0 ) {
+			return;
+		}
+
+		$date = vireo_bucket_date( $ts );
+		$lcp  = (int) ( $payload[2] ?? 0 );
+		$cls  = (int) ( $payload[3] ?? 0 );
+		$inp  = (int) ( $payload[4] ?? 0 );
+
+		foreach ( [ 'lcp' => $lcp, 'cls' => $cls, 'inp' => $inp ] as $metric => $value ) {
+			if ( $value <= 0 ) {
+				continue;
+			}
+			$bucket = self::vitals_bucket( $metric, $value );
+			if ( ! isset( $this->vitals_rollup[ $date ][ $metric ][ $bucket ] ) ) {
+				$this->vitals_rollup[ $date ][ $metric ][ $bucket ] = 0;
+			}
+			$this->vitals_rollup[ $date ][ $metric ][ $bucket ]++;
+		}
+
+		// Add-ons can break these down per page; free keeps the site-wide
+		// number. Same arrangement as every other rollup.
+		if ( has_action( 'vireo_fold_vitals' ) ) {
+			do_action(
+				'vireo_fold_vitals',
+				[
+					'date' => $date,
+					'path' => (string) ( $payload[1] ?? '' ),
+					'lcp'  => $lcp,
+					'cls'  => $cls,
+					'inp'  => $inp,
+				]
+			);
+		}
+	}
+
+	/** Bucket index for a raw metric value. Widths are in VITALS_BUCKETS. */
+	public static function vitals_bucket( string $metric, int $value ): int {
+		$widths = [
+			'lcp' => 100,
+			'inp' => 25,
+			'cls' => 10,
+		];
+		$caps   = [
+			'lcp' => 100,
+			'inp' => 80,
+			'cls' => 100,
+		];
+
+		$width = $widths[ $metric ] ?? 100;
+		$cap   = $caps[ $metric ] ?? 100;
+
+		return (int) max( 0, min( $cap, intdiv( $value, $width ) ) );
+	}
+
+	/** The raw value at the top of a bucket, used when reading percentiles back. */
+	public static function vitals_bucket_ceiling( string $metric, int $bucket ): int {
+		$widths = [
+			'lcp' => 100,
+			'inp' => 25,
+			'cls' => 10,
+		];
+
+		return ( $bucket + 1 ) * ( $widths[ $metric ] ?? 100 );
+	}
+
+	/**
+	 * Is this table actually there?
+	 *
+	 * The readers all probe before querying; the writers did not, and that
+	 * asymmetry is dangerous now that every rollup shares one transaction. A
+	 * table that has not been created yet, on a site whose schema migration
+	 * has not run, makes its writer set an error, and the error rolls back the
+	 * pageviews written beside it. A missing side table should cost its own
+	 * rows and nothing else.
+	 *
+	 * Cached per request: one SHOW TABLES for the life of the process.
+	 */
+	public static function table_ready( string $table ): bool {
+		global $wpdb;
+
+		// Only a positive is remembered. Caching "absent" would mean a process
+		// that probed before the migration ran kept skipping the table for the
+		// rest of its life, which is exactly what happens when a migration and
+		// a flush share a request. A table is almost never missing, so the
+		// re-probe costs one query per flush in the rare case and none in the
+		// normal one.
+		static $present = [];
+
+		if ( isset( $present[ $table ] ) ) {
+			return true;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe, uncacheable
+		$exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) === $table;
+
+		if ( $exists ) {
+			$present[ $table ] = true;
+		}
+
+		return $exists;
+	}
+
+	private function write_vitals_rollup(): void {
+		global $wpdb;
+		if ( $this->vitals_rollup === [] ) {
+			return;
+		}
+
+		$table = $wpdb->prefix . 'va_vitals_stats';
+
+		if ( ! self::table_ready( $table ) ) {
+			// Nothing to do and nothing to complain about on this tick. The
+			// schema migration creates it; until then these samples are
+			// dropped rather than allowed to fail the whole flush.
+			$this->vitals_rollup = [];
+			return;
+		}
+
+		foreach ( $this->vitals_rollup as $date => $by_metric ) {
+			foreach ( $by_metric as $metric => $buckets ) {
+				foreach ( $buckets as $bucket => $samples ) {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator write
+					$wpdb->query(
+						$wpdb->prepare(
+							'INSERT INTO %i (date, metric, bucket, samples) VALUES (%s, %s, %d, %d)
+							ON DUPLICATE KEY UPDATE samples = samples + VALUES(samples)',
+							$table,
+							$date,
+							$metric,
+							$bucket,
+							$samples
+						)
+					);
+				}
 			}
 		}
 	}
@@ -614,6 +778,38 @@ final class Aggregator {
 		if ( '' !== $country || ( $ip !== '' && filter_var( $ip, FILTER_VALIDATE_IP ) ) ) {
 			$this->apply_geo_totals( $date, $ip, $visitor_hash, $country );
 		}
+
+		// Extension point for add-ons that keep their own rollups. Guarded by
+		// has_action() so a site without any listener does not pay to build the
+		// array once per buffered hit. Listeners accumulate in memory here and
+		// write on `vireo_flush_rollups`, which runs inside our transaction.
+		if ( has_action( 'vireo_fold_pageview' ) ) {
+			do_action(
+				'vireo_fold_pageview',
+				[
+					'date'         => $date,
+					'ts'           => $ts,
+					'path'         => $path,
+					'post_id'      => $post_id,
+					'ip'           => $ip,
+					'country'      => $country,
+					'referrer'     => $referrer_host,
+					'ua'           => $ua,
+					'visitor_hash' => $visitor_hash,
+					'new_visitor'  => $new_visitor,
+				]
+			);
+		}
+	}
+
+	/**
+	 * Count a visitor once per (scope, date, key), for add-ons keeping their
+	 * own rollups. Shares va_visitor_seen with the built-in rollups, so an
+	 * add-on's unique counts behave the same way ours do across flushes and
+	 * overlapping cron runs. Use a scope nobody else uses.
+	 */
+	public function count_visitor_once( string $scope, string $date, string $scope_key, string $visitor_hash ): bool {
+		return $this->first_sighting( $scope, $date, $scope_key, $visitor_hash );
 	}
 
 	// -----------------------------------------------------------------------
@@ -857,6 +1053,7 @@ final class Aggregator {
 				'write_hour_rollup',
 				'write_post_referrer_rollup',
 				'write_bot_rollup',
+				'write_vitals_rollup',
 			] as $writer
 		) {
 			$wpdb->last_error = '';
@@ -872,7 +1069,26 @@ final class Aggregator {
 			}
 		}
 
-		$wpdb->query( $ok ? 'COMMIT' : 'ROLLBACK' );
+		// Add-on rollups join the same transaction, and the same error check.
+		// If they wrote outside it, a failure in Pro would leave half a flush
+		// committed and the snapshot would be replayed over the top of it.
+		if ( has_action( 'vireo_flush_rollups' ) ) {
+			$wpdb->last_error = '';
+			do_action( 'vireo_flush_rollups' );
+
+			if ( '' !== (string) $wpdb->last_error ) {
+				$ok = false;
+				if ( '' === $this->last_write_error ) {
+					$this->last_write_error = 'vireo_flush_rollups: ' . $wpdb->last_error;
+				}
+			}
+		}
+
+		if ( $ok ) {
+			$wpdb->query( 'COMMIT' );
+		} else {
+			$wpdb->query( 'ROLLBACK' );
+		}
 
 		return $ok;
 	}
@@ -888,7 +1104,9 @@ final class Aggregator {
 		$this->goal_rollup          = [];
 		$this->hour_rollup          = [];
 		$this->post_referrer_rollup = [];
+		$this->vitals_rollup        = [];
 
+		do_action( 'vireo_reset_rollups' );
 	}
 
 	private function write_site_rollup(): void {
