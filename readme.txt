@@ -4,7 +4,7 @@ Tags: analytics, statistics, privacy, gdpr, google-analytics-alternative
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.7.1
+Stable tag: 0.7.2
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -179,6 +179,9 @@ None of these paths send visitor data anywhere. Every one of them pulls data in.
 5. Importing history out of Google Analytics.
 
 == Changelog ==
+
+= 0.7.2 =
+* Added: countries you can treat as junk traffic. Settings, then Geo-location, takes a list of two-letter codes, and anything from those countries is discarded instead of counted, the same as an excluded IP. Bots that announce themselves were already filtered; this is for the traffic that does not. Requested by a user who found the bot filter was not catching what he was seeing.
 
 = 0.7.1 =
 Hardening and import safety, from an independent review of the 0.7.0 code.

@@ -167,6 +167,7 @@ function vireo_get_exclusions(): array {
 	$cache    = [
 		'ips'                      => vireo_parse_lines( (string) ( $settings['excluded_ips'] ?? '' ) ),
 		'paths'                    => vireo_parse_lines( (string) ( $settings['excluded_paths'] ?? '' ) ),
+		'countries'                => array_map( 'strtoupper', vireo_parse_lines( (string) ( $settings['excluded_countries'] ?? '' ) ) ),
 		'exclude_logged_in_admins' => ! empty( $settings['exclude_logged_in_admins'] ),
 	];
 	return $cache;
@@ -577,6 +578,7 @@ function vireo_get_settings(): array {
 		// Exclusions.
 		'excluded_ips'             => '',
 		'excluded_paths'           => "/wp-admin/*\n/wp-login.php",
+		'excluded_countries'       => '',
 		// Kept for backwards-compat with the Phase 1 tracker; new code reads
 		// `track_logged_in_admins` (inverted) instead.
 		'exclude_logged_in_admins' => true,

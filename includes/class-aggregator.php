@@ -788,6 +788,22 @@ final class Aggregator {
 		$path          = self::canonicalize_path( $raw_path );
 		$referrer_host = self::canonicalize_referrer( $raw_referrer );
 
+		// Countries the owner has marked as junk. Filtered here rather than at
+		// the beacon because the country is only certain once it is known: the
+		// host supplies one on a CDN, and otherwise it takes an IP lookup that
+		// belongs on this side, not on the request the reader is waiting for.
+		// The lookup only happens when there is a list to check against, so a
+		// site that excludes nothing pays nothing.
+		$excluded_countries = self::excluded_countries();
+		if ( ! empty( $excluded_countries ) ) {
+			$resolved = '' !== $country ? $country : Geo_Lookup::lookup( $ip );
+			if ( '' !== $resolved && in_array( strtoupper( $resolved ), $excluded_countries, true ) ) {
+				return;
+			}
+			// Keep what the lookup cost us, so apply_geo_totals does not repeat it.
+			$country = '' !== $country ? $country : $resolved;
+		}
+
 		$this->apply_site_totals( $date, $visitor_hash, $new_visitor );
 		$this->apply_post_totals( $date, $path, $post_id, $visitor_hash, $unique_pageview );
 		$this->apply_hour_totals( $date, vireo_bucket_hour( $ts ), $visitor_hash, $new_visitor );
@@ -1005,6 +1021,22 @@ final class Aggregator {
 		if ( $this->first_sighting( 'device', $date, $key, $token ) ) {
 			$bucket->visitors++;
 		}
+	}
+
+	/**
+	 * Upper-case country codes the owner treats as junk traffic. Read once per
+	 * run; the aggregator processes a whole buffer in one pass.
+	 *
+	 * @return array<int,string>
+	 */
+	private static function excluded_countries(): array {
+		static $cache = null;
+		if ( null !== $cache ) {
+			return $cache;
+		}
+		$rules = function_exists( 'vireo_get_exclusions' ) ? vireo_get_exclusions() : [];
+		$cache = isset( $rules['countries'] ) ? (array) $rules['countries'] : [];
+		return $cache;
 	}
 
 	private function apply_geo_totals( string $date, string $ip, string $visitor_hash, string $country = '' ): void {

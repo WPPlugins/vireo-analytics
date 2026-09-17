@@ -175,6 +175,7 @@ final class Settings {
 
 				'excluded_ips'             => self::sanitize_lines( $input['excluded_ips'] ?? '' ),
 				'excluded_paths'           => self::sanitize_lines( $input['excluded_paths'] ?? '' ),
+				'excluded_countries'       => self::sanitize_country_lines( $input['excluded_countries'] ?? '' ),
 
 				'email_enabled'            => ! empty( $input['email_enabled'] ),
 				'email_recipients'         => self::sanitize_email_lines( $input['email_recipients'] ?? '' ),
@@ -322,6 +323,22 @@ final class Settings {
 	 * line. Paths / IPs / CIDRs work but raw
 	 * HTML or shell metacharacters don't.
 	 */
+	/**
+	 * Two-letter country codes, one per line. Anything that is not a plausible
+	 * ISO 3166-1 alpha-2 code is dropped rather than stored, so a typo cannot
+	 * silently exclude nothing while looking like it works.
+	 */
+	public static function sanitize_country_lines( string $text ): string {
+		$out = [];
+		foreach ( explode( "\n", str_replace( "\r\n", "\n", wp_unslash( $text ) ) ) as $line ) {
+			$line = strtoupper( trim( $line ) );
+			if ( 1 === preg_match( '/^[A-Z]{2}$/', $line ) && ! in_array( $line, $out, true ) ) {
+				$out[] = $line;
+			}
+		}
+		return implode( "\n", $out );
+	}
+
 	public static function sanitize_lines( string $text ): string {
 		$text  = wp_unslash( $text );
 		$text  = str_replace( "\r\n", "\n", $text );

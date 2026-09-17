@@ -234,6 +234,18 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 					<?php endif; ?>
 				</td>
 			</tr>
+			<tr>
+				<th scope="row"><label for="va_excluded_countries"><?php esc_html_e( 'Countries to treat as junk', 'vireo-analytics' ); ?></label></th>
+				<td>
+					<textarea id="va_excluded_countries" name="vireo_settings[excluded_countries]" rows="3" cols="50" class="large-text code" placeholder="CN&#10;RU"><?php echo esc_textarea( (string) ( $settings['excluded_countries'] ?? '' ) ); ?></textarea>
+					<p class="description">
+						<?php esc_html_e( 'One two-letter country code per line. Traffic from these countries is discarded instead of counted, the same as an excluded IP. Bots that announce themselves are already filtered; this is for the traffic that does not.', 'vireo-analytics' ); ?>
+					</p>
+					<p class="description">
+						<?php esc_html_e( 'Needs the country to be known, so it requires either a host that resolves it or the database above.', 'vireo-analytics' ); ?>
+					</p>
+				</td>
+			</tr>
 		</table>
 
 		<?php
