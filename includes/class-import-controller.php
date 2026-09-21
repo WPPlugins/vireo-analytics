@@ -638,6 +638,17 @@ final class Import_Controller {
 			wp_send_json_error( [ 'message' => $e->getMessage() ], 200 );
 		}
 
+		// A failed chunk still returns done => true, so the client stops looping
+		// rather than hammering an endpoint that cannot succeed. It is not a
+		// finished import though, and everything below treats done as finished:
+		// it would file the range in the history, clear the replay ledger, and
+		// hand the browser a success envelope the JS renders as "Import
+		// complete". The error message, which says exactly what to fix, never
+		// reached the screen. Bail before any of that.
+		if ( '' !== (string) ( $result['error'] ?? '' ) ) {
+			wp_send_json_error( [ 'message' => (string) $result['error'] ], 200 );
+		}
+
 		$done[ (string) $offset ] = [
 			'total'       => (int) ( $result['total'] ?? 0 ),
 			'done'        => (bool) ( $result['done'] ?? false ),

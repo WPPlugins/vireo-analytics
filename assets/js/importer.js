@@ -165,6 +165,15 @@
 					}
 
 					var data = res.json.data;
+
+					// The server sends a failed chunk as an error envelope, but
+					// an older build shipped it as a success carrying an error
+					// key, which this loop read as a finished import. Belt and
+					// braces: a payload with an error is never a completion.
+					if ( data && data.error ) {
+						throw new Error( data.error );
+					}
+
 					processedTotal += ( data.processed | 0 );
 					setProgress( cfg, data.next_offset || 0, data.total || 1, data.label || '' );
 

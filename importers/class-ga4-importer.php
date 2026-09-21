@@ -362,7 +362,18 @@ final class GA4_Importer extends Importer_Base {
 			if ( 200 !== $code ) {
 				$message = is_array( $decoded ) ? (string) ( $decoded['error']['message'] ?? '' ) : '';
 				if ( 403 === $code ) {
-					$message = __( 'Google refused the request. Check the service account has Viewer access on this GA4 property.', 'vireo-analytics' );
+					// Two different 403s arrive here. PERMISSION_DENIED means the
+					// service account cannot see the property, and Google's own
+					// wording buries that under a link about property IDs, so we
+					// say it plainly. The other one is SERVICE_DISABLED, raised
+					// when the Data API is not enabled on the project, and its
+					// message names the API and links the page that turns it on.
+					// Overwriting that sent people to check property access when
+					// the problem was a switch in a different console.
+					$status = is_array( $decoded ) ? (string) ( $decoded['error']['status'] ?? '' ) : '';
+					if ( 'PERMISSION_DENIED' === $status || '' === $message ) {
+						$message = __( 'Google refused the request. Check the service account has Viewer access on this GA4 property.', 'vireo-analytics' );
+					}
 				}
 				return new \WP_Error(
 					'vireo_ga4_api',
