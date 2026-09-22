@@ -34,6 +34,7 @@ final class Settings {
 
 		add_action( 'admin_post_vireo_send_test_email', [ $this, 'handle_send_test_email' ] );
 		add_action( 'admin_post_vireo_download_geodb', [ $this, 'handle_download_geodb' ] );
+		add_action( 'admin_post_vireo_purge_excluded_countries', [ $this, 'handle_purge_excluded_countries' ] );
 
 		// Bot-filter test AJAX. Paste a UA, hear back whether it'd be filtered.
 		add_action( 'wp_ajax_vireo_test_bot_filter', [ $this, 'handle_test_bot_filter' ] );
@@ -131,6 +132,12 @@ final class Settings {
 		$geo_header  = Geo_Lookup::country_from_headers( $_SERVER );
 		$geo_source  = Geo_Lookup::db_source();
 		$geodb_url   = wp_nonce_url( admin_url( 'admin-post.php?action=vireo_download_geodb' ), 'vireo_download_geodb' );
+
+		// Drives the "remove what was already counted" button, which only makes
+		// sense to offer when something is actually excluded.
+		$va_excluded_country_codes = function_exists( 'vireo_get_exclusions' )
+			? (array) ( vireo_get_exclusions()['countries'] ?? [] )
+			: [];
 
 		include VIREO_DIR . 'templates/admin/settings-page.php';
 	}
@@ -288,6 +295,69 @@ final class Settings {
 		$flag   = $result ? 'ok' : 'fail';
 
 		wp_safe_redirect( add_query_arg( 'vireo_test_email', $flag, $redirect ) );
+		exit;
+	}
+
+	/**
+	 * admin-post handler for "Remove what was already counted".
+	 *
+	 * Excluding a country has always been prospective: it stops the traffic
+	 * being counted from that moment, and says nothing about what is already
+	 * stored. A site owner who excludes a country and then looks at a 30-day
+	 * report still sees it, reasonably concludes the setting is broken, and
+	 * has no way to clear it. This is that way.
+	 *
+	 * It clears the countries report and the lookup cache, which are the only
+	 * two places a country is recorded. Pageview and visitor totals keep those
+	 * visits, because nothing else stores which country a visit came from and
+	 * inventing an attribution after the fact would be worse than leaving it.
+	 * The button says so rather than implying a clean sweep.
+	 */
+	public function handle_purge_excluded_countries(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), 403 );
+		}
+		check_admin_referer( 'vireo_purge_excluded_countries' );
+
+		global $wpdb;
+
+		$codes = function_exists( 'vireo_get_exclusions' )
+			? (array) ( vireo_get_exclusions()['countries'] ?? [] )
+			: [];
+
+		$removed = 0;
+		if ( ! empty( $codes ) ) {
+			$placeholders = implode( ',', array_fill( 0, count( $codes ), '%s' ) );
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- one-off maintenance action
+			$removed = (int) $wpdb->query(
+				$wpdb->prepare(
+					"DELETE FROM {$wpdb->prefix}va_geo_stats WHERE country_code IN ($placeholders)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders built from a counted array above
+					$codes
+				)
+			);
+
+			// Drop cached lookups for those countries too, so a later change of
+			// mind re-resolves rather than replaying a stale answer.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- one-off maintenance action
+			$wpdb->query(
+				$wpdb->prepare(
+					"DELETE FROM {$wpdb->prefix}va_ip_cache WHERE country_code IN ($placeholders)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders built from a counted array above
+					$codes
+				)
+			);
+		}
+
+		wp_safe_redirect(
+			add_query_arg(
+				[
+					'page'                => self::PAGE_SLUG,
+					'vireo_purged'        => $removed,
+					'_vrn'                => wp_create_nonce( 'vireo_geodb_result' ),
+				],
+				admin_url( 'admin.php' )
+			)
+		);
 		exit;
 	}
 

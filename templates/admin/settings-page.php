@@ -66,6 +66,25 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 		<div class="notice notice-error is-dismissible"><p><?php echo esc_html( $geodb_err ? (string) $geodb_err : __( 'The country database could not be installed.', 'vireo-analytics' ) ); ?></p></div>
 	<?php endif; ?>
 
+	<?php
+	$va_purged = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'vireo_geodb_result' ) && isset( $_GET['vireo_purged'] ) )
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified on the line above
+		? max( 0, (int) $_GET['vireo_purged'] )
+		: null;
+	if ( null !== $va_purged ) : ?>
+		<div class="notice notice-success is-dismissible">
+			<p>
+				<?php
+				printf(
+					/* translators: %s: number of removed daily country rows. */
+					esc_html( _n( '%s stored day removed from the countries report.', '%s stored days removed from the countries report.', $va_purged, 'vireo-analytics' ) ),
+					esc_html( number_format_i18n( $va_purged ) )
+				);
+				?>
+			</p>
+		</div>
+	<?php endif; ?>
+
 	<form method="post" action="options.php" novalidate>
 		<?php settings_fields( 'vireo_settings_group' ); ?>
 
@@ -244,6 +263,37 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 					<p class="description">
 						<?php esc_html_e( 'Needs the country to be known, so it requires either a host that resolves it or the database above.', 'vireo-analytics' ); ?>
 					</p>
+					<p class="description">
+						<?php esc_html_e( 'Excluding a country stops it being counted from now on. It does not remove what was counted before, so a report covering earlier dates still shows it.', 'vireo-analytics' ); ?>
+					</p>
+					<?php if ( ! empty( $va_excluded_country_codes ) ) : ?>
+						<?php
+						// A link rather than a form: this whole page is already one
+						// form posting to options.php, HTML forbids nesting another
+						// inside it, and the browser drops the inner tag while
+						// keeping its button, which then silently saves settings
+						// instead of purging. The geo database download alongside
+						// this uses the same nonce-link pattern.
+						$va_purge_url = wp_nonce_url(
+							admin_url( 'admin-post.php?action=vireo_purge_excluded_countries' ),
+							'vireo_purge_excluded_countries'
+						);
+						?>
+						<p class="va-purge-countries">
+							<a href="<?php echo esc_url( $va_purge_url ); ?>" class="button">
+								<?php
+								printf(
+									/* translators: %s: comma-separated list of two-letter country codes. */
+									esc_html__( 'Remove stored data for %s', 'vireo-analytics' ),
+									esc_html( implode( ', ', $va_excluded_country_codes ) )
+								);
+								?>
+							</a>
+							<span class="description">
+								<?php esc_html_e( 'Clears them from the countries report. Pageview and visitor totals keep those visits, because nothing else records which country a visit came from.', 'vireo-analytics' ); ?>
+							</span>
+						</p>
+					<?php endif; ?>
 				</td>
 			</tr>
 		</table>
