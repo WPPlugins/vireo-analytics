@@ -108,8 +108,8 @@ msgid ""
 "Jetpack Stats API returned an error (HTTP %d). Check your API key and blog "
 "URI."
 msgstr ""
-"De Jetpack Stats-API gaf een fout terug (HTTP %d). Controleer je API-sleutel"
-" en blog-URI."
+"De Jetpack Stats-API gaf een fout terug (HTTP %d). Controleer je API-sleutel "
+"en blog-URI."
 
 #: importers/class-koko-importer.php:39
 msgid "Koko Analytics"
@@ -121,8 +121,8 @@ msgstr "Geen Koko Analytics-gegevens gevonden."
 
 #: includes/class-abilities.php:54
 msgid ""
-"Read-only site analytics: traffic, pages, referrers, geography, devices, and"
-" events."
+"Read-only site analytics: traffic, pages, referrers, geography, devices, and "
+"events."
 msgstr ""
 "Alleen-lezen site-analytics: verkeer, pagina's, verwijzingen, geografie, "
 "apparaten en gebeurtenissen."
@@ -137,8 +137,7 @@ msgid ""
 "range (defaults to the last 30 days)."
 msgstr ""
 "Totaal aantal paginaweergaven, unieke bezoekers en gemiddeld aantal "
-"paginaweergaven per dag voor een datumbereik (standaard de laatste 30 "
-"dagen)."
+"paginaweergaven per dag voor een datumbereik (standaard de laatste 30 dagen)."
 
 #: includes/class-abilities.php:87
 msgid "Get daily traffic series"
@@ -157,8 +156,7 @@ msgstr "Toppagina's ophalen"
 #: includes/class-abilities.php:98
 msgid "Most-viewed pages for a date range, ranked by pageviews."
 msgstr ""
-"Meest bekeken pagina's voor een datumbereik, gerangschikt op "
-"paginaweergaven."
+"Meest bekeken pagina's voor een datumbereik, gerangschikt op paginaweergaven."
 
 #: includes/class-abilities.php:107
 msgid "Get top referrers"
@@ -531,8 +529,7 @@ msgstr "404-fouten zijn %1$d%% gestegen, voornamelijk op %2$s."
 #. translators: %d: percentage drop, without the minus sign
 #: includes/class-drivers.php:572
 #, php-format
-msgid ""
-"Traffic is down %d%% on the prior period, well beyond normal variation."
+msgid "Traffic is down %d%% on the prior period, well beyond normal variation."
 msgstr ""
 "Het verkeer is %d%% gedaald ten opzichte van de vorige periode, veel meer "
 "dan normale schommelingen."
@@ -563,8 +560,7 @@ msgid "Event · %s"
 msgstr "Gebeurtenis · %s"
 
 #: includes/class-geo-lookup.php:120
-msgid ""
-"The uploads directory is not writable, so the database cannot be saved."
+msgid "The uploads directory is not writable, so the database cannot be saved."
 msgstr ""
 "De uploadmap is niet beschrijfbaar, dus de database kan niet worden "
 "opgeslagen."
@@ -791,9 +787,9 @@ msgid ""
 "instead. Dashboard links stop working after about a day. Pick a range below "
 "to carry on."
 msgstr ""
-"Deze link vroeg om een weergave die is verlopen, dus wordt in plaats daarvan"
-" het standaardbereik getoond. Dashboardlinks werken na ongeveer een dag niet"
-" meer. Kies hieronder een bereik om verder te gaan."
+"Deze link vroeg om een weergave die is verlopen, dus wordt in plaats daarvan "
+"het standaardbereik getoond. Dashboardlinks werken na ongeveer een dag niet "
+"meer. Kies hieronder een bereik om verder te gaan."
 
 #: templates/admin/dashboard-page.php:123
 msgid "All devices"
@@ -877,13 +873,11 @@ msgstr "Aangepast"
 msgid "Compare vs prior period"
 msgstr "Vergelijken met vorige periode"
 
-#: templates/admin/dashboard-page.php:241
-#: templates/admin/settings-page.php:393
+#: templates/admin/dashboard-page.php:241 templates/admin/settings-page.php:393
 msgid "Start"
 msgstr "Start"
 
-#: templates/admin/dashboard-page.php:242
-#: templates/admin/settings-page.php:396
+#: templates/admin/dashboard-page.php:242 templates/admin/settings-page.php:396
 msgid "End"
 msgstr "Einde"
 
@@ -893,16 +887,15 @@ msgstr "Problemen &amp; campagnes"
 
 #: templates/admin/dashboard-page.php:286
 msgid "404 errors, custom events, campaigns and site search"
-msgstr ""
-"404-fouten, aangepaste gebeurtenissen, campagnes en sitezoekopdrachten"
+msgstr "404-fouten, aangepaste gebeurtenissen, campagnes en sitezoekopdrachten"
 
 #: templates/admin/import-jetpack.php:45
 msgid ""
 "Jetpack plugin is not active on this site. You can still import if you have "
 "a valid WordPress.com API key."
 msgstr ""
-"De Jetpack-plugin is niet actief op deze site. Je kunt nog steeds importeren"
-" als je een geldige WordPress.com-API-sleutel hebt."
+"De Jetpack-plugin is niet actief op deze site. Je kunt nog steeds importeren "
+"als je een geldige WordPress.com-API-sleutel hebt."
 
 #: templates/admin/import-jetpack.php:52
 msgid ""
@@ -910,10 +903,9 @@ msgid ""
 "API. Country and device data isn't available in this API — Vireo Analytics "
 "will start tracking those from installation onward."
 msgstr ""
-"Haalt dagelijkse paginaweergaven en verwijzingen op via de "
-"Jetpack-/WordPress.com-stats-API. Land- en apparaatgegevens zijn niet "
-"beschikbaar in deze API; Vireo Analytics begint die vanaf de installatie bij"
-" te houden."
+"Haalt dagelijkse paginaweergaven en verwijzingen op via de Jetpack-/"
+"WordPress.com-stats-API. Land- en apparaatgegevens zijn niet beschikbaar in "
+"deze API; Vireo Analytics begint die vanaf de installatie bij te houden."
 
 #: templates/admin/import-jetpack.php:61
 msgid "WordPress.com API key"
@@ -927,13 +919,13 @@ msgstr ""
 
 #: templates/admin/import-jetpack.php:69
 msgid ""
-"Find this under <strong>Jetpack → Settings → Security → Akismet</strong>, or"
-" in your WordPress.com account under <strong>Security → Application "
+"Find this under <strong>Jetpack → Settings → Security → Akismet</strong>, or "
+"in your WordPress.com account under <strong>Security → Application "
 "Passwords</strong>."
 msgstr ""
-"Deze vind je onder <strong>Jetpack → Instellingen → Beveiliging → "
-"Akismet</strong>, of in je WordPress.com-account onder <strong>Beveiliging →"
-" Applicatiewachtwoorden</strong>."
+"Deze vind je onder <strong>Jetpack → Instellingen → Beveiliging → Akismet</"
+"strong>, of in je WordPress.com-account onder <strong>Beveiliging → "
+"Applicatiewachtwoorden</strong>."
 
 #: templates/admin/import-jetpack.php:78
 msgid "Blog URI"
@@ -960,8 +952,8 @@ msgid ""
 "Running the import over an overlapping date range will double-count those "
 "days."
 msgstr ""
-"Als je de import over een overlappend datumbereik uitvoert, worden die dagen"
-" dubbel geteld."
+"Als je de import over een overlappend datumbereik uitvoert, worden die dagen "
+"dubbel geteld."
 
 #: templates/admin/import-jetpack.php:104 templates/admin/import-koko.php:76
 msgid "Start import"
@@ -990,8 +982,7 @@ msgstr "Dagen aan gegevens"
 
 #: templates/admin/import-koko.php:51
 msgid ""
-"Koko Analytics Plus data detected — geo + device stats will also be "
-"imported."
+"Koko Analytics Plus data detected — geo + device stats will also be imported."
 msgstr ""
 "Koko Analytics Plus-gegevens gedetecteerd; geo- en apparaatstatistieken "
 "worden ook geïmporteerd."
@@ -1026,8 +1017,7 @@ msgid ""
 "when you're ready — Vireo Analytics is now tracking on its own."
 msgstr ""
 "Import voltooid. Je kunt Koko Analytics deactiveren via het scherm Plugins "
-"wanneer je er klaar voor bent; Vireo Analytics houdt het verkeer nu zelf "
-"bij."
+"wanneer je er klaar voor bent; Vireo Analytics houdt het verkeer nu zelf bij."
 
 #: templates/admin/import-koko.php:103
 msgid "Go to Plugins"
@@ -1058,8 +1048,8 @@ msgid ""
 "We noticed you have Koko Analytics and Jetpack Stats. Import your existing "
 "data in a single click — takes about 30 seconds, non-destructive."
 msgstr ""
-"We zagen dat je Koko Analytics en Jetpack Stats hebt. Importeer je bestaande"
-" gegevens met één klik; duurt ongeveer 30 seconden en is niet-destructief."
+"We zagen dat je Koko Analytics en Jetpack Stats hebt. Importeer je bestaande "
+"gegevens met één klik; duurt ongeveer 30 seconden en is niet-destructief."
 
 #. translators: %d: number of days of Koko Analytics data available to import.
 #: templates/admin/import-onboarding.php:46
@@ -1068,8 +1058,8 @@ msgid ""
 "We noticed you have Koko Analytics with %d days of data. Import it in one "
 "click — takes about 30 seconds, non-destructive."
 msgstr ""
-"We zagen dat je Koko Analytics hebt met %d dagen aan gegevens. Importeer het"
-" met één klik; duurt ongeveer 30 seconden en is niet-destructief."
+"We zagen dat je Koko Analytics hebt met %d dagen aan gegevens. Importeer het "
+"met één klik; duurt ongeveer 30 seconden en is niet-destructief."
 
 #: templates/admin/import-onboarding.php:50
 msgid ""
@@ -1084,8 +1074,8 @@ msgid ""
 "We noticed you have Jetpack Stats. Import your historical pageviews and "
 "referrers — takes a few minutes depending on the date range."
 msgstr ""
-"We zagen dat je Jetpack Stats hebt. Importeer je historische paginaweergaven"
-" en verwijzingen; duurt een paar minuten, afhankelijk van het datumbereik."
+"We zagen dat je Jetpack Stats hebt. Importeer je historische paginaweergaven "
+"en verwijzingen; duurt een paar minuten, afhankelijk van het datumbereik."
 
 #: templates/admin/import-onboarding.php:62
 msgid "Import from Koko"
@@ -1195,12 +1185,11 @@ msgstr "Uitsluitingen"
 
 #: templates/admin/settings-page.php:121
 msgid ""
-"Skip pageviews from known bots, your own IPs, or internal paths. Bot UAs are"
-" filtered automatically; these rules run on top."
+"Skip pageviews from known bots, your own IPs, or internal paths. Bot UAs are "
+"filtered automatically; these rules run on top."
 msgstr ""
 "Sla paginaweergaven over van bekende bots, je eigen IP-adressen of interne "
-"paden. Bot-UA's worden automatisch gefilterd; deze regels komen daar "
-"bovenop."
+"paden. Bot-UA's worden automatisch gefilterd; deze regels komen daar bovenop."
 
 #: templates/admin/settings-page.php:124
 msgid "Excluded IPs / CIDR"
@@ -1216,8 +1205,8 @@ msgstr "Uitgesloten paden"
 
 #: templates/admin/settings-page.php:134
 msgid ""
-"One path pattern per line. Use <code>*</code> for any chars except "
-"<code>/</code>, <code>**</code> for any chars."
+"One path pattern per line. Use <code>*</code> for any chars except <code>/</"
+"code>, <code>**</code> for any chars."
 msgstr ""
 "Eén padpatroon per regel. Gebruik <code>*</code> voor alle tekens behalve "
 "<code>/</code> en <code>**</code> voor alle tekens."
@@ -1238,8 +1227,8 @@ msgstr "Wordt herleid"
 #: templates/admin/settings-page.php:151
 #, php-format
 msgid ""
-"Your host or CDN already tells us each visitor's country (it reported %s for"
-" this request), so countries resolve automatically. No database needed."
+"Your host or CDN already tells us each visitor's country (it reported %s for "
+"this request), so countries resolve automatically. No database needed."
 msgstr ""
 "Je host of CDN geeft ons al het land van elke bezoeker door (voor dit "
 "verzoek werd %s gemeld), dus landen worden automatisch herleid. Geen "
@@ -1282,9 +1271,8 @@ msgid ""
 "Free, no account, installed for you. Data by <a href=\"https://db-ip.com\" "
 "target=\"_blank\" rel=\"noopener\">DB-IP</a> (CC BY 4.0)."
 msgstr ""
-"Gratis, geen account, voor je geïnstalleerd. Gegevens door <a "
-"href=\"https://db-ip.com\" target=\"_blank\" rel=\"noopener\">DB-IP</a> (CC "
-"BY 4.0)."
+"Gratis, geen account, voor je geïnstalleerd. Gegevens door <a href=\"https://"
+"db-ip.com\" target=\"_blank\" rel=\"noopener\">DB-IP</a> (CC BY 4.0)."
 
 #: templates/admin/settings-page.php:178
 msgid "Prefer MaxMind GeoLite2? (manual)"
@@ -1292,20 +1280,19 @@ msgstr "Liever MaxMind GeoLite2? (handmatig)"
 
 #: templates/admin/settings-page.php:180
 msgid ""
-"Create a free account at <a "
-"href=\"https://www.maxmind.com/en/geolite2/signup\" target=\"_blank\" "
-"rel=\"noopener\">maxmind.com</a> and generate a license key."
+"Create a free account at <a href=\"https://www.maxmind.com/en/geolite2/"
+"signup\" target=\"_blank\" rel=\"noopener\">maxmind.com</a> and generate a "
+"license key."
 msgstr ""
-"Maak een gratis account aan op <a "
-"href=\"https://www.maxmind.com/en/geolite2/signup\" target=\"_blank\" "
-"rel=\"noopener\">maxmind.com</a> en genereer een licentiesleutel."
+"Maak een gratis account aan op <a href=\"https://www.maxmind.com/en/geolite2/"
+"signup\" target=\"_blank\" rel=\"noopener\">maxmind.com</a> en genereer een "
+"licentiesleutel."
 
 #: templates/admin/settings-page.php:181
 msgid ""
 "Download <code>GeoLite2-Country.mmdb</code> (the Country edition is enough)."
 msgstr ""
-"Download <code>GeoLite2-Country.mmdb</code> (de Country-editie is "
-"voldoende)."
+"Download <code>GeoLite2-Country.mmdb</code> (de Country-editie is voldoende)."
 
 #. translators: %s: filesystem path.
 #: templates/admin/settings-page.php:185
@@ -1372,11 +1359,11 @@ msgstr "Registreer klikken op mailto:-links."
 
 #: templates/admin/settings-page.php:228
 msgid ""
-"The address is masked (only the @domain part is logged) to avoid storing raw"
-" PII."
+"The address is masked (only the @domain part is logged) to avoid storing raw "
+"PII."
 msgstr ""
-"Het adres wordt gemaskeerd (alleen het @domein-gedeelte wordt vastgelegd) om"
-" te voorkomen dat er ruwe persoonsgegevens worden opgeslagen."
+"Het adres wordt gemaskeerd (alleen het @domein-gedeelte wordt vastgelegd) om "
+"te voorkomen dat er ruwe persoonsgegevens worden opgeslagen."
 
 #: templates/admin/settings-page.php:232
 msgid "Phone links"
@@ -1399,8 +1386,8 @@ msgid ""
 "Handled by the Pro Outbound Tracker (dedicated table + richer reporting). "
 "This Free-tier handler is disabled to prevent double-counting."
 msgstr ""
-"Wordt afgehandeld door de Pro Outbound Tracker (aparte tabel + uitgebreidere"
-" rapportage). Deze handler in de gratis versie is uitgeschakeld om "
+"Wordt afgehandeld door de Pro Outbound Tracker (aparte tabel + uitgebreidere "
+"rapportage). Deze handler in de gratis versie is uitgeschakeld om "
 "dubbeltellingen te voorkomen."
 
 #: templates/admin/settings-page.php:250
@@ -1548,8 +1535,8 @@ msgstr "Botfiltertest"
 #: templates/admin/settings-page.php:413
 msgid ""
 "Paste a User-Agent to see whether Vireo Analytics would filter it as a bot. "
-"Useful when debugging why a visitor (or monitoring tool) isn't showing up in"
-" stats."
+"Useful when debugging why a visitor (or monitoring tool) isn't showing up in "
+"stats."
 msgstr ""
 "Plak een User-Agent om te zien of Vireo Analytics die als bot zou filteren. "
 "Handig bij het uitzoeken waarom een bezoeker (of monitoringtool) niet in de "
@@ -1802,8 +1789,7 @@ msgstr "Geen waarden vastgelegd"
 #: templates/dashboard/event-detail.php:148
 msgid "Fire this event with a value argument to see a breakdown."
 msgstr ""
-"Vuur deze gebeurtenis af met een waarde-argument om een uitsplitsing te "
-"zien."
+"Vuur deze gebeurtenis af met een waarde-argument om een uitsplitsing te zien."
 
 #: templates/dashboard/event-detail.php:156 templates/dashboard/events.php:93
 msgid "(no value)"
@@ -1826,8 +1812,8 @@ msgid ""
 "Fire events from your site with <code>vireo('event', 'name')</code> and "
 "they'll appear here."
 msgstr ""
-"Vuur gebeurtenissen af vanaf je site met <code>vireo('event', 'name')</code>"
-" en ze verschijnen hier."
+"Vuur gebeurtenissen af vanaf je site met <code>vireo('event', 'name')</code> "
+"en ze verschijnen hier."
 
 #: templates/dashboard/hero-stats.php:35
 msgid "in the selected range"
@@ -1845,8 +1831,8 @@ msgstr "uniek vandaag"
 msgid ""
 "Someone who visits on more than one day is counted once per day. Visitors "
 "are identified by a hash whose salt is regenerated every night, so the same "
-"person cannot be recognised across days. That is deliberate: it is what lets"
-" Vireo track visitors without cookies and without consent."
+"person cannot be recognised across days. That is deliberate: it is what lets "
+"Vireo track visitors without cookies and without consent."
 msgstr ""
 "Iemand die op meer dan één dag langskomt, wordt per dag één keer geteld. "
 "Bezoekers worden geïdentificeerd via een hash waarvan de salt elke nacht "
@@ -1924,8 +1910,7 @@ msgstr "Geen verwijzingen in dit bereik"
 #: templates/dashboard/post-detail.php:162
 msgid "This post had no inbound referrers during the selected period."
 msgstr ""
-"Dit bericht had geen inkomende verwijzingen tijdens de geselecteerde "
-"periode."
+"Dit bericht had geen inkomende verwijzingen tijdens de geselecteerde periode."
 
 #: templates/dashboard/post-detail.php:164
 msgid "Per-post referrer data is being collected"
@@ -1992,8 +1977,7 @@ msgstr "Nog geen pagina's bijgehouden"
 
 #: templates/dashboard/top-pages.php:19
 msgid "Top posts and pages will appear here after the first few visits."
-msgstr ""
-"Topberichten en -pagina's verschijnen hier na de eerste paar bezoeken."
+msgstr "Topberichten en -pagina's verschijnen hier na de eerste paar bezoeken."
 
 #: templates/dashboard/top-pages.php:54
 msgid "(unpublished)"
@@ -2086,3 +2070,1287 @@ msgstr "Verzoek mislukt."
 #: assets/js/settings-page.js:60
 msgid "Network error — try again."
 msgstr "Netwerkfout, probeer het opnieuw."
+
+#: importers/class-burst-importer.php:26
+msgid "Burst Statistics"
+msgstr "Burst Statistics"
+
+#: importers/class-burst-importer.php:75
+msgid "No Burst Statistics data found."
+msgstr "Geen gegevens gevonden voor Burst Statistics."
+
+#: importers/class-burst-importer.php:100
+msgid "Burst Statistics import complete."
+msgstr "Import van Burst Statistics voltooid."
+
+#. translators: 1: days imported, 2: total days.
+#: importers/class-burst-importer.php:173
+#, php-format
+msgid "Imported %1$d of %2$d days from Burst Statistics."
+msgstr "%1$d van %2$d dagen geïmporteerd van Burst Statistics."
+
+#: importers/class-ga4-importer.php:42
+msgid "Google Analytics 4"
+msgstr "Google Analytics 4"
+
+#: importers/class-ga4-importer.php:140
+msgid "Add the service account key and the GA4 property ID first."
+msgstr "Voeg eerst de serviceaccountsleutel en het GA4-property-ID toe."
+
+#: importers/class-ga4-importer.php:145
+msgid "The date range is not valid."
+msgstr "De periode is niet geldig."
+
+#. translators: 1: start date, 2: end date
+#: importers/class-ga4-importer.php:186
+#, php-format
+msgid "Imported %1$s to %2$s"
+msgstr "Geïmporteerd van %1$s tot %2$s"
+
+#: importers/class-ga4-importer.php:375
+msgid ""
+"Google refused the request. Check the service account has Viewer access on "
+"this GA4 property."
+msgstr ""
+"Google heeft het verzoek geweigerd. Controleer of het serviceaccount Kijker-"
+"toegang heeft tot deze GA4-property."
+
+#. translators: %d: HTTP status code
+#: importers/class-ga4-importer.php:382
+#, php-format
+msgid "Google Analytics returned an unexpected response (HTTP %d)."
+msgstr "Google Analytics gaf een onverwachte reactie (HTTP %d)."
+
+#: importers/class-ga4-importer.php:389
+msgid "Google Analytics returned a response we could not read."
+msgstr "Google Analytics gaf een reactie die we niet konden lezen."
+
+#: importers/class-ga4-importer.php:504
+msgid "Import complete"
+msgstr "Import voltooid"
+
+#: importers/class-ga4-importer.php:515
+msgid "Import stopped"
+msgstr "Import gestopt"
+
+#: importers/class-independent-analytics-importer.php:29
+msgid "Independent Analytics"
+msgstr "Independent Analytics"
+
+#: importers/class-independent-analytics-importer.php:69
+msgid "No Independent Analytics data found."
+msgstr "Geen gegevens gevonden voor Independent Analytics."
+
+#: importers/class-independent-analytics-importer.php:94
+msgid "Independent Analytics import complete."
+msgstr "Import van Independent Analytics voltooid."
+
+#. translators: 1: days imported, 2: total days.
+#: importers/class-independent-analytics-importer.php:167
+#, php-format
+msgid "Imported %1$d of %2$d days from Independent Analytics."
+msgstr "%1$d van %2$d dagen geïmporteerd van Independent Analytics."
+
+#: importers/class-slimstat-importer.php:25
+msgid "SlimStat Analytics"
+msgstr "SlimStat Analytics"
+
+#: importers/class-slimstat-importer.php:74
+msgid "No SlimStat data found."
+msgstr "Geen gegevens gevonden voor SlimStat."
+
+#: importers/class-slimstat-importer.php:99
+msgid "SlimStat import complete."
+msgstr "Import van SlimStat voltooid."
+
+#. translators: 1: days imported, 2: total days.
+#: importers/class-slimstat-importer.php:229
+#, php-format
+msgid "Imported %1$d of %2$d days from SlimStat."
+msgstr "%1$d van %2$d dagen geïmporteerd van SlimStat."
+
+#: importers/class-statify-importer.php:22
+msgid "Statify"
+msgstr "Statify"
+
+#: importers/class-statify-importer.php:59
+msgid "No Statify data found."
+msgstr "Geen gegevens gevonden voor Statify."
+
+#: importers/class-statify-importer.php:82
+msgid "Statify import complete."
+msgstr "Import van Statify voltooid."
+
+#. translators: 1: days imported, 2: total days.
+#: importers/class-statify-importer.php:163
+#, php-format
+msgid "Imported %1$d of %2$d days from Statify."
+msgstr "%1$d van %2$d dagen geïmporteerd van Statify."
+
+#: importers/class-wp-statistics-importer.php:24
+msgid "WP Statistics"
+msgstr "WP Statistics"
+
+#: importers/class-wp-statistics-importer.php:65
+msgid "No WP Statistics data found."
+msgstr "Geen gegevens gevonden voor WP Statistics."
+
+#: importers/class-wp-statistics-importer.php:90
+msgid "WP Statistics import complete."
+msgstr "Import van WP Statistics voltooid."
+
+#. translators: 1: days imported, 2: total days.
+#: importers/class-wp-statistics-importer.php:209
+#, php-format
+msgid "Imported %1$d of %2$d days from WP Statistics."
+msgstr "%1$d van %2$d dagen geïmporteerd van WP Statistics."
+
+#: includes/class-aggregator.php:394
+msgid "Vireo Analytics is not recording."
+msgstr "Vireo Analytics registreert niet."
+
+#. translators: 1: reason, 2: failure count, 3: human-readable duration
+#: includes/class-aggregator.php:398
+#, php-format
+msgid ""
+"%1$s. %2$d attempts have failed over the last %3$s. Visits are still being "
+"written to disk and will be counted once this clears."
+msgstr ""
+"%1$s. De afgelopen %3$s zijn %2$d pogingen mislukt. Bezoeken worden nog "
+"steeds naar schijf weggeschreven en worden meegeteld zodra dit is opgelost."
+
+#: includes/class-aggregator.php:399 includes/class-health.php:154
+msgid "Aggregation is failing"
+msgstr "Aggregatie mislukt"
+
+#: includes/class-annotations.php:115
+msgid "Pick a real date."
+msgstr "Kies een geldige datum."
+
+#: includes/class-annotations.php:119
+msgid "Add a short note to go with the date."
+msgstr "Voeg een korte notitie toe bij deze datum."
+
+#: includes/class-annotations.php:137
+msgid "Could not save that note."
+msgstr "Deze notitie kon niet worden opgeslagen."
+
+#: includes/class-annotations.php:165
+msgid "You are not allowed to add notes."
+msgstr "Je mag geen notities toevoegen."
+
+#: includes/class-annotations.php:190
+msgid "You are not allowed to remove notes."
+msgstr "Je mag geen notities verwijderen."
+
+#: includes/class-annotations.php:196
+msgid "That note is already gone."
+msgstr "Deze notitie bestaat al niet meer."
+
+#: includes/class-bot-filter.php:147
+msgid "AI crawlers"
+msgstr "AI-crawlers"
+
+#: includes/class-bot-filter.php:148
+msgid "Search engines"
+msgstr "Zoekmachines"
+
+#: includes/class-bot-filter.php:149
+msgid "SEO tools"
+msgstr "SEO-tools"
+
+#: includes/class-bot-filter.php:150
+msgid "Uptime monitors"
+msgstr "Uptime-monitors"
+
+#: includes/class-bot-filter.php:151
+msgid "Link previews"
+msgstr "Linkpreviews"
+
+#: includes/class-bot-filter.php:152
+msgid "Headless browsers"
+msgstr "Headless browsers"
+
+#: includes/class-bot-filter.php:153
+msgid "Scripts and clients"
+msgstr "Scripts en clients"
+
+#: includes/class-bot-filter.php:154
+msgid "Archivers and validators"
+msgstr "Archiveerders en validators"
+
+#: includes/class-bot-filter.php:155
+msgid "Prefetch and prerender"
+msgstr "Prefetch en prerender"
+
+#: includes/class-bot-filter.php:156
+msgid "Other bots"
+msgstr "Overige bots"
+
+#: includes/class-dashboard-sections.php:51
+msgid "Traffic chart"
+msgstr "Verkeersgrafiek"
+
+#: includes/class-google-auth.php:40
+msgid ""
+"That does not look like a service account key file. It should contain "
+"client_email and private_key."
+msgstr ""
+"Dit lijkt geen serviceaccountsleutelbestand. Het moet client_email en "
+"private_key bevatten."
+
+#: includes/class-google-auth.php:73
+msgid ""
+"This server is missing the OpenSSL functions needed to authenticate with "
+"Google."
+msgstr ""
+"Deze server mist de OpenSSL-functies die nodig zijn om bij Google te "
+"authenticeren."
+
+#: includes/class-google-auth.php:100
+msgid ""
+"Could not sign the request with that key. Check the key file was pasted "
+"whole."
+msgstr ""
+"Het verzoek kon niet worden ondertekend met die sleutel. Controleer of het "
+"hele sleutelbestand is geplakt."
+
+#: includes/class-google-auth.php:129
+msgid "Google would not issue an access token for that key."
+msgstr "Google wilde geen toegangstoken uitgeven voor die sleutel."
+
+#: includes/class-health.php:81
+msgid "The job that records visits is not scheduled"
+msgstr "De taak die bezoeken registreert is niet ingepland"
+
+#: includes/class-health.php:82
+msgid ""
+"Visits are being written to disk but nothing is moving them into your "
+"reports. Deactivating and reactivating the plugin will restore it."
+msgstr ""
+"Bezoeken worden naar schijf weggeschreven, maar niets verplaatst ze naar je "
+"rapporten. De plugin deactiveren en opnieuw activeren herstelt dit."
+
+#: includes/class-health.php:90 includes/class-health.php:95
+msgid "The recording job is scheduled"
+msgstr "De registratietaak is ingepland"
+
+#: includes/class-health.php:91
+msgid ""
+"WordPress cron is disabled on this site, which is normal on managed hosting: "
+"the host runs it externally instead. Recording depends on that continuing to "
+"run."
+msgstr ""
+"WordPress-cron staat uit op deze site. Dat is normaal bij managed hosting: "
+"de host voert het dan extern uit. Registratie werkt alleen zolang dat blijft "
+"draaien."
+
+#: includes/class-health.php:106
+msgid "Visits have not been recorded yet"
+msgstr "Er zijn nog geen bezoeken geregistreerd"
+
+#: includes/class-health.php:107
+msgid ""
+"This is expected on a new install. If it persists for more than a few "
+"minutes, the recording job is not running."
+msgstr ""
+"Dit is normaal bij een nieuwe installatie. Duurt het langer dan een paar "
+"minuten, dan draait de registratietaak niet."
+
+#: includes/class-health.php:117
+msgid "Visits stopped being recorded"
+msgstr "Bezoeken worden niet meer geregistreerd"
+
+#. translators: %s: human-readable duration, e.g. "3 hours"
+#: includes/class-health.php:120
+#, php-format
+msgid ""
+"The last successful run was %s ago, and it should run every minute. Anything "
+"since then is still on disk and will be counted once this clears."
+msgstr ""
+"De laatste geslaagde run was %s geleden, terwijl deze elke minuut zou moeten "
+"draaien. Alles sindsdien staat nog op schijf en wordt meegeteld zodra dit is "
+"opgelost."
+
+#: includes/class-health.php:129
+msgid "Visits are being recorded"
+msgstr "Bezoeken worden geregistreerd"
+
+#. translators: %s: human-readable duration, e.g. "40 seconds"
+#: includes/class-health.php:132
+#, php-format
+msgid "Last run %s ago."
+msgstr "Laatste run %s geleden."
+
+#: includes/class-health.php:150
+msgid "The database is refusing writes"
+msgstr "De database weigert schrijfacties"
+
+#. translators: 1: reason, 2: number of attempts, 3: database error text
+#: includes/class-health.php:153
+#, php-format
+msgid "%1$s. %2$d attempts have failed. The database reported: %3$s"
+msgstr "%1$s. %2$d pogingen zijn mislukt. De database meldde: %3$s"
+
+#: includes/class-health.php:156
+msgid "no detail recorded"
+msgstr "geen details geregistreerd"
+
+#: includes/class-health.php:181
+msgid "Some visits could not be saved"
+msgstr "Sommige bezoeken konden niet worden opgeslagen"
+
+#. translators: %d: number of files
+#: includes/class-health.php:184
+#, php-format
+msgid ""
+"%d batch was set aside after repeated database errors. The visits are still "
+"on disk and can be replayed once the cause is fixed."
+msgid_plural ""
+"%d batches were set aside after repeated database errors. The visits are "
+"still on disk and can be replayed once the cause is fixed."
+msgstr[0] ""
+"%d batch is opzijgezet na herhaalde databasefouten. De bezoeken staan nog op "
+"schijf en kunnen opnieuw worden verwerkt zodra de oorzaak is verholpen."
+msgstr[1] ""
+"%d batches zijn opzijgezet na herhaalde databasefouten. De bezoeken staan "
+"nog op schijf en kunnen opnieuw worden verwerkt zodra de oorzaak is "
+"verholpen."
+
+#: includes/class-health.php:212
+msgid "Visits are piling up without being saved"
+msgstr "Bezoeken stapelen zich op zonder te worden opgeslagen"
+
+#. translators: 1: size, 2: human-readable duration
+#: includes/class-health.php:215
+#, php-format
+msgid ""
+"%1$s is waiting on disk, the oldest of it from %2$s ago. Visits are being "
+"captured but are not reaching your reports."
+msgstr ""
+"%1$s staat te wachten op schijf, het oudste deel daarvan van %2$s geleden. "
+"Bezoeken worden vastgelegd maar bereiken je rapporten niet."
+
+#: includes/class-health.php:233
+msgid "The data folder is missing"
+msgstr "De datamap ontbreekt"
+
+#: includes/class-health.php:234
+msgid ""
+"Visits cannot be captured at all until it can be created inside wp-content/"
+"uploads."
+msgstr ""
+"Bezoeken kunnen pas worden vastgelegd zodra deze map kan worden aangemaakt "
+"binnen wp-content/uploads."
+
+#: includes/class-health.php:243
+msgid "The data folder is not writable"
+msgstr "De datamap is niet beschrijfbaar"
+
+#: includes/class-health.php:244
+msgid ""
+"Visits are being discarded as they arrive. Check the folder permissions "
+"inside wp-content/uploads."
+msgstr ""
+"Bezoeken worden weggegooid zodra ze binnenkomen. Controleer de "
+"mapmachtigingen binnen wp-content/uploads."
+
+#: includes/class-health.php:248
+msgid "The data folder is writable"
+msgstr "De datamap is beschrijfbaar"
+
+#: includes/class-health.php:267
+msgid "The reporting tables are missing"
+msgstr "De rapportagetabellen ontbreken"
+
+#: includes/class-health.php:268
+msgid "Deactivating and reactivating the plugin will create them."
+msgstr "De plugin deactiveren en opnieuw activeren maakt ze aan."
+
+#: includes/class-health.php:279
+msgid "No visits recorded yet"
+msgstr "Nog geen bezoeken geregistreerd"
+
+#: includes/class-health.php:280
+msgid ""
+"Expected on a new install, or on a site with no traffic since the plugin was "
+"activated."
+msgstr ""
+"Normaal bij een nieuwe installatie, of bij een site zonder verkeer sinds de "
+"plugin is geactiveerd."
+
+#: includes/class-health.php:290
+msgid "Nothing has been recorded for a while"
+msgstr "Er is al een tijdje niets geregistreerd"
+
+#. translators: %s: date, e.g. "2026-08-07"
+#: includes/class-health.php:293
+#, php-format
+msgid ""
+"The most recent day with any data is %s. On a site with regular traffic this "
+"means recording has stopped."
+msgstr ""
+"De meest recente dag met gegevens is %s. Bij een site met regelmatig verkeer "
+"betekent dit dat de registratie is gestopt."
+
+#: includes/class-health.php:302
+msgid "Reports are up to date"
+msgstr "Rapporten zijn actueel"
+
+#. translators: %s: date
+#: includes/class-health.php:305
+#, php-format
+msgid "Most recent data: %s."
+msgstr "Meest recente gegevens: %s."
+
+#: includes/class-health.php:327 includes/class-health.php:348
+msgid "Vireo Analytics is recording visits"
+msgstr "Vireo Analytics registreert bezoeken"
+
+#: includes/class-health.php:351 includes/class-health.php:370
+#: includes/class-network.php:40 includes/class-network.php:41
+msgid "Analytics"
+msgstr "Analytics"
+
+#: includes/class-health.php:354
+msgid ""
+"The recording job is scheduled, ran recently, and your reports are up to "
+"date."
+msgstr ""
+"De registratietaak is ingepland, is onlangs uitgevoerd en je rapporten zijn "
+"actueel."
+
+#: includes/class-health.php:366
+msgid "Vireo Analytics has stopped recording visits"
+msgstr "Vireo Analytics registreert geen bezoeken meer"
+
+#: includes/class-health.php:367
+msgid "Vireo Analytics is recording, with something worth checking"
+msgstr ""
+"Vireo Analytics registreert, maar er is iets dat de moeite van het "
+"controleren waard is"
+
+#: includes/class-health.php:400
+msgid ""
+"Whether visits are currently being captured and written to the database."
+msgstr ""
+"Of bezoeken op dit moment worden vastgelegd en naar de database worden "
+"weggeschreven."
+
+#: includes/class-import-controller.php:109 templates/admin/import-ga4.php:25
+#: templates/admin/settings-page.php:513
+msgid "Import from Google Analytics"
+msgstr "Importeren vanuit Google Analytics"
+
+#: includes/class-import-controller.php:370
+msgid "The saved key has been removed."
+msgstr "De opgeslagen sleutel is verwijderd."
+
+#: includes/class-import-controller.php:404
+msgid ""
+"That key file could not be read. Paste the whole JSON file, including the "
+"private key."
+msgstr ""
+"Dat sleutelbestand kon niet worden gelezen. Plak het hele JSON-bestand, "
+"inclusief de privésleutel."
+
+#: includes/class-import-controller.php:409
+#: includes/class-search-console.php:116
+msgid "Paste the service account key file to begin."
+msgstr "Plak het serviceaccountsleutelbestand om te beginnen."
+
+#: includes/class-import-controller.php:415
+msgid "Enter the numeric GA4 property ID."
+msgstr "Voer het numerieke GA4-property-ID in."
+
+#: includes/class-import-controller.php:421
+msgid "Choose a start date on or before the end date."
+msgstr "Kies een startdatum op of vóór de einddatum."
+
+#. translators: %s: list of date ranges already imported
+#: includes/class-import-controller.php:438
+#, php-format
+msgid ""
+"You have already imported Google Analytics data covering %s. Importing it "
+"again adds those numbers on top of the ones already stored, and that cannot "
+"be undone. Narrow the dates to what is missing, or tick the box to import "
+"anyway."
+msgstr ""
+"Je hebt al Google Analytics-gegevens geïmporteerd die %s dekken. Opnieuw "
+"importeren telt die cijfers op bij de reeds opgeslagen cijfers, en dat kan "
+"niet ongedaan worden gemaakt. Beperk de datums tot wat ontbreekt, of vink "
+"het vakje aan om toch te importeren."
+
+#: includes/class-import-history.php:112
+msgid "everything available"
+msgstr "alles wat beschikbaar is"
+
+#: includes/class-insights.php:33
+msgid ""
+"Collecting data. Your first pageviews appear within a minute; trends need a "
+"day to compare against."
+msgstr ""
+"Gegevens worden verzameld. Je eerste paginaweergaven verschijnen binnen een "
+"minuut; voor trends is een dag nodig om mee te vergelijken."
+
+#. translators: %s: number of pageviews so far
+#: includes/class-insights.php:37
+#, php-format
+msgid ""
+"Collecting data, %s views so far. Trends appear once there is a prior day to "
+"compare against."
+msgstr ""
+"Gegevens worden verzameld, tot nu toe %s weergaven. Trends verschijnen zodra "
+"er een voorgaande dag is om mee te vergelijken."
+
+#. translators: 1: headline such as "Pageviews are up 18%.", 2: the top page
+#. or source
+#: includes/class-insights.php:47
+#, php-format
+msgid "%1$s Mostly %2$s."
+msgstr "%1$s Vooral %2$s."
+
+#. translators: 1: pageviews, 2: the top page or source
+#: includes/class-insights.php:58
+#, php-format
+msgid "Steady, %1$s views, in line with the prior period. Top: %2$s."
+msgstr "Stabiel, %1$s weergaven, in lijn met de vorige periode. Top: %2$s."
+
+#. translators: %s: pageviews
+#: includes/class-insights.php:62
+#, php-format
+msgid "Steady, %s views, in line with the prior period."
+msgstr "Stabiel, %s weergaven, in lijn met de vorige periode."
+
+#: includes/class-search-console.php:111
+msgid ""
+"Enter the property exactly as Search Console shows it, either a URL or sc-"
+"domain:example.com."
+msgstr ""
+"Voer de property exact in zoals Search Console die toont, als URL of als sc-"
+"domain:example.com."
+
+#: includes/class-search-console.php:194
+msgid "Search Console is not connected yet."
+msgstr "Search Console is nog niet gekoppeld."
+
+#. translators: %s: a date
+#: includes/class-search-console.php:281
+#, php-format
+msgid "Could not store the data for %s. Nothing was lost; run the sync again."
+msgstr ""
+"De gegevens voor %s konden niet worden opgeslagen. Er is niets verloren "
+"gegaan; voer de synchronisatie opnieuw uit."
+
+#: includes/class-search-console.php:386
+msgid ""
+"Google refused the request. Check the service account has access to this "
+"Search Console property."
+msgstr ""
+"Google heeft het verzoek geweigerd. Controleer of het serviceaccount toegang "
+"heeft tot deze Search Console-property."
+
+#: includes/class-search-console.php:388
+msgid ""
+"Search Console has no property with that address. Copy it exactly as it "
+"appears there."
+msgstr ""
+"Search Console heeft geen property met dat adres. Kopieer het exact zoals "
+"het daar staat."
+
+#. translators: %d: HTTP status code
+#: includes/class-search-console.php:395
+#, php-format
+msgid "Search Console returned an unexpected response (HTTP %d)."
+msgstr "Search Console gaf een onverwachte reactie (HTTP %d)."
+
+#: includes/class-search-console.php:402
+msgid "Search Console returned a response we could not read."
+msgstr "Search Console gaf een reactie die we niet konden lezen."
+
+#. translators: %s: a duration in seconds, e.g. "2.4"
+#: includes/class-vitals.php:141
+#, php-format
+msgid "%ss"
+msgstr "%ss"
+
+#. translators: %s: a duration in milliseconds
+#: includes/class-vitals.php:148
+#, php-format
+msgid "%sms"
+msgstr "%sms"
+
+#: includes/class-vitals.php:156
+msgid "Loading"
+msgstr "Laden"
+
+#: includes/class-vitals.php:158
+msgid "Responsiveness"
+msgstr "Reactiesnelheid"
+
+#: includes/class-vitals.php:160
+msgid "Visual stability"
+msgstr "Visuele stabiliteit"
+
+#: includes/class-vitals.php:169
+msgid "How long until the main content appeared."
+msgstr "Hoe lang het duurde voordat de hoofdinhoud verscheen."
+
+#: includes/class-vitals.php:171
+msgid "How long the page took to respond when someone interacted with it."
+msgstr ""
+"Hoe lang de pagina erover deed om te reageren toen iemand ermee interactie "
+"had."
+
+#: includes/class-vitals.php:173
+msgid "How much the page moved around while it loaded."
+msgstr "Hoeveel de pagina verschoof tijdens het laden."
+
+#. translators: %s: section name, e.g. Top pages
+#: templates/admin/dashboard-page.php:327
+#, php-format
+msgid "Move %s. Drag, or focus and use the arrow keys."
+msgstr "%s verplaatsen. Sleep, of focus en gebruik de pijltjestoetsen."
+
+#: templates/admin/dashboard-page.php:346
+msgid "Reset layout"
+msgstr "Indeling terugzetten"
+
+#: templates/admin/dashboard-page.php:364
+msgid "Broken links, custom events, campaigns and site search"
+msgstr ""
+"Verbroken links, aangepaste gebeurtenissen, campagnes en sitezoekopdrachten"
+
+#: templates/admin/import-ga4.php:34
+msgid ""
+"This server is missing the OpenSSL functions needed to authenticate with "
+"Google. Ask your host to enable the PHP openssl extension."
+msgstr ""
+"Deze server mist de OpenSSL-functies die nodig zijn om bij Google te "
+"authenticeren. Vraag je host om de PHP openssl-extensie in te schakelen."
+
+#: templates/admin/import-ga4.php:41
+msgid ""
+"Brings across daily pageviews and visitors, your pages, referrers, countries "
+"and devices. Everything is stored in your own database, the same as traffic "
+"recorded from here on."
+msgstr ""
+"Haalt dagelijkse paginaweergaven en bezoekers binnen, je pagina's, "
+"verwijzers, landen en apparaten. Alles wordt opgeslagen in je eigen "
+"database, net als verkeer dat vanaf nu wordt geregistreerd."
+
+#: templates/admin/import-ga4.php:45 templates/admin/settings-page.php:408
+msgid "How to get the key file"
+msgstr "Hoe je het sleutelbestand krijgt"
+
+#: templates/admin/import-ga4.php:46 templates/admin/settings-page.php:409
+msgid "In Google Cloud Console"
+msgstr "In Google Cloud Console"
+
+#: templates/admin/import-ga4.php:48 templates/admin/settings-page.php:411
+msgid "Create a project, or open one you already have."
+msgstr "Maak een project aan, of open een project dat je al hebt."
+
+#: templates/admin/import-ga4.php:49
+msgid ""
+"Under APIs and services, enable the Google Analytics Data API. The plain "
+"Analytics API is a different one and will not work."
+msgstr ""
+"Schakel onder API's en services de Google Analytics Data API in. De gewone "
+"Analytics API is een andere en werkt niet."
+
+#: templates/admin/import-ga4.php:50
+msgid ""
+"Under IAM and admin, then Service accounts, create a service account. Its "
+"address ends in .iam.gserviceaccount.com, and you need that address for the "
+"next part."
+msgstr ""
+"Maak onder IAM en beheer, dan Serviceaccounts, een serviceaccount aan. Het "
+"adres eindigt op .iam.gserviceaccount.com, en dat adres heb je nodig voor "
+"het volgende onderdeel."
+
+#: templates/admin/import-ga4.php:51 templates/admin/settings-page.php:414
+msgid ""
+"Open the service account, go to Keys, add a key, and choose JSON. The file "
+"downloads once and Google will not give it to you again."
+msgstr ""
+"Open het serviceaccount, ga naar Sleutels, voeg een sleutel toe en kies "
+"JSON. Het bestand wordt eenmalig gedownload en Google geeft het je niet nog "
+"eens."
+
+#: templates/admin/import-ga4.php:53
+msgid "In Google Analytics"
+msgstr "In Google Analytics"
+
+#: templates/admin/import-ga4.php:55
+msgid ""
+"Open Admin, then Property access management, and add the service account "
+"address with Viewer access. Grant it on the property you want to import, not "
+"on the account."
+msgstr ""
+"Open Beheerder, dan Toegangsbeheer voor property, en voeg het "
+"serviceaccountadres toe met Kijker-toegang. Verleen dit op de property die "
+"je wilt importeren, niet op het account."
+
+#: templates/admin/import-ga4.php:56
+msgid ""
+"Your property ID is the number under Admin, then Property details. It is "
+"digits only, not the G- measurement ID."
+msgstr ""
+"Je property-ID is het nummer onder Beheerder, dan Property-details. Het "
+"bestaat alleen uit cijfers, niet het G-metings-ID."
+
+#: templates/admin/import-ga4.php:59
+msgid ""
+"Then open the downloaded file in a text editor and paste all of it, braces "
+"included, into the box below. The key stays in your database and is only "
+"used to ask Google for your own data. It is never sent anywhere else."
+msgstr ""
+"Open daarna het gedownloade bestand in een teksteditor en plak het geheel, "
+"inclusief accolades, in het vak hieronder. De sleutel blijft in je database "
+"en wordt alleen gebruikt om Google om je eigen gegevens te vragen. Hij wordt "
+"nooit ergens anders naartoe gestuurd."
+
+#: templates/admin/import-ga4.php:68 templates/admin/settings-page.php:456
+msgid "Service account key (JSON)"
+msgstr "Serviceaccountsleutel (JSON)"
+
+#: templates/admin/import-ga4.php:70 templates/admin/settings-page.php:459
+msgid "A key is saved. Leave this empty to keep it."
+msgstr "Er is een sleutel opgeslagen. Laat dit leeg om die te behouden."
+
+#. translators: %s: service account email address
+#: templates/admin/import-ga4.php:76
+#, php-format
+msgid "Using %s. Grant that address Viewer access on the property."
+msgstr "Gebruikt %s. Verleen dat adres Kijker-toegang op de property."
+
+#: templates/admin/import-ga4.php:85
+msgid "Property ID"
+msgstr "Property-ID"
+
+#: templates/admin/import-ga4.php:91
+msgid "From"
+msgstr "Van"
+
+#: templates/admin/import-ga4.php:94
+msgid "To"
+msgstr "Tot"
+
+#: templates/admin/import-ga4.php:99
+msgid ""
+"Importing the same dates twice adds the numbers twice, and that cannot be "
+"undone. If a run stops partway, narrow the range to what is missing rather "
+"than starting again from the beginning."
+msgstr ""
+"Dezelfde datums twee keer importeren telt de cijfers twee keer op, en dat "
+"kan niet ongedaan worden gemaakt. Stopt een run halverwege, beperk dan de "
+"periode tot wat ontbreekt in plaats van opnieuw vanaf het begin te starten."
+
+#: templates/admin/import-ga4.php:107
+msgid "Already imported"
+msgstr "Al geïmporteerd"
+
+#. translators: 1: start date, 2: end date, 3: how long ago the import ran
+#: templates/admin/import-ga4.php:115
+#, php-format
+msgid "%1$s to %2$s, imported %3$s ago"
+msgstr "%1$s tot %2$s, %3$s geleden geïmporteerd"
+
+#. translators: %s: how long ago the import ran
+#: templates/admin/import-ga4.php:123
+#, php-format
+msgid "Imported %s ago"
+msgstr "%s geleden geïmporteerd"
+
+#: templates/admin/import-ga4.php:134
+msgid "Import these dates again anyway, adding to what is already stored."
+msgstr ""
+"Importeer deze datums toch opnieuw, toegevoegd aan wat al is opgeslagen."
+
+#: templates/admin/import-ga4.php:153 templates/admin/import-jetpack.php:118
+#: templates/admin/import-koko.php:90
+msgid "Import progress"
+msgstr "Importvoortgang"
+
+#: templates/admin/import-ga4.php:169
+msgid "Remove the saved key"
+msgstr "Opgeslagen sleutel verwijderen"
+
+#: templates/admin/import-ga4.php:172
+msgid ""
+"The key is only needed while importing. Removing it does not affect data "
+"already brought across."
+msgstr ""
+"De sleutel is alleen nodig tijdens het importeren. Verwijderen heeft geen "
+"invloed op gegevens die al zijn binnengehaald."
+
+#: templates/admin/network-page.php:25
+msgid "Analytics across the network"
+msgstr "Analytics binnen het netwerk"
+
+#. translators: %d: number of days
+#: templates/admin/network-page.php:34
+#, php-format
+msgid "Last %d day"
+msgid_plural "Last %d days"
+msgstr[0] "Laatste %d dag"
+msgstr[1] "Laatste %d dagen"
+
+#: templates/admin/network-page.php:43
+msgid "Refresh"
+msgstr "Vernieuwen"
+
+#. translators: 1: sites read, 2: sites on the network
+#: templates/admin/network-page.php:53
+#, php-format
+msgid ""
+"This network has more sites than one page can query. Showing the first %1$s "
+"of %2$s."
+msgstr ""
+"Dit netwerk heeft meer sites dan één pagina kan opvragen. De eerste %1$s van "
+"%2$s worden getoond."
+
+#: templates/admin/network-page.php:63
+msgid "No site on the network has recorded anything yet."
+msgstr "Nog geen enkele site in het netwerk heeft iets geregistreerd."
+
+#. translators: 1: pageview count, 2: visitor count, 3: site count, 4: start
+#. date, 5: end date
+#: templates/admin/network-page.php:69
+#, php-format
+msgid "%1$s pageviews and %2$s visitors across %3$s sites, %4$s to %5$s."
+msgstr "%1$s paginaweergaven en %2$s bezoekers over %3$s sites, %4$s tot %5$s."
+
+#: templates/admin/network-page.php:82
+msgid "Site"
+msgstr "Site"
+
+#: templates/admin/network-page.php:99
+msgid "Open"
+msgstr "Openen"
+
+#: templates/admin/network-page.php:108
+msgid ""
+"Totals are cached for fifteen minutes, since each one is a separate query "
+"against that site."
+msgstr ""
+"Totalen worden vijftien minuten gecachet, omdat elk totaal een aparte query "
+"op die site is."
+
+#: templates/admin/settings-page.php:120
+msgid "Who can see the numbers"
+msgstr "Wie de cijfers kan zien"
+
+#: templates/admin/settings-page.php:124
+msgid "Roles with access"
+msgstr "Rollen met toegang"
+
+#: templates/admin/settings-page.php:132
+msgid "Roles that can view analytics"
+msgstr "Rollen die analytics mogen bekijken"
+
+#: templates/admin/settings-page.php:140
+msgid "Administrator"
+msgstr "Beheerder"
+
+#: templates/admin/settings-page.php:141
+msgid "(always)"
+msgstr "(altijd)"
+
+#: templates/admin/settings-page.php:156
+msgid ""
+"Lets someone read the dashboard without making them an administrator. "
+"Changing settings, running imports and everything destructive still needs "
+"full administrator rights."
+msgstr ""
+"Hiermee kan iemand het dashboard bekijken zonder beheerder te worden. "
+"Instellingen wijzigen, imports uitvoeren en al het destructieve blijft "
+"volledige beheerdersrechten vereisen."
+
+#: templates/admin/settings-page.php:238
+msgid "Countries to treat as junk"
+msgstr "Landen om als ongewenst te behandelen"
+
+#: templates/admin/settings-page.php:242
+msgid ""
+"One two-letter country code per line. Traffic from these countries is "
+"discarded instead of counted, the same as an excluded IP. Bots that announce "
+"themselves are already filtered; this is for the traffic that does not."
+msgstr ""
+"Eén tweeletterige landcode per regel. Verkeer uit deze landen wordt "
+"genegeerd in plaats van geteld, net als een uitgesloten IP-adres. Bots die "
+"zichzelf kenbaar maken worden al gefilterd; dit is voor het verkeer dat dat "
+"niet doet."
+
+#: templates/admin/settings-page.php:245
+msgid ""
+"Needs the country to be known, so it requires either a host that resolves it "
+"or the database above."
+msgstr ""
+"Vereist dat het land bekend is, dus dit werkt alleen met een host die dit "
+"herleidt of de database hierboven."
+
+#: templates/admin/settings-page.php:324
+msgid ""
+"A plain, data-only snapshot of the last seven days: top pages, referrers, "
+"and country mix. No LLM, no external calls."
+msgstr ""
+"Een eenvoudig, puur op data gebaseerd overzicht van de laatste zeven dagen: "
+"toppagina's, verwijzers en landenmix. Geen LLM, geen externe aanroepen."
+
+#: templates/admin/settings-page.php:378
+msgid "Search Console"
+msgstr "Search Console"
+
+#: templates/admin/settings-page.php:396
+msgid "Search Console connected. The first sync runs shortly."
+msgstr "Search Console gekoppeld. De eerste synchronisatie start binnenkort."
+
+#: templates/admin/settings-page.php:398
+msgid "Search Console data refreshed."
+msgstr "Search Console-gegevens vernieuwd."
+
+#: templates/admin/settings-page.php:400
+msgid "Search Console disconnected."
+msgstr "Search Console ontkoppeld."
+
+#: templates/admin/settings-page.php:404
+msgid ""
+"Brings in the searches people ran before they arrived. Google strips the "
+"query from the referrer, so this is the only place it exists. Uses the same "
+"kind of service account key as the Analytics importer, with read-only access."
+msgstr ""
+"Haalt de zoekopdrachten binnen die mensen deden voordat ze aankwamen. Google "
+"verwijdert de zoekopdracht uit de verwijzer, dus dit is de enige plek waar "
+"die nog bestaat. Gebruikt hetzelfde soort serviceaccountsleutel als de "
+"Analytics-importer, met alleen-lezen toegang."
+
+#: templates/admin/settings-page.php:412
+msgid "Under APIs and services, enable the Google Search Console API."
+msgstr "Schakel onder API's en services de Google Search Console API in."
+
+#: templates/admin/settings-page.php:413
+msgid ""
+"Under IAM and admin, then Service accounts, create a service account. Its "
+"address ends in .iam.gserviceaccount.com. You need that address for the next "
+"part."
+msgstr ""
+"Maak onder IAM en beheer, dan Serviceaccounts, een serviceaccount aan. Het "
+"adres eindigt op .iam.gserviceaccount.com. Dat adres heb je nodig voor het "
+"volgende onderdeel."
+
+#: templates/admin/settings-page.php:416
+msgid "In Search Console"
+msgstr "In Search Console"
+
+#: templates/admin/settings-page.php:418
+msgid ""
+"Open Settings, then Users and permissions, and add the service account "
+"address with Restricted access."
+msgstr ""
+"Open Instellingen, dan Gebruikers en rechten, en voeg het "
+"serviceaccountadres toe met beperkte toegang."
+
+#: templates/admin/settings-page.php:419
+msgid ""
+"Copy the property exactly as Search Console lists it. A domain property "
+"looks like sc-domain:example.com. A URL-prefix property is the full address "
+"including https:// and any trailing slash. The two are different properties "
+"and the wrong one returns nothing."
+msgstr ""
+"Kopieer de property exact zoals Search Console die vermeldt. Een "
+"domeinproperty ziet er zo uit: sc-domain:example.com. Een URL-prefixproperty "
+"is het volledige adres inclusief https:// en een eventuele afsluitende "
+"slash. Dit zijn twee verschillende properties en de verkeerde levert niets "
+"op."
+
+#: templates/admin/settings-page.php:421
+msgid ""
+"Then open the downloaded file in a text editor and paste all of it, braces "
+"included, into the box below."
+msgstr ""
+"Open daarna het gedownloade bestand in een teksteditor en plak het geheel, "
+"inclusief accolades, in het vak hieronder."
+
+#. translators: %s: error message from Google
+#: templates/admin/settings-page.php:430
+#, php-format
+msgid "The last sync failed: %s"
+msgstr "De laatste synchronisatie is mislukt: %s"
+
+#. translators: 1: human-readable duration, 2: first date, 3: last date
+#: templates/admin/settings-page.php:441
+#, php-format
+msgid "Last refreshed %1$s ago, covering %2$s to %3$s."
+msgstr "Laatst vernieuwd %1$s geleden, dekking %2$s tot %3$s."
+
+#. translators: %s: service account email address
+#: templates/admin/settings-page.php:465
+#, php-format
+msgid ""
+"Add %s as a user on the property in Search Console, with Restricted access."
+msgstr ""
+"Voeg %s toe als gebruiker op de property in Search Console, met beperkte "
+"toegang."
+
+#: templates/admin/settings-page.php:474
+msgid "Property"
+msgstr "Property"
+
+#: templates/admin/settings-page.php:480
+msgid ""
+"Copy it exactly as Search Console shows it. A domain property looks like sc-"
+"domain:example.com."
+msgstr ""
+"Kopieer het exact zoals Search Console het toont. Een domeinproperty ziet er "
+"zo uit: sc-domain:example.com."
+
+#: templates/admin/settings-page.php:486
+msgid "Save Search Console settings"
+msgstr "Search Console-instellingen opslaan"
+
+#: templates/admin/settings-page.php:494
+msgid "Fetch the last 90 days now"
+msgstr "Haal nu de laatste 90 dagen op"
+
+#: templates/admin/settings-page.php:500
+msgid "Disconnect"
+msgstr "Ontkoppelen"
+
+#: templates/admin/settings-page.php:509
+msgid ""
+"Bring your history into Vireo Analytics. Your source data is never modified. "
+"Imported figures are added to what is already stored, so importing the same "
+"dates twice counts them twice."
+msgstr ""
+"Breng je geschiedenis over naar Vireo Analytics. Je brondata wordt nooit "
+"gewijzigd. Geïmporteerde cijfers worden toegevoegd aan wat al is opgeslagen, "
+"dus dezelfde datums twee keer importeren telt ze twee keer."
+
+#: templates/admin/settings-page.php:569
+msgid ""
+"Download your analytics as CSV for the last 30 days. Streams directly, so no "
+"external service sees it and nothing leaves your server."
+msgstr ""
+"Download je analytics als CSV voor de laatste 30 dagen. Wordt direct "
+"gestreamd, dus geen enkele externe dienst ziet het en niets verlaat je "
+"server."
+
+#: templates/admin/settings-page.php:580 templates/dashboard/404-table.php:29
+msgid "Broken links"
+msgstr "Verbroken links"
+
+#: templates/dashboard/404-table.php:81
+msgid "No broken links"
+msgstr "Geen verbroken links"
+
+#: templates/dashboard/404-table.php:83
+msgid "Nothing on your site links to a page that is missing."
+msgstr "Niets op je site linkt naar een ontbrekende pagina."
+
+#: templates/dashboard/404-table.php:88
+msgid "Pages on your site linking somewhere missing. Fix the linking page."
+msgstr ""
+"Pagina's op je site die linken naar iets dat ontbreekt. Herstel de linkende "
+"pagina."
+
+#: templates/dashboard/404-table.php:93
+msgid "Missing page"
+msgstr "Ontbrekende pagina"
+
+#: templates/dashboard/404-table.php:94
+msgid "Linked from"
+msgstr "Gelinkt vanaf"
+
+#. translators: %s: number of additional pages linking to the missing page
+#: templates/dashboard/404-table.php:117
+#, php-format
+msgid "+%s more page"
+msgid_plural "+%s more pages"
+msgstr[0] "+%s pagina meer"
+msgstr[1] "+%s pagina's meer"
+
+#: templates/dashboard/404-table.php:135
+msgid "Requests from elsewhere"
+msgstr "Verzoeken van elders"
+
+#: templates/dashboard/404-table.php:137
+msgid ""
+"Nothing on your site links to these. Mostly automated scanners looking for "
+"software you do not run; occasionally a stale link elsewhere worth a "
+"redirect."
+msgstr ""
+"Niets op je site linkt hiernaar. Meestal geautomatiseerde scanners die op "
+"zoek zijn naar software die je niet draait; af en toe een verouderde link "
+"elders die een redirect waard is."
+
+#: templates/dashboard/404-table.php:143
+msgid "Referrer"
+msgstr "Verwijzer"
+
+#: templates/dashboard/404-table.php:161
+msgid "no referrer"
+msgstr "geen verwijzer"
+
+#: templates/dashboard/ai-sources.php:21
+msgid "AI assistants"
+msgstr "AI-assistenten"
+
+#: templates/dashboard/ai-sources.php:26
+msgid "pages their crawlers took"
+msgstr "pagina's die hun crawlers hebben opgevraagd"
+
+#: templates/dashboard/ai-sources.php:30
+msgid "readers they sent back"
+msgstr "lezers die ze terugstuurden"
+
+#: templates/dashboard/ai-sources.php:35
+msgid "pages taken per reader returned"
+msgstr "pagina's opgevraagd per teruggestuurde lezer"
+
+#: templates/dashboard/ai-sources.php:44
+msgid "Assistant"
+msgstr "Assistent"
+
+#: templates/dashboard/ai-sources.php:45
+msgid "Readers sent"
+msgstr "Lezers verzonden"
+
+#: templates/dashboard/ai-sources.php:59
+msgid ""
+"No assistant has sent a reader to this site in this period, though their "
+"crawlers have been reading it."
+msgstr ""
+"Geen enkele assistent heeft in deze periode een lezer naar deze site "
+"gestuurd, hoewel hun crawlers de site wel hebben gelezen."
+
+#: templates/dashboard/ai-sources.php:64
+msgid ""
+"Crawler figures count requests the bot filter held back. Readers sent counts "
+"people who arrived by following a link inside an assistant, which is the "
+"closest thing there is to being recommended by one."
+msgstr ""
+"Crawlercijfers tellen verzoeken die de botfilter heeft tegengehouden. Lezers "
+"verzonden telt mensen die aankwamen via een link binnen een assistent, wat "
+"het dichtst in de buurt komt van aanbevolen worden door een assistent."
+
+#: templates/dashboard/annotations.php:24
+msgid "Notes"
+msgstr "Notities"
+
+#: templates/dashboard/annotations.php:33
+msgid "Remove this note"
+msgstr "Deze notitie verwijderen"
+
+#: templates/dashboard/annotations.php:41
+msgid "Nothing noted in this range yet."
+msgstr "Nog niets genoteerd in deze periode."
+
+#: templates/dashboard/annotations.php:48
+msgid "Date"
+msgstr "Datum"
+
+#: templates/dashboard/annotations.php:56
+msgid "What happened"
+msgstr "Wat is er gebeurd"
+
+#: templates/dashboard/annotations.php:59
+msgid "Newsletter went out"
+msgstr "Nieuwsbrief verstuurd"
+
+#: templates/dashboard/annotations.php:61
+msgid "Add note"
+msgstr "Notitie toevoegen"
+
+#. translators: %s: formatted count of filtered requests.
+#: templates/dashboard/bot-explainer.php:29
+#, php-format
+msgid "%s requests kept out of the numbers above."
+msgstr "%s verzoeken buiten de cijfers hierboven gehouden."
+
+#. translators: %s: percentage of all requests that were filtered.
+#: templates/dashboard/bot-explainer.php:37
+#, php-format
+msgid "That is %s%% of the requests Vireo saw."
+msgstr "Dat is %s%% van de verzoeken die Vireo zag."
+
+#: templates/dashboard/bot-explainer.php:56
+msgid ""
+"None of these reached your visitor or pageview totals. It is also why those "
+"totals sit below what a server-log tool reports: log readers count every "
+"crawler, monitor and scraper as a visit. Crawlers are counted when they ask "
+"WordPress for a page, so on a site with full-page caching the real numbers "
+"are higher than these: a cached page is answered before WordPress runs, and "
+"nothing inside WordPress can see that request."
+msgstr ""
+"Niets hiervan telt mee in je bezoekers- of paginaweergavetotalen. Dat is ook "
+"waarom die totalen lager uitvallen dan wat een serverlogtool rapporteert: "
+"logreaders tellen elke crawler, monitor en scraper als bezoek. Crawlers "
+"worden geteld wanneer ze WordPress om een pagina vragen, dus op een site met "
+"full-page caching liggen de werkelijke cijfers hoger dan deze: een gecachete "
+"pagina wordt beantwoord voordat WordPress draait, en niets binnen WordPress "
+"kan dat verzoek zien."
+
+#: templates/dashboard/bot-explainer.php:61
+msgid "Got it"
+msgstr "Begrepen"
+
+#: templates/dashboard/search-console.php:24
+msgid "Searches that found you"
+msgstr "Zoekopdrachten die je vonden"
+
+#: templates/dashboard/search-console.php:29
+msgid "clicks from search"
+msgstr "klikken vanuit zoekresultaten"
+
+#: templates/dashboard/search-console.php:33
+msgid "times you appeared"
+msgstr "keer verschenen"
+
+#: templates/dashboard/search-console.php:37
+msgid "of those became a visit"
+msgstr "daarvan werd een bezoek"
+
+#: templates/dashboard/search-console.php:41
+msgid "average position"
+msgstr "gemiddelde positie"
+
+#: templates/dashboard/search-console.php:50
+msgid "Clicks"
+msgstr "Klikken"
+
+#: templates/dashboard/search-console.php:51
+msgid "Impressions"
+msgstr "Vertoningen"
+
+#: templates/dashboard/search-console.php:52
+msgid "Position"
+msgstr "Positie"
+
+#: templates/dashboard/search-console.php:69
+msgid ""
+"From Search Console, which reports a few days behind and leaves out rare "
+"searches."
+msgstr ""
+"Van Search Console, dat een paar dagen vertraging heeft en zeldzame "
+"zoekopdrachten weglaat."
+
+#: templates/dashboard/vitals.php:27
+msgid "Speed, as your readers got it"
+msgstr "Snelheid, zoals je lezers die ervoeren"
+
+#. translators: %s: formatted number of measured visits
+#: templates/dashboard/vitals.php:49
+#, php-format
+msgid ""
+"The slowest quarter of visits is worse than this. Measured from %s real "
+"visits, not a test run."
+msgstr ""
+"Het traagste kwart van de bezoeken presteert slechter dan dit. Gemeten op "
+"basis van %s echte bezoeken, niet een testrun."
+
+#. translators: 1: section name, 2: new position, 3: total sections
+#: assets/js/dashboard.js:935
+msgid "%1$s moved to position %2$d of %3$d."
+msgstr "%1$s is verplaatst naar positie %2$d van %3$d."
