@@ -191,6 +191,25 @@ final class Bot_Filter {
 			) {
 				return true;
 			}
+
+			// Countries the owner marked as junk. The aggregator has always
+			// applied this to buffered pageviews, but it was never added here,
+			// so every caller of this shared gate has been ignoring the setting
+			// since it shipped. Pro's live tracker is one of them, which is why
+			// excluded countries kept appearing in the live visitor feed while
+			// the same traffic was correctly dropped from the daily rollups.
+			//
+			// The lookup only runs when there is a list to check, so a site
+			// that excludes nothing pays nothing for this.
+			if ( ! empty( $rules['countries'] ) ) {
+				$country = (string) ( $request['country'] ?? '' );
+				if ( '' === $country && '' !== $ip && class_exists( __NAMESPACE__ . '\\Geo_Lookup' ) ) {
+					$country = Geo_Lookup::lookup( $ip );
+				}
+				if ( '' !== $country && in_array( strtoupper( $country ), $rules['countries'], true ) ) {
+					return true;
+				}
+			}
 		}
 
 		return false;

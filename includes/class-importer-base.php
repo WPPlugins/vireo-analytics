@@ -191,6 +191,19 @@ abstract class Importer_Base {
 		if ( $visitors <= 0 && $pageviews <= 0 ) {
 			return;
 		}
+
+		// Importers write straight into the reporting table, bypassing the
+		// exclusion the aggregator applies to live traffic. Bringing a history
+		// across would reinject the countries the owner had already chosen to
+		// discard, into the same card that was correctly hiding them, and
+		// nothing on screen would say where those rows came from.
+		$excluded = function_exists( 'vireo_get_exclusions' )
+			? (array) ( vireo_get_exclusions()['countries'] ?? [] )
+			: [];
+		if ( ! empty( $excluded ) && in_array( strtoupper( $country_code ), $excluded, true ) ) {
+			return;
+		}
+
 		global $wpdb;
 		$table = $wpdb->prefix . 'va_geo_stats';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
