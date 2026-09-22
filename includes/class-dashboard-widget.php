@@ -218,6 +218,14 @@ final class Dashboard_Widget {
 			$max = max( $max, (int) $d['pageviews'] );
 		}
 
+		// Scale to a round number rather than to the tallest bar. Reading the
+		// axis straight off the data put the busiest day's exact total at the
+		// top and half of it in the middle, so a peak of 1,396 printed "1.4k"
+		// against a midpoint of "698". The top label was abbreviated and the
+		// one below it was not, which reads as a glitch rather than a scale.
+		$axis_max = $this->nice_axis_max( $max );
+		$half     = intdiv( $axis_max, 2 );
+
 		// One bar slot per day. Koko's pattern: two rects at the same x / width,
 		// with the visitors rect rendered on top of (shorter than) the pageviews
 		// rect. 14 days @ widget width ≈ 20-50px per bar — very scannable.
@@ -227,8 +235,8 @@ final class Dashboard_Widget {
 
 		$gridlines = '';
 		$labels    = '';
-		foreach ( [ 0, $max / 2, $max ] as $tick ) {
-			$y = $padT + $innerH - ( $tick / $max ) * $innerH;
+		foreach ( [ 0, $half, $axis_max ] as $tick ) {
+			$y = $padT + $innerH - ( $tick / $axis_max ) * $innerH;
 			$gridlines .= sprintf(
 				'<line x1="%d" x2="%d" y1="%s" y2="%s" class="va-dw-grid"/>',
 				$padL, $w - $padR, round( $y, 1 ), round( $y, 1 )
@@ -244,8 +252,8 @@ final class Dashboard_Widget {
 		foreach ( $days as $i => $d ) {
 			$pv   = (int) $d['pageviews'];
 			$vis  = (int) $d['visitors'];
-			$hPv  = $pv > 0 ? ( $pv / $max ) * $innerH : 0;
-			$hVis = $vis > 0 ? ( $vis / $max ) * $innerH : 0;
+			$hPv  = $pv > 0 ? ( $pv / $axis_max ) * $innerH : 0;
+			$hVis = $vis > 0 ? ( $vis / $axis_max ) * $innerH : 0;
 			$x    = $padL + ( $i * $slot ) + $gap;
 			$yPv  = $padT + $innerH - $hPv;
 			$yVis = $padT + $innerH - $hVis;
@@ -311,6 +319,35 @@ final class Dashboard_Widget {
 	private function fmt_short_date( string $ymd ): string {
 		$ts = strtotime( $ymd . ' 00:00:00 UTC' );
 		return $ts ? wp_date( 'M j', $ts ) : $ymd;
+	}
+
+	/**
+	 * Round the top of the axis up so both labels read as round numbers.
+	 *
+	 * Works on the midpoint rather than the maximum, because the midpoint is
+	 * the label most likely to come out ugly, and doubling a tidy midpoint
+	 * always yields a tidy top. The ladder includes 3, 6 and 7 so a peak like
+	 * 1,396 lands on 1,400 and not on the 1,500 a plain 1/2/5 ladder forces,
+	 * which would leave the tallest bar visibly short of the top gridline.
+	 */
+	private function nice_axis_max( int $max ): int {
+		if ( $max < 2 ) {
+			return 2;
+		}
+
+		$half = $max / 2;
+		$mag  = pow( 10, floor( log10( $half ) ) );
+		$norm = $half / $mag;
+		$step = 10 * $mag;
+
+		foreach ( [ 1, 1.2, 1.4, 1.5, 1.6, 1.8, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 9, 10 ] as $candidate ) {
+			if ( $norm <= $candidate + 0.000001 ) {
+				$step = $candidate * $mag;
+				break;
+			}
+		}
+
+		return max( 2, (int) ceil( $step ) * 2 );
 	}
 
 	private function abbrev( int $n ): string {

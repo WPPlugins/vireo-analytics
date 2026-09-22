@@ -113,18 +113,15 @@ function vireo_collect_request(): void {
 		return;
 	}
 
-	// Bot + salt guards are shared by both pageview + event paths. A rejected
-	// request is recorded by category before it's dropped, so the dashboard can
-	// show what the filter caught rather than asking the site owner to take it
-	// on trust. Nothing identifying is stored; see Collector::append_bot().
+	// Bot + salt guards are shared by both pageview + event paths.
+	//
+	// The rejection stays here. The counting moved to
+	// Script_Loader::record_bot_request, which runs on the page request itself.
+	// A crawler that executes JavaScript has already been counted there by the
+	// time its beacon arrives, so tallying it again here counted one visit
+	// twice, and did it only for the minority of agents that render at all.
 	$bot_category = \VireoAnalytics\Bot_Filter::classify( $ua, $_SERVER );
 	if ( '' !== $bot_category ) {
-		\VireoAnalytics\Collector::append_bot(
-			[
-				'ts'       => time(),
-				'category' => $bot_category,
-			]
-		);
 		if ( ! empty( $params['nojs'] ) ) {
 			vireo_respond_pixel();
 			return;

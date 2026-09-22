@@ -508,7 +508,7 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 	<p class="description">
 		<?php esc_html_e( 'Bring your history into Vireo Analytics. Your source data is never modified. Imported figures are added to what is already stored, so importing the same dates twice counts them twice.', 'vireo-analytics' ); ?>
 	</p>
-	<p>
+	<p class="va-import-links">
 		<a class="button" href="<?php echo esc_url( add_query_arg( 'page', \VireoAnalytics\Import_Controller::PAGE_GA4, admin_url( 'admin.php' ) ) ); ?>">
 			<?php esc_html_e( 'Import from Google Analytics', 'vireo-analytics' ); ?>
 		</a>

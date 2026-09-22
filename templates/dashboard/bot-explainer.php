@@ -34,7 +34,7 @@ $va_bot_rows = isset( $va_bots['by_category'] ) && is_array( $va_bots['by_catego
 			echo ' ';
 			printf(
 				/* translators: %s: percentage of all requests that were filtered. */
-				esc_html__( 'That is %s%% of everything that asked for a page.', 'vireo-analytics' ),
+				esc_html__( 'That is %s%% of the requests Vireo saw.', 'vireo-analytics' ),
 				esc_html( number_format_i18n( (float) $va_bot_share, 1 ) )
 			);
 		}
@@ -53,7 +53,7 @@ $va_bot_rows = isset( $va_bots['by_category'] ) && is_array( $va_bots['by_catego
 	<?php endif; ?>
 
 	<p class="va-bot-explainer-text">
-		<?php esc_html_e( 'None of these reached your visitor or pageview totals. It is also why those totals sit below what a server-log tool reports: log readers count every crawler, monitor and scraper as a visit.', 'vireo-analytics' ); ?>
+		<?php esc_html_e( 'None of these reached your visitor or pageview totals. It is also why those totals sit below what a server-log tool reports: log readers count every crawler, monitor and scraper as a visit. Crawlers are counted when they ask WordPress for a page, so on a site with full-page caching the real numbers are higher than these: a cached page is answered before WordPress runs, and nothing inside WordPress can see that request.', 'vireo-analytics' ); ?>
 	</p>
 
 	<?php if ( empty( $va_bot_explainer_dismissed ) ) : ?>

@@ -59,6 +59,55 @@ final class Script_Loader {
 		// whenever scripts are enabled. Safe under full-page caching, because
 		// the pixel URL carries the same path the cached HTML was built for.
 		add_action( 'wp_footer', [ $this, 'render_noscript_pixel' ], 99 );
+
+		// Crawlers are counted here rather than at the beacon. Almost none of
+		// them run JavaScript, so a filter that only sees beacon traffic sees
+		// the few agents that render pages and misses every one that just
+		// fetches HTML. That skewed the categories against each other rather
+		// than merely lowering them: on one site it reported AI crawlers at 22
+		// times the search crawlers, where the server log for the same days had
+		// them at about 1.3 times, because the agents that render JavaScript
+		// happen to be the AI ones. Counting the page request fixes the shape.
+		add_action( 'template_redirect', [ $this, 'record_bot_request' ], 1 );
+	}
+
+	/**
+	 * Record a crawler that asked for a page.
+	 *
+	 * Runs before anything renders, and writes one line per page request, so
+	 * the number means pages taken, which is what the dashboard says it is.
+	 *
+	 * Requests answered by a full-page cache never reach PHP and cannot be
+	 * counted here. Nothing running inside WordPress can see those, which is
+	 * why the dashboard states what it measured instead of implying a total.
+	 */
+	public function record_bot_request(): void {
+		if ( wp_doing_ajax() || wp_doing_cron() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return;
+		}
+
+		// Crawlers fetch. Anything else is a form post or an API call, and
+		// counting those would inflate the figure with traffic nobody means.
+		if ( 'GET' !== strtoupper( (string) ( $_SERVER['REQUEST_METHOD'] ?? 'GET' ) ) ) {
+			return;
+		}
+
+		$ua = isset( $_SERVER['HTTP_USER_AGENT'] )
+			? sanitize_text_field( wp_unslash( (string) $_SERVER['HTTP_USER_AGENT'] ) )
+			: '';
+
+		$category = Bot_Filter::classify( $ua, $_SERVER );
+
+		if ( '' === $category ) {
+			return;
+		}
+
+		Collector::append_bot(
+			[
+				'ts'       => time(),
+				'category' => $category,
+			]
+		);
 	}
 
 	/**

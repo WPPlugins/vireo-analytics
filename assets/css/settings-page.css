@@ -64,14 +64,30 @@
 .va-settings pre.va-code-block {
 	margin: 0;
 }
+/* wp-admin styles bare <code> with its own grey. Inside a block that already
+   has one, that painted a second, darker box that hugged the text instead of
+   the block, so the example read as two overlapping greys. */
+.va-settings pre.va-code-block code {
+	background: none;
+	padding: 0;
+	margin: 0;
+	font-size: inherit;
+	color: inherit;
+}
 .va-settings .va-rest-endpoints {
 	margin: 0;
 	padding: 0;
 	list-style: none;
 	line-height: 1.9;
 }
+/* Bare <code> takes wp-admin's darker grey, which read as a different family
+   from the slate surfaces used for the base URL and the example above. */
 .va-settings .va-rest-endpoints code {
 	font-size: 12px;
+	background: #f1f5f9;
+	color: #0f172a;
+	padding: 3px 8px;
+	border-radius: 4px;
 }
 .va-csv-export-form {
 	display: flex;
@@ -123,4 +139,38 @@
 	background: #fff7ed;
 	color: #c2410c;
 	border: 1px solid #fed7aa;
+}
+
+/* The import links were bare wp-admin buttons in a plain paragraph, so they
+   took the admin accent colour and whatever inline spacing the markup gave
+   them. Match the slate palette the rest of this page uses, and lay them out
+   as a row that wraps. */
+.va-settings .va-import-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 12px 0 0;
+}
+.va-settings .va-import-links .button {
+	display: inline-flex;
+	align-items: center;
+	min-height: 34px;
+	padding: 0 14px;
+	background: #fff;
+	border: 1px solid #cbd5e1;
+	border-radius: 6px;
+	color: #0f172a;
+	font-weight: 500;
+	box-shadow: none;
+	text-shadow: none;
+}
+.va-settings .va-import-links .button:hover {
+	background: #f1f5f9;
+	border-color: #94a3b8;
+	color: #0f172a;
+}
+/* box-shadow: none above would otherwise take the focus ring with it. */
+.va-settings .va-import-links .button:focus-visible {
+	outline: 2px solid #2563eb;
+	outline-offset: 1px;
 }
