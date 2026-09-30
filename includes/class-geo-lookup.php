@@ -39,6 +39,20 @@ final class Geo_Lookup {
 	}
 
 	/**
+	 * Whether countries are being resolved at all, by either route.
+	 *
+	 * The database is only one of them. A host that sends a country header
+	 * resolves every visit without it, so "no database" is not the same as
+	 * "no countries", and saying so on those sites contradicts the Settings
+	 * screen. Reads the current request, which carries the same header a
+	 * front-end request would.
+	 */
+	public static function resolves_countries(): bool {
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only header presence is read; the value is normalised in country_from_headers()
+		return self::mmdb_exists() || '' !== self::country_from_headers( $_SERVER );
+	}
+
+	/**
 	 * Look up a single IP. Returns a two-letter country code, or 'XX' if unknown.
 	 */
 	/**

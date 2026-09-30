@@ -958,35 +958,49 @@
 		return null;
 	}
 
+	// A press only becomes a drag once the pointer has travelled this far, so
+	// clicking the handle does nothing instead of lifting the card.
+	const DRAG_THRESHOLD = 4;
+
 	function startDrag(grid, section, handle, downEvent) {
 		downEvent.preventDefault();
-		handle.setPointerCapture(downEvent.pointerId);
 
-		const rect = section.getBoundingClientRect();
 		const originX = downEvent.clientX;
 		const originY = downEvent.clientY;
+		const pointerId = downEvent.pointerId;
 
-		const placeholder = document.createElement('div');
-		placeholder.className = 'va-section-placeholder';
-		placeholder.dataset.vaWidth = section.dataset.vaWidth;
-		placeholder.style.minHeight = rect.height + 'px';
-
-		// Pinned at its starting box and moved with a transform from here on:
-		// a transform doesn't dirty layout, so the hit-test below never forces
-		// a synchronous reflow of the whole page mid-drag.
-		section.style.width = rect.width + 'px';
-		section.style.height = rect.height + 'px';
-		section.style.position = 'fixed';
-		section.style.left = rect.left + 'px';
-		section.style.top = rect.top + 'px';
-		section.style.margin = '0';
-		section.classList.add('is-va-dragging');
-
-		grid.insertBefore(placeholder, section);
-		document.body.appendChild(section);
-
+		let lifted = false;
+		let placeholder = null;
 		let frame = null;
 		let pending = null;
+
+		// Lifting moves the section to <body>, and moving a node out of the tree
+		// releases any pointer capture it holds. Its pointer-events are also off
+		// mid-drag. Listening on the handle therefore missed the pointerup, and
+		// the card stayed pinned to the viewport. The window always hears it.
+		function lift() {
+			lifted = true;
+			const rect = section.getBoundingClientRect();
+
+			placeholder = document.createElement('div');
+			placeholder.className = 'va-section-placeholder';
+			placeholder.dataset.vaWidth = section.dataset.vaWidth;
+			placeholder.style.minHeight = rect.height + 'px';
+
+			// Pinned at its starting box and moved with a transform from here on:
+			// a transform doesn't dirty layout, so the hit-test below never forces
+			// a synchronous reflow of the whole page mid-drag.
+			section.style.width = rect.width + 'px';
+			section.style.height = rect.height + 'px';
+			section.style.position = 'fixed';
+			section.style.left = rect.left + 'px';
+			section.style.top = rect.top + 'px';
+			section.style.margin = '0';
+			section.classList.add('is-va-dragging');
+
+			grid.insertBefore(placeholder, section);
+			document.body.appendChild(section);
+		}
 
 		function apply() {
 			frame = null;
@@ -1003,29 +1017,41 @@
 
 		// One position update and one hit-test per frame, not per event.
 		function onMove(ev) {
+			if (ev.pointerId !== pointerId) return;
+			if (!lifted) {
+				if (Math.abs(ev.clientX - originX) < DRAG_THRESHOLD && Math.abs(ev.clientY - originY) < DRAG_THRESHOLD) return;
+				lift();
+			}
 			pending = { x: ev.clientX, y: ev.clientY };
 			if (frame === null) frame = requestAnimationFrame(apply);
 		}
 
-		function onUp() {
+		function onUp(ev) {
+			if (ev && ev.pointerId !== undefined && ev.pointerId !== pointerId) return;
 			if (frame !== null) cancelAnimationFrame(frame);
-			handle.removeEventListener('pointermove', onMove);
-			handle.removeEventListener('pointerup', onUp);
-			handle.removeEventListener('pointercancel', onUp);
+			window.removeEventListener('pointermove', onMove);
+			window.removeEventListener('pointerup', onUp);
+			window.removeEventListener('pointercancel', onUp);
+			window.removeEventListener('blur', onUp);
+
+			if (!lifted) return;
 
 			section.removeAttribute('style');
 			section.classList.remove('is-va-dragging');
 			grid.insertBefore(section, placeholder);
 			placeholder.remove();
+			handle.focus();
 
 			const ids = sectionIds(grid);
 			announceSectionMove(section, ids.indexOf(section.getAttribute('data-va-section')) + 1, ids.length);
 			queueSectionOrderSave(grid);
 		}
 
-		handle.addEventListener('pointermove', onMove);
-		handle.addEventListener('pointerup', onUp);
-		handle.addEventListener('pointercancel', onUp);
+		window.addEventListener('pointermove', onMove);
+		window.addEventListener('pointerup', onUp);
+		window.addEventListener('pointercancel', onUp);
+		// Alt-tabbing away mid-drag never delivers a pointerup.
+		window.addEventListener('blur', onUp);
 	}
 
 	function initSectionOrder() {

@@ -51,8 +51,8 @@
 .va-import-info {
 	margin: 0 0 16px;
 	padding: 10px 14px;
-	border-left: 3px solid #2271b1;
-	background: rgba( 34, 113, 177, 0.06 );
+	border-left: 3px solid #2b7a64;
+	background: rgba( 43, 122, 100, 0.06 );
 	border-radius: 4px;
 	color: #0f172a;
 	font-size: 13.5px;
@@ -136,7 +136,7 @@
 .va-import-progress-fill {
 	height: 100%;
 	width: 0%;
-	background: linear-gradient( 90deg, #2271b1, #6366f1 );
+	background: linear-gradient( 90deg, #2b7a64, #5fae95 );
 	transition: width 0.25s ease;
 }
 .va-import-progress-text {
@@ -197,7 +197,7 @@
 	position: relative;
 	margin: 0 0 18px;
 	padding: 20px 44px 20px 20px;
-	border-left: 4px solid #2271b1;
+	border-left: 4px solid #2b7a64;
 	background: linear-gradient( 180deg, #fff, #f8fafc );
 }
 .va-onboarding-title {
@@ -241,7 +241,7 @@
 	background: rgba(15, 23, 42, 0.04);
 }
 .va-onboarding-actions .va-onboarding-skip:focus-visible {
-	outline: 2px solid #2271b1;
+	outline: 2px solid #2b7a64;
 	outline-offset: 1px;
 }
 .va-onboarding-dismiss {

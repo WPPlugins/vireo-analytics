@@ -236,7 +236,7 @@ final class Settings {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		if ( ! class_exists( Geo_Lookup::class ) || Geo_Lookup::mmdb_exists() ) {
+		if ( ! class_exists( Geo_Lookup::class ) || Geo_Lookup::resolves_countries() ) {
 			return;
 		}
 
@@ -260,7 +260,7 @@ final class Settings {
 			update_user_meta( $user_id, $meta_key, time() );
 		}
 
-		$url = admin_url( 'admin.php?page=' . self::PAGE_SLUG );
+		$url = admin_url( 'admin.php?page=' . self::PAGE_SLUG ) . '#va-geo';
 		echo '<div class="notice notice-warning"><p><strong>' . esc_html__( 'Vireo Analytics:', 'vireo-analytics' ) . '</strong> '
 			. esc_html__( 'Geo-location database is missing. Countries will show as unknown until you install it.', 'vireo-analytics' )
 			. ' <a href="' . esc_url( $url ) . '">' . esc_html__( 'Setup instructions', 'vireo-analytics' ) . '</a></p></div>';
@@ -291,8 +291,23 @@ final class Settings {
 			exit;
 		}
 
+		// wp_mail() only says true or false. Keep the reason it gives on failure
+		// so the notice can show it, rather than pointing at "error logs" most
+		// site owners cannot open.
+		$mail_error = '';
+		$capture    = static function ( $error ) use ( &$mail_error ): void {
+			if ( is_wp_error( $error ) ) {
+				$mail_error = $error->get_error_message();
+			}
+		};
+		add_action( 'wp_mail_failed', $capture );
 		$result = Email_Reports::instance()->send_test();
-		$flag   = $result ? 'ok' : 'fail';
+		remove_action( 'wp_mail_failed', $capture );
+
+		$flag = $result ? 'ok' : 'fail';
+		if ( ! $result && '' !== $mail_error ) {
+			set_transient( 'vireo_test_email_error_' . get_current_user_id(), $mail_error, 5 * MINUTE_IN_SECONDS );
+		}
 
 		wp_safe_redirect( add_query_arg( 'vireo_test_email', $flag, $redirect ) );
 		exit;

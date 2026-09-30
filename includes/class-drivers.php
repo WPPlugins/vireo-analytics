@@ -487,7 +487,7 @@ final class Drivers {
 	 * Every visitor landing as Unknown. Mark hit this on a fresh install.
 	 */
 	private function check_geo(): string {
-		if ( class_exists( Geo_Lookup::class ) && Geo_Lookup::mmdb_exists() ) {
+		if ( class_exists( Geo_Lookup::class ) && Geo_Lookup::resolves_countries() ) {
 			return '';
 		}
 

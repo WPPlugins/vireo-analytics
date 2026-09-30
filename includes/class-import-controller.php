@@ -36,6 +36,20 @@ final class Import_Controller {
 	public const PAGE_KOKO            = 'vireo-analytics-import-koko';
 	public const PAGE_JETPACK         = 'vireo-analytics-import-jetpack';
 	public const PAGE_GA4             = 'vireo-analytics-import-ga4';
+
+	/**
+	 * Importers that need no source-specific screen. They all satisfy the
+	 * Importer_Base contract and nothing more, so one page template drives
+	 * every one of them: name it, say whether data was found, run the same
+	 * chunk loop. Keyed by page slug so the router can resolve back.
+	 */
+	public const GENERIC_PAGES = [
+		'vireo-analytics-import-statify'               => 'statify',
+		'vireo-analytics-import-wp-statistics'         => 'wp-statistics',
+		'vireo-analytics-import-burst'                 => 'burst',
+		'vireo-analytics-import-independent-analytics' => 'independent-analytics',
+		'vireo-analytics-import-slimstat'              => 'slimstat',
+	];
 	public const ONBOARDING_USER_META = 'vireo_onboarding_dismissed';
 
 	private static ?self $instance = null;
@@ -89,6 +103,30 @@ final class Import_Controller {
 		return $this->importers[ $slug ] ?? null;
 	}
 
+	/**
+	 * Every importer, keyed by slug, so the Settings screen can list what
+	 * actually ships rather than a hand-maintained subset.
+	 *
+	 * @return array<string, Importer_Base>
+	 */
+	public function get_all(): array {
+		return $this->importers;
+	}
+
+	/**
+	 * Admin URL for an importer's screen, or '' when it has none.
+	 */
+	public function page_url_for( string $slug ): string {
+		$map = [
+			'koko'    => self::PAGE_KOKO,
+			'jetpack' => self::PAGE_JETPACK,
+			'ga4'     => self::PAGE_GA4,
+		] + array_flip( self::GENERIC_PAGES );
+
+		$page = $map[ $slug ] ?? '';
+		return '' === $page ? '' : add_query_arg( 'page', $page, admin_url( 'admin.php' ) );
+	}
+
 	public function get_koko(): Koko_Importer {
 		return $this->importers['koko'];
 	}
@@ -108,6 +146,19 @@ final class Import_Controller {
 			[ self::PAGE_JETPACK, __( 'Import from Jetpack Stats', 'vireo-analytics' ), 'render_jetpack_page' ],
 			[ self::PAGE_GA4, __( 'Import from Google Analytics', 'vireo-analytics' ), 'render_ga4_page' ],
 		];
+
+		foreach ( self::GENERIC_PAGES as $generic_slug => $importer_slug ) {
+			$importer = $this->get( $importer_slug );
+			if ( ! $importer ) {
+				continue;
+			}
+			$pages[] = [
+				$generic_slug,
+				/* translators: %s: name of the analytics plugin being imported from. */
+				sprintf( __( 'Import from %s', 'vireo-analytics' ), $importer->name() ),
+				'render_generic_page',
+			];
+		}
 
 		foreach ( $pages as list( $slug, $label, $callback ) ) {
 			$hook = add_submenu_page( '', $label, $label, 'manage_options', $slug, [ $this, $callback ] );
@@ -139,6 +190,9 @@ final class Import_Controller {
 			'admin_page_' . self::PAGE_JETPACK,
 			'admin_page_' . self::PAGE_GA4,
 		];
+		foreach ( array_keys( self::GENERIC_PAGES ) as $generic_slug ) {
+			$import_hooks[] = 'admin_page_' . $generic_slug;
+		}
 		if ( ! in_array( $hook, $import_hooks, true ) ) {
 			return;
 		}
@@ -217,6 +271,22 @@ final class Import_Controller {
 					]
 				),
 			];
+		}
+
+		foreach ( self::GENERIC_PAGES as $generic_slug => $importer_slug ) {
+			if ( 'admin_page_' . $generic_slug === $hook ) {
+				return [
+					$importer_slug => array_merge(
+						$base,
+						[
+							'slug'      => $importer_slug,
+							'formId'    => 'va-import-generic-form',
+							'footerId'  => 'va-import-footer',
+							'autoStart' => false,
+						]
+					),
+				];
+			}
 		}
 
 		if ( 'admin_page_' . self::PAGE_JETPACK === $hook ) {
@@ -307,6 +377,35 @@ final class Import_Controller {
 		$plugin_active  = defined( 'KOKO_ANALYTICS_VERSION' ) || class_exists( '\\KokoAnalytics\\Collector' );
 
 		include VIREO_DIR . 'templates/admin/import-koko.php';
+	}
+
+	/**
+	 * Screen for any importer that needs no source-specific options.
+	 *
+	 * The page slug identifies the importer, so a crafted `page` value can
+	 * only ever resolve to something in GENERIC_PAGES — anything else is a
+	 * 403 rather than a lookup on user input.
+	 */
+	public function render_generic_page(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), 403 );
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only screen routing; no state changes here.
+		$page          = isset( $_GET['page'] ) ? sanitize_key( (string) wp_unslash( $_GET['page'] ) ) : '';
+		$importer_slug = self::GENERIC_PAGES[ $page ] ?? '';
+		$importer      = '' === $importer_slug ? null : $this->get( $importer_slug );
+
+		if ( ! $importer ) {
+			wp_die( esc_html__( 'Unknown importer.', 'vireo-analytics' ), 404 );
+		}
+
+		$is_available = $importer->is_available();
+		$record_count = $is_available ? $importer->count_records() : 0;
+		$source_name  = $importer->name();
+		$form_id      = 'va-import-generic-form';
+
+		include VIREO_DIR . 'templates/admin/import-generic.php';
 	}
 
 	public function render_jetpack_page(): void {
@@ -712,7 +811,19 @@ final class Import_Controller {
 			return false;
 		}
 
-		$cached = $this->get_koko()->is_available() || $this->get_jetpack()->is_available();
+		// Any source with data here is worth offering, not just the two this
+		// banner originally knew about. Short-circuits on the first hit, so a
+		// site with nothing to import still pays only the cheap table checks.
+		$cached = false;
+		foreach ( $this->importers as $slug => $importer ) {
+			if ( 'ga4' === $slug ) {
+				continue; // Lives in Google's API; nothing local to detect.
+			}
+			if ( $importer->is_available() ) {
+				$cached = true;
+				break;
+			}
+		}
 		return $cached;
 	}
 
@@ -724,10 +835,29 @@ final class Import_Controller {
 		$jetpack      = $this->get_jetpack();
 		$koko_avail   = $koko->is_available();
 		$koko_summary = $koko_avail ? $koko->get_summary() : null;
+		// Every source we actually found, so the banner can name them instead
+		// of guessing. Koko keeps its day count because the copy uses it.
+		$sources = [];
+		foreach ( $this->importers as $slug => $importer ) {
+			if ( 'ga4' === $slug || ! $importer->is_available() ) {
+				continue;
+			}
+			$url = $this->page_url_for( $slug );
+			if ( '' === $url ) {
+				continue;
+			}
+			$sources[] = [
+				'slug' => $slug,
+				'name' => $importer->name(),
+				'url'  => $url,
+			];
+		}
+
 		return [
 			'koko'         => $koko_avail,
 			'jetpack'      => $jetpack->is_available(),
 			'koko_summary' => $koko_summary,
+			'sources'      => $sources,
 		];
 	}
 

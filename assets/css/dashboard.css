@@ -23,9 +23,10 @@
 	/* Track behind segmented controls (period tabs, Map/Table, metric, Day/Hour).
 	   The selected segment is a raised white pill against it. */
 	--va-track: #eef1f4;
-	--va-accent: #2271b1;
-	--va-accent-2: #6366f1;
-	--va-accent-soft: rgba(34, 113, 177, 0.12);
+	--va-accent: #2b7a64;
+	--va-accent-hover: #205e4c;
+	--va-accent-2: #5fae95;
+	--va-accent-soft: rgba(43, 122, 100, 0.12);
 	--va-up: #16a34a;
 	--va-up-bg: rgba(22, 163, 74, 0.12);
 	--va-down: #dc2626;
@@ -65,6 +66,53 @@
 
 .va-page-head {
 	margin: 0;
+}
+.va-brand {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 14px;
+}
+.va-brand-mark {
+	display: block;
+	width: 28px;
+	height: 28px;
+	border-radius: 6px;
+}
+.va-brand-name {
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--va-text);
+	letter-spacing: -0.01em;
+}
+.va-brand-name span {
+	color: var(--va-accent);
+}
+/* WordPress paints primary buttons in the admin colour scheme. Inside the
+   dashboard they take the brand colour, so the page reads as one product. */
+.va-root .button-primary {
+	background: var(--va-accent);
+	border-color: var(--va-accent);
+	color: #fff;
+}
+.va-root .button-primary:hover,
+.va-root .button-primary:focus {
+	background: var(--va-accent-hover);
+	border-color: var(--va-accent-hover);
+	color: #fff;
+}
+.va-root .button-primary:focus {
+	box-shadow: 0 0 0 1px #fff, 0 0 0 3px var(--va-accent);
+}
+.va-root .button:not(.button-primary) {
+	color: var(--va-accent);
+	border-color: var(--va-accent);
+}
+.va-root .button:not(.button-primary):hover,
+.va-root .button:not(.button-primary):focus {
+	color: var(--va-accent-hover);
+	border-color: var(--va-accent-hover);
+	background: var(--va-accent-soft);
 }
 .va-stale-view {
 	border: 1px solid rgba(180, 83, 9, 0.22);
@@ -743,7 +791,7 @@
 }
 /* Pageviews bar — lighter, rendered behind. */
 .va-chart-bar-pv {
-	fill: #72aee6;
+	fill: #9fd0bf;
 	opacity: 0.75;
 }
 /* Visitors bar — darker, overlayed on top. */
@@ -753,7 +801,7 @@
 }
 .va-chart-prev-line {
 	fill: none;
-	stroke: var(--va-accent-2);
+	stroke: var(--va-neutral);
 	stroke-width: 2;
 	stroke-linecap: round;
 	opacity: 0.65;
@@ -764,7 +812,7 @@
 .va-chart-bar-pv.is-hover { opacity: 0.92; }
 
 /* Chart legend dots for the two series. */
-.va-chart-legend .va-legend-pv   { background: #72aee6; }
+.va-chart-legend .va-legend-pv   { background: #9fd0bf; }
 .va-chart-legend .va-legend-vis  { background: var(--va-accent); }
 .va-chart-gridline {
 	stroke: var(--va-border-soft);
@@ -820,7 +868,7 @@
 }
 .va-chart-tooltip-row .va-dot.pv  { background: var(--va-accent); }
 .va-chart-tooltip-row .va-dot.uv  { background: #a5b4fc; }
-.va-chart-tooltip-row .va-dot.prv { background: var(--va-accent-2); opacity: 0.6; }
+.va-chart-tooltip-row .va-dot.prv { background: var(--va-neutral); opacity: 0.6; }
 
 .va-chart-legend {
 	display: inline-flex;
@@ -839,7 +887,7 @@
 .va-legend-current { background: var(--va-accent); }
 /* Prior period is drawn as a hairline, so its swatch is one too. */
 .va-legend-prior {
-	background: var(--va-accent-2);
+	background: var(--va-neutral);
 	opacity: 0.65;
 	height: 2px;
 	border-radius: 1px;
@@ -1888,6 +1936,21 @@
 	font-weight: 600;
 	line-height: 1.2;
 	color: var(--va-text);
+}
+.va-vitals-grade {
+	margin-left: 6px;
+	font-size: 12px;
+	font-weight: 600;
+	vertical-align: middle;
+}
+.va-vitals-good .va-vitals-grade {
+	color: #0a7c42;
+}
+.va-vitals-needs-improvement .va-vitals-grade {
+	color: #b26a00;
+}
+.va-vitals-poor .va-vitals-grade {
+	color: #b32d2e;
 }
 .va-vitals-label {
 	display: block;

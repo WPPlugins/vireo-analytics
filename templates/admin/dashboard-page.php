@@ -99,6 +99,10 @@ $toggle_compare_url = add_query_arg(
 	<div class="va-root" data-va-start="<?php echo esc_attr( $start ); ?>" data-va-end="<?php echo esc_attr( $end ); ?>" data-va-compare="<?php echo $compare ? '1' : '0'; ?>">
 
 		<header class="va-page-head">
+			<div class="va-brand">
+				<img class="va-brand-mark" src="<?php echo esc_url( VIREO_URL . 'assets/img/vireo-mark.png' ); ?>" width="28" height="28" alt="">
+				<span class="va-brand-name">Vireo <span>Analytics</span></span>
+			</div>
 			<h1 class="va-page-title"><?php echo esc_html( $va_page_title ); ?></h1>
 			<div class="va-page-sub">
 				<?php

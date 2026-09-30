@@ -153,13 +153,29 @@ final class Vitals {
 	public static function label( string $metric ): string {
 		switch ( $metric ) {
 			case 'lcp':
-				return __( 'Loading', 'vireo-analytics' );
+				return __( 'Load time', 'vireo-analytics' );
 			case 'inp':
-				return __( 'Responsiveness', 'vireo-analytics' );
+				return __( 'Response to clicks', 'vireo-analytics' );
 			case 'cls':
-				return __( 'Visual stability', 'vireo-analytics' );
+				return __( 'Layout shift', 'vireo-analytics' );
 			default:
 				return $metric;
+		}
+	}
+
+	/**
+	 * Google's grade in words, so the value is not left to colour alone.
+	 */
+	public static function rating_label( string $rating ): string {
+		switch ( $rating ) {
+			case 'good':
+				return __( 'Good', 'vireo-analytics' );
+			case 'needs-improvement':
+				return __( 'Needs work', 'vireo-analytics' );
+			case 'poor':
+				return __( 'Poor', 'vireo-analytics' );
+			default:
+				return '';
 		}
 	}
 

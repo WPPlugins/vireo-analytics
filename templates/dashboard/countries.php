@@ -25,7 +25,7 @@ foreach ( (array) $countries as $row ) {
 	}
 }
 
-$geo_missing = class_exists( Geo_Lookup::class ) && ! Geo_Lookup::mmdb_exists();
+$geo_missing = class_exists( Geo_Lookup::class ) && ! Geo_Lookup::resolves_countries();
 
 $map_rows = [];
 foreach ( $geo_rows as $i => $row ) {
@@ -54,7 +54,7 @@ $map_src = VIREO_URL . 'assets/svg/world-map.svg';
 			<div class="va-empty-sub">
 				<?php esc_html_e( 'The geo-location database is not installed, so every visitor is recorded as unknown. Your traffic is still being counted.', 'vireo-analytics' ); ?>
 				<?php if ( current_user_can( 'manage_options' ) ) : ?>
-					<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . Settings::PAGE_SLUG ) ); ?>"><?php esc_html_e( 'Set it up', 'vireo-analytics' ); ?></a>
+					<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . Settings::PAGE_SLUG ) . '#va-geo' ); ?>"><?php esc_html_e( 'Set it up', 'vireo-analytics' ); ?></a>
 				<?php endif; ?>
 			</div>
 		</div>

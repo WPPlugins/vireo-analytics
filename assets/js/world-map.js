@@ -6,15 +6,15 @@
 
 	const { __ } = window.wp.i18n;
 
-	// Four-stop scale: light -> dark blue (matches --va-accent hue range).
+	// Five-stop scale: light -> dark brand green (matches --va-accent).
 	// Rendered as a quintile lookup so one heavy country doesn't flatten
 	// the rest. Countries with zero visitors stay at the base fill.
 	const HEAT_STOPS = [
-		'#e2ecf7',
-		'#b8d2ec',
-		'#7aade0',
-		'#3b88d4',
-		'#1f5a99'
+		'#e3f1ec',
+		'#bfe0d4',
+		'#86c3ad',
+		'#4a9c82',
+		'#205e4c'
 	];
 	const BASE_FILL = '#eef2f7';
 

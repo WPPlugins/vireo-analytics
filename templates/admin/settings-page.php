@@ -40,14 +40,48 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 ?>
 <div class="wrap va-root va-settings">
 
-	<h1><?php esc_html_e( 'Vireo Analytics Settings', 'vireo-analytics' ); ?></h1>
+	<h1 class="va-settings-title">
+		<img class="va-brand-mark" src="<?php echo esc_url( VIREO_URL . 'assets/img/vireo-mark.png' ); ?>" width="28" height="28" alt="">
+		<?php esc_html_e( 'Vireo Analytics Settings', 'vireo-analytics' ); ?>
+	</h1>
 
 	<?php settings_errors( Settings::OPTION_KEY ); ?>
 
+	<?php
+	$va_test_to = wp_get_current_user()->user_email ?: (string) get_option( 'admin_email' );
+	?>
 	<?php if ( 'ok' === $test_flag ) : ?>
-		<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Test email sent.', 'vireo-analytics' ); ?></p></div>
+		<div class="notice notice-success is-dismissible">
+			<p>
+				<?php
+				/* translators: %s: email address the test was sent to. */
+				echo esc_html( sprintf( __( 'WordPress handed the test email for %s to your server\'s mail system.', 'vireo-analytics' ), $va_test_to ) );
+				?>
+			</p>
+			<p><?php esc_html_e( 'If it has not arrived within a few minutes, check your spam folder. If it is not there either, your host is not delivering mail sent from WordPress, which affects password resets and every other email the site sends. An SMTP plugin such as WP Mail SMTP or FluentSMTP usually fixes it.', 'vireo-analytics' ); ?></p>
+		</div>
 	<?php elseif ( 'fail' === $test_flag ) : ?>
-		<div class="notice notice-error is-dismissible"><p><?php esc_html_e( 'Test email failed. Check wp_mail() configuration and error logs.', 'vireo-analytics' ); ?></p></div>
+		<?php
+		$va_mail_error = (string) get_transient( 'vireo_test_email_error_' . get_current_user_id() );
+		delete_transient( 'vireo_test_email_error_' . get_current_user_id() );
+		?>
+		<div class="notice notice-error is-dismissible">
+			<p>
+				<?php
+				/* translators: %s: email address the test was sent to. */
+				echo esc_html( sprintf( __( 'WordPress could not send the test email to %s.', 'vireo-analytics' ), $va_test_to ) );
+				?>
+			</p>
+			<?php if ( '' !== $va_mail_error ) : ?>
+				<p>
+					<?php
+					/* translators: %s: error message returned by the mail system. */
+					echo esc_html( sprintf( __( 'The mail system said: %s', 'vireo-analytics' ), $va_mail_error ) );
+					?>
+				</p>
+			<?php endif; ?>
+			<p><?php esc_html_e( 'This is a problem with how the site sends mail, not with the digest. An SMTP plugin such as WP Mail SMTP or FluentSMTP usually fixes it.', 'vireo-analytics' ); ?></p>
+		</div>
 	<?php elseif ( 'missing' === $test_flag ) : ?>
 		<div class="notice notice-error is-dismissible"><p><?php esc_html_e( 'Email reports class is not loaded.', 'vireo-analytics' ); ?></p></div>
 	<?php endif; ?>
@@ -197,7 +231,7 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 			</tr>
 		</table>
 
-		<h2 class="va-section-title"><?php esc_html_e( 'Geo-location', 'vireo-analytics' ); ?></h2>
+		<h2 class="va-section-title" id="va-geo"><?php esc_html_e( 'Geo-location', 'vireo-analytics' ); ?></h2>
 		<table class="form-table" role="presentation">
 			<tr>
 				<th scope="row"><?php esc_html_e( 'Countries', 'vireo-analytics' ); ?></th>
@@ -256,7 +290,7 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 			<tr>
 				<th scope="row"><label for="va_excluded_countries"><?php esc_html_e( 'Countries to treat as junk', 'vireo-analytics' ); ?></label></th>
 				<td>
-					<textarea id="va_excluded_countries" name="vireo_settings[excluded_countries]" rows="3" cols="50" class="large-text code" placeholder="CN&#10;RU"><?php echo esc_textarea( (string) ( $settings['excluded_countries'] ?? '' ) ); ?></textarea>
+					<textarea id="va_excluded_countries" name="vireo_settings[excluded_countries]" rows="3" cols="50" class="large-text code"><?php echo esc_textarea( (string) ( $settings['excluded_countries'] ?? '' ) ); ?></textarea>
 					<p class="description">
 						<?php esc_html_e( 'One two-letter country code per line. Traffic from these countries is discarded instead of counted, the same as an excluded IP. Bots that announce themselves are already filtered; this is for the traffic that does not.', 'vireo-analytics' ); ?>
 					</p>
@@ -558,17 +592,55 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 	<p class="description">
 		<?php esc_html_e( 'Bring your history into Vireo Analytics. Your source data is never modified. Imported figures are added to what is already stored, so importing the same dates twice counts them twice.', 'vireo-analytics' ); ?>
 	</p>
-	<p class="va-import-links">
-		<a class="button" href="<?php echo esc_url( add_query_arg( 'page', \VireoAnalytics\Import_Controller::PAGE_GA4, admin_url( 'admin.php' ) ) ); ?>">
-			<?php esc_html_e( 'Import from Google Analytics', 'vireo-analytics' ); ?>
-		</a>
-		<a class="button" href="<?php echo esc_url( add_query_arg( 'page', \VireoAnalytics\Import_Controller::PAGE_KOKO, admin_url( 'admin.php' ) ) ); ?>">
-			<?php esc_html_e( 'Import from Koko Analytics', 'vireo-analytics' ); ?>
-		</a>
-		<a class="button" href="<?php echo esc_url( add_query_arg( 'page', \VireoAnalytics\Import_Controller::PAGE_JETPACK, admin_url( 'admin.php' ) ) ); ?>">
-			<?php esc_html_e( 'Import from Jetpack Stats', 'vireo-analytics' ); ?>
-		</a>
-	</p>
+	<?php
+	// Built from the registered importers rather than a hand-written list, so
+	// this can't drift from what actually ships. Sources with data on this site
+	// come first; the rest stay visible so it's clear what the plugin supports.
+	$va_import_ctl  = \VireoAnalytics\Import_Controller::instance();
+	$va_ready       = [];
+	$va_not_ready   = [];
+	foreach ( $va_import_ctl->get_all() as $va_slug => $va_importer ) {
+		$va_url = $va_import_ctl->page_url_for( $va_slug );
+		if ( '' === $va_url ) {
+			continue;
+		}
+		// Google Analytics lives elsewhere, so there is nothing local to detect.
+		$va_row = [ 'url' => $va_url, 'name' => $va_importer->name() ];
+		if ( 'ga4' === $va_slug || $va_importer->is_available() ) {
+			$va_ready[] = $va_row;
+		} else {
+			$va_not_ready[] = $va_row;
+		}
+	}
+	?>
+	<?php if ( ! empty( $va_ready ) ) : ?>
+		<p class="va-import-links">
+			<?php foreach ( $va_ready as $va_row ) : ?>
+				<a class="button button-primary" href="<?php echo esc_url( $va_row['url'] ); ?>">
+					<?php
+					printf(
+						/* translators: %s: name of the analytics plugin being imported from. */
+						esc_html__( 'Import from %s', 'vireo-analytics' ),
+						esc_html( $va_row['name'] )
+					);
+					?>
+				</a>
+			<?php endforeach; ?>
+		</p>
+	<?php endif; ?>
+
+	<?php if ( ! empty( $va_not_ready ) ) : ?>
+		<p class="description">
+			<?php esc_html_e( 'No data found on this site for these, but the importers are here if you install one of them or move the data in:', 'vireo-analytics' ); ?>
+		</p>
+		<p class="va-import-links">
+			<?php foreach ( $va_not_ready as $va_row ) : ?>
+				<a class="button" href="<?php echo esc_url( $va_row['url'] ); ?>">
+					<?php echo esc_html( $va_row['name'] ); ?>
+				</a>
+			<?php endforeach; ?>
+		</p>
+	<?php endif; ?>
 
 	<hr class="va-divider">
 

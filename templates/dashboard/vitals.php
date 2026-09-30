@@ -24,7 +24,7 @@ foreach ( $va_vitals as $va_metric_data ) {
 }
 ?>
 <div class="va-card va-vitals">
-	<h2 class="va-card-title"><?php esc_html_e( 'Speed, as your readers got it', 'vireo-analytics' ); ?></h2>
+	<h2 class="va-card-title"><?php esc_html_e( 'Page speed, as your readers got it', 'vireo-analytics' ); ?></h2>
 
 	<div class="va-vitals-grid">
 		<?php foreach ( [ 'lcp', 'inp', 'cls' ] as $va_metric ) : ?>
@@ -35,7 +35,10 @@ foreach ( $va_vitals as $va_metric_data ) {
 			$va_data = $va_vitals[ $va_metric ];
 			?>
 			<div class="va-vitals-metric va-vitals-<?php echo esc_attr( $va_data['rating'] ); ?>">
-				<span class="va-vitals-value"><?php echo esc_html( $va_data['display'] ); ?></span>
+				<span class="va-vitals-value">
+					<?php echo esc_html( $va_data['display'] ); ?>
+					<span class="va-vitals-grade"><?php echo esc_html( Vitals::rating_label( $va_data['rating'] ) ); ?></span>
+				</span>
 				<span class="va-vitals-label"><?php echo esc_html( Vitals::label( $va_metric ) ); ?></span>
 				<span class="va-vitals-note"><?php echo esc_html( Vitals::explanation( $va_metric ) ); ?></span>
 			</div>
@@ -43,12 +46,22 @@ foreach ( $va_vitals as $va_metric_data ) {
 	</div>
 
 	<p class="va-vitals-footnote">
+		<?php esc_html_e( 'Three in four visits did at least this well. Google grades pages on this line rather than the average, so the slowest quarter of visits counts against you.', 'vireo-analytics' ); ?>
 		<?php
-		printf(
-			/* translators: %s: formatted number of measured visits */
-			esc_html__( 'The slowest quarter of visits is worse than this. Measured from %s real visits, not a test run.', 'vireo-analytics' ),
-			'<strong>' . esc_html( number_format_i18n( $va_vitals_samples ) ) . '</strong>'
-		);
+		$va_vitals_count = '<strong>' . esc_html( number_format_i18n( $va_vitals_samples ) ) . '</strong>';
+		if ( $va_vitals_samples < 30 ) {
+			printf(
+				/* translators: %s: formatted number of measured visits */
+				esc_html( _n( 'Only %s real visit measured so far, so expect these to move.', 'Only %s real visits measured so far, so expect these to move.', $va_vitals_samples, 'vireo-analytics' ) ),
+				$va_vitals_count // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above
+			);
+		} else {
+			printf(
+				/* translators: %s: formatted number of measured visits */
+				esc_html( _n( 'Measured from %s real visit, not a lab test.', 'Measured from %s real visits, not a lab test.', $va_vitals_samples, 'vireo-analytics' ) ),
+				$va_vitals_count // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above
+			);
+		}
 		?>
 	</p>
 </div>

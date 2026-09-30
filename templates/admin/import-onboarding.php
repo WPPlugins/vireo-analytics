@@ -3,67 +3,61 @@
  * Onboarding banner shown on the Overview page on first run.
  *
  * Expected in scope:
- *   $ctx  array  { koko: bool, jetpack: bool, koko_summary: ?array }
+ *   $ctx  array  { koko: bool, jetpack: bool, koko_summary: ?array,
+ *                  sources: array<int, {slug,name,url}> }
  */
 
 defined( 'ABSPATH' ) || exit;
 
 
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside a render method; locals are method-scoped at runtime, not true globals.
-use VireoAnalytics\Import_Controller;
 
-$koko_url    = add_query_arg( 'page', Import_Controller::PAGE_KOKO, admin_url( 'admin.php' ) );
-$jetpack_url = add_query_arg( 'page', Import_Controller::PAGE_JETPACK, admin_url( 'admin.php' ) );
+$sources = isset( $ctx['sources'] ) && is_array( $ctx['sources'] ) ? $ctx['sources'] : [];
+if ( empty( $sources ) ) {
+	return;
+}
 
 $koko_summary = $ctx['koko_summary'] ?? null;
 $koko_days    = is_array( $koko_summary ) ? (int) ( $koko_summary['days'] ?? 0 ) : 0;
+
+$names     = wp_list_pluck( $sources, 'name' );
+$name_list = wp_sprintf( '%l', $names );
 ?>
 <div class="va-card va-onboarding" data-va-onboarding>
 	<button type="button" class="va-onboarding-dismiss" aria-label="<?php esc_attr_e( 'Dismiss', 'vireo-analytics' ); ?>" data-va-onboarding-dismiss>&times;</button>
 
 	<h2 class="va-onboarding-title"><?php esc_html_e( 'Welcome to Vireo Analytics.', 'vireo-analytics' ); ?></h2>
 
-	<?php if ( $ctx['koko'] && $ctx['jetpack'] ) : ?>
-		<p class="va-onboarding-body">
-			<?php
-			if ( $koko_days > 0 ) {
-				printf(
-					/* translators: %d: number of days of Koko Analytics data available to import. */
-					esc_html__( 'We noticed you have Koko Analytics (%d days of data) and Jetpack Stats. Import your existing data in a single click — takes about 30 seconds, non-destructive.', 'vireo-analytics' ),
-					(int) $koko_days
-				);
-			} else {
-				esc_html_e( 'We noticed you have Koko Analytics and Jetpack Stats. Import your existing data in a single click — takes about 30 seconds, non-destructive.', 'vireo-analytics' );
-			}
-			?>
-		</p>
-	<?php elseif ( $ctx['koko'] ) : ?>
-		<p class="va-onboarding-body">
-			<?php
-			if ( $koko_days > 0 ) {
-				printf(
-					/* translators: %d: number of days of Koko Analytics data available to import. */
-					esc_html__( 'We noticed you have Koko Analytics with %d days of data. Import it in one click — takes about 30 seconds, non-destructive.', 'vireo-analytics' ),
-					(int) $koko_days
-				);
-			} else {
-				esc_html_e( 'We noticed you have Koko Analytics. Import your data in one click — takes about 30 seconds, non-destructive.', 'vireo-analytics' );
-			}
-			?>
-		</p>
-	<?php elseif ( $ctx['jetpack'] ) : ?>
-		<p class="va-onboarding-body">
-			<?php esc_html_e( 'We noticed you have Jetpack Stats. Import your historical pageviews and referrers — takes a few minutes depending on the date range.', 'vireo-analytics' ); ?>
-		</p>
-	<?php endif; ?>
+	<p class="va-onboarding-body">
+		<?php
+		if ( $ctx['koko'] && $koko_days > 0 && 1 === count( $sources ) ) {
+			printf(
+				/* translators: %d: number of days of Koko Analytics data available to import. */
+				esc_html__( 'We found Koko Analytics here with %d days of data. Bring it across in one click, rather than starting at zero.', 'vireo-analytics' ),
+				(int) $koko_days
+			);
+		} else {
+			printf(
+				/* translators: %s: comma-separated list of analytics plugins found on the site. */
+				esc_html__( 'We found %s on this site. Import that history so your numbers do not start at zero. Your existing data is read only and is never changed.', 'vireo-analytics' ),
+				esc_html( $name_list )
+			);
+		}
+		?>
+	</p>
 
 	<div class="va-onboarding-actions">
-		<?php if ( $ctx['koko'] ) : ?>
-			<a class="button button-primary" href="<?php echo esc_url( $koko_url ); ?>"><?php esc_html_e( 'Import from Koko', 'vireo-analytics' ); ?></a>
-		<?php endif; ?>
-		<?php if ( $ctx['jetpack'] ) : ?>
-			<a class="button <?php echo $ctx['koko'] ? '' : 'button-primary'; ?>" href="<?php echo esc_url( $jetpack_url ); ?>"><?php esc_html_e( 'Import from Jetpack', 'vireo-analytics' ); ?></a>
-		<?php endif; ?>
+		<?php foreach ( $sources as $va_index => $va_source ) : ?>
+			<a class="button <?php echo 0 === $va_index ? 'button-primary' : ''; ?>" href="<?php echo esc_url( $va_source['url'] ); ?>">
+				<?php
+				printf(
+					/* translators: %s: name of the analytics plugin being imported from. */
+					esc_html__( 'Import from %s', 'vireo-analytics' ),
+					esc_html( $va_source['name'] )
+				);
+				?>
+			</a>
+		<?php endforeach; ?>
 		<?php // Not `button button-link`: core's `.button` paints a bordered box and
 		// `.button-link` tries to undo it, and the two fight. The result was a
 		// blue-bordered box with underlined link text sitting next to the real

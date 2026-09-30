@@ -27,17 +27,17 @@
 .va-dw-chart-title { font-size: 11px; color: #787c82; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
 .va-dw-chart-legend { display: inline-flex; align-items: center; gap: 12px; font-size: 11px; color: #50575e; }
 .va-dw-legend-dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: baseline; }
-.va-dw-legend-pv  { background: #72aee6; }
-.va-dw-legend-vis { background: #2271b1; }
+.va-dw-legend-pv  { background: #9fd0bf; }
+.va-dw-legend-vis { background: #2b7a64; }
 
 .va-dw-chart-wrap { position: relative; margin-bottom: 12px; }
 .va-dw-chart { width: 100%; height: auto; aspect-ratio: 900 / 180; max-height: 180px; display: block; }
 .va-dw-chart .va-dw-grid { stroke: #f0f0f1; stroke-width: 1; shape-rendering: crispEdges; }
 .va-dw-chart .va-dw-axis-label { font-size: 11px; fill: #787c82; font-family: inherit; }
-.va-dw-chart .va-dw-bar-pv  { fill: #72aee6; transition: fill 120ms ease; }
-.va-dw-chart .va-dw-bar-vis { fill: #2271b1; transition: fill 120ms ease; }
+.va-dw-chart .va-dw-bar-pv  { fill: #9fd0bf; transition: fill 120ms ease; }
+.va-dw-chart .va-dw-bar-vis { fill: #2b7a64; transition: fill 120ms ease; }
 .va-dw-chart .va-dw-bar-pv.is-hover  { fill: #4b89bf; }
-.va-dw-chart .va-dw-bar-vis.is-hover { fill: #135e96; }
+.va-dw-chart .va-dw-bar-vis.is-hover { fill: #205e4c; }
 .va-dw-chart .va-dw-hit { cursor: default; }
 .va-dw-chart .va-dw-crosshair { stroke: #cbd5e1; stroke-width: 1; stroke-dasharray: 2 3; pointer-events: none; transition: opacity 100ms ease; }
 
@@ -47,7 +47,7 @@
 .va-dw-tooltip-row { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
 .va-dw-tooltip-row .va-dw-tooltip-label { color: #cbd5e1; }
 .va-dw-tooltip-row .va-dw-tooltip-label::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: currentColor; }
-.va-dw-tooltip-row.va-dw-tt-pv  .va-dw-tooltip-label { color: #72aee6; }
+.va-dw-tooltip-row.va-dw-tt-pv  .va-dw-tooltip-label { color: #5fae95; }
 .va-dw-tooltip-row.va-dw-tt-vis .va-dw-tooltip-label { color: #93c5fd; }
 
 /* Periods row — single line, label + value + delta inline. */
@@ -69,5 +69,5 @@
 .va-dw-no-data { color: #787c82; font-style: italic; font-size: 12px; margin: 6px 0; }
 
 .va-dw-link { margin: 2px 0 0; text-align: right; font-size: 12px; }
-.va-dw-link a { text-decoration: none; color: #2271b1; font-weight: 500; }
-.va-dw-link a:hover { color: #135e96; }
+.va-dw-link a { text-decoration: none; color: #2b7a64; font-weight: 500; }
+.va-dw-link a:hover { color: #205e4c; }
