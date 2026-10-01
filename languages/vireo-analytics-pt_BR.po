@@ -3451,3 +3451,7 @@ msgstr "Falha na requisição."
 #: assets/js/settings-page.js:60
 msgid "Network error — try again."
 msgstr "Erro de rede — tente novamente."
+
+#: templates/dashboard/insight-line.php:35
+msgid "Compared with the period before"
+msgstr "Comparado com o período anterior"

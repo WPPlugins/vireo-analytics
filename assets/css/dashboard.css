@@ -647,6 +647,66 @@
 	color: var(--va-text);
 }
 
+
+/* ---- Lede ------------------------------------------------------------- */
+.va-lede {
+	padding: 24px 26px;
+}
+.va-lede-range {
+	font-size: 12px;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--va-muted);
+	margin-bottom: 10px;
+}
+.va-lede-head {
+	font-size: 27px;
+	line-height: 1.25;
+	font-weight: 650;
+	letter-spacing: -0.02em;
+	color: var(--va-text);
+	margin: 0 0 7px;
+}
+.va-lede-detail {
+	font-size: 16px;
+	line-height: 1.5;
+	color: var(--va-sub);
+	max-width: 76ch;
+	margin: 0;
+}
+
+/* ---- Driver rows ------------------------------------------------------ */
+/* A column of raw numbers makes +778 and +24 look equally important. The bar
+   is the magnitude, so the shape of a month reads without arithmetic. */
+.va-driver-track {
+	/* A span is inline, so height and background compute but paint nothing and
+	   the element measures 0x0. */
+	display: block;
+	height: 6px;
+	border-radius: 3px;
+	background: var(--va-track);
+	margin-top: 6px;
+	overflow: hidden;
+}
+.va-driver-fill {
+	display: block;
+	height: 100%;
+	border-radius: 3px;
+}
+.va-driver-row.has-bar {
+	display: block;
+	padding: 9px 0;
+	border-bottom: 0;
+}
+.va-driver-row.has-bar .va-driver-top {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+}
+.va-driver-up   .va-driver-fill { background: var(--va-accent); }
+.va-driver-down .va-driver-fill { background: #f0a3a3; }
+
 /* ---- Bot-filtering note ----------------------------------------------- */
 
 /* A quiet aside, not an alert: it explains the numbers, it isn't a warning. */
@@ -736,7 +796,10 @@
 	line-height: 1;
 	font-weight: 700;
 	letter-spacing: -0.02em;
-	color: var(--va-text);
+	/* The accent reached the chart but never the figure people actually came
+	   for, so the brand sat on the supporting element and the headline number
+	   read as plain body text. */
+	color: var(--va-accent);
 	font-variant-numeric: tabular-nums;
 	font-feature-settings: "tnum";
 }

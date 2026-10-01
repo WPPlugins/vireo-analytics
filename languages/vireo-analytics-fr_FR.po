@@ -3478,3 +3478,7 @@ msgstr "Échec de la requête."
 #: assets/js/settings-page.js:60
 msgid "Network error — try again."
 msgstr "Erreur réseau : réessayez."
+
+#: templates/dashboard/insight-line.php:35
+msgid "Compared with the period before"
+msgstr "Comparé à la période précédente"

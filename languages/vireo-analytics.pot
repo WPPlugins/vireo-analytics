@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-3.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Vireo Analytics 0.7.8\n"
+"Project-Id-Version: Vireo Analytics 0.7.9\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/vireo-analytics\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-09-30T14:18:17+00:00\n"
+"POT-Creation-Date: 2026-10-01T17:03:03+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: vireo-analytics\n"
@@ -28,6 +28,8 @@ msgstr ""
 #: vireo-analytics.php
 msgid "Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking."
 msgstr ""
+
+
 
 #: importers/class-burst-importer.php:26
 msgid "Burst Statistics"
@@ -435,7 +437,7 @@ msgid "Failed to open output stream."
 msgstr ""
 
 #: includes/class-dashboard-sections.php:31
-#: templates/dashboard/drivers.php:85
+#: templates/dashboard/drivers.php:103
 msgid "What changed"
 msgstr ""
 
@@ -1407,20 +1409,20 @@ msgid "End"
 msgstr ""
 
 #. translators: %s: section name, e.g. Top pages
-#: templates/admin/dashboard-page.php:331
+#: templates/admin/dashboard-page.php:319
 #, php-format
 msgid "Move %s. Drag, or focus and use the arrow keys."
 msgstr ""
 
-#: templates/admin/dashboard-page.php:350
+#: templates/admin/dashboard-page.php:338
 msgid "Reset layout"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:367
+#: templates/admin/dashboard-page.php:375
 msgid "Issues &amp; campaigns"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:368
+#: templates/admin/dashboard-page.php:376
 msgid "Broken links, custom events, campaigns and site search"
 msgstr ""
 
@@ -2237,7 +2239,7 @@ msgid "Site totals"
 msgstr ""
 
 #: templates/admin/settings-page.php:698
-#: templates/dashboard/drivers.php:98
+#: templates/dashboard/drivers.php:121
 msgid "Pages"
 msgstr ""
 
@@ -2537,27 +2539,27 @@ msgid_plural "visitors"
 msgstr[0] ""
 msgstr[1] ""
 
-#: templates/dashboard/drivers.php:60
+#: templates/dashboard/drivers.php:78
 msgid "Gained"
 msgstr ""
 
-#: templates/dashboard/drivers.php:62
+#: templates/dashboard/drivers.php:80
 msgid "Nothing grew."
 msgstr ""
 
-#: templates/dashboard/drivers.php:70
+#: templates/dashboard/drivers.php:88
 msgid "Lost"
 msgstr ""
 
-#: templates/dashboard/drivers.php:72
+#: templates/dashboard/drivers.php:90
 msgid "Nothing fell."
 msgstr ""
 
-#: templates/dashboard/drivers.php:101
+#: templates/dashboard/drivers.php:124
 msgid "Sources"
 msgstr ""
 
-#: templates/dashboard/drivers.php:125
+#: templates/dashboard/drivers.php:148
 msgid "Fix this"
 msgstr ""
 
@@ -2670,6 +2672,10 @@ msgstr ""
 
 #: templates/dashboard/hero-stats.php:65
 msgid "Average daily traffic"
+msgstr ""
+
+#: templates/dashboard/insight-line.php:43
+msgid "Compared with the period before"
 msgstr ""
 
 #: templates/dashboard/post-detail.php:48

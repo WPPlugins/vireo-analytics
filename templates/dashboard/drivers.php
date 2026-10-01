@@ -28,22 +28,34 @@ if ( '' === $va_head && ! $va_has_pages && ! $va_has_sources && empty( $va_healt
 	return;
 }
 
-$va_row = static function ( array $r, string $dir ): void {
+$va_row = static function ( array $r, string $dir, int $scale = 0 ): void {
 	$delta = (int) $r['delta'];
 	$label = (string) $r['label'];
 	$url   = (string) ( $r['url'] ?? '' );
+
+	// Gained and lost share one scale. Scaling each column to its own biggest
+	// mover draws a full-width bar on both sides, which says the best gain and
+	// the worst loss were the same size when one can be twice the other.
+	$pct = $scale > 0 ? min( 100, (int) round( ( abs( $delta ) / $scale ) * 100 ) ) : 0;
 	?>
-	<li class="va-driver-row">
-		<span class="va-driver-label" title="<?php echo esc_attr( $label ); ?>">
-			<?php if ( '' !== $url ) : ?>
-				<a href="<?php echo esc_url( $url ); ?>"><?php echo esc_html( $label ); ?></a>
-			<?php else : ?>
-				<?php echo esc_html( $label ); ?>
-			<?php endif; ?>
+	<li class="va-driver-row va-driver-<?php echo esc_attr( $dir ); ?><?php echo $scale > 0 ? ' has-bar' : ''; ?>">
+		<span class="va-driver-top">
+			<span class="va-driver-label" title="<?php echo esc_attr( $label ); ?>">
+				<?php if ( '' !== $url ) : ?>
+					<a href="<?php echo esc_url( $url ); ?>"><?php echo esc_html( $label ); ?></a>
+				<?php else : ?>
+					<?php echo esc_html( $label ); ?>
+				<?php endif; ?>
+			</span>
+			<span class="va-driver-delta va-driver-<?php echo esc_attr( $dir ); ?>">
+				<?php echo esc_html( ( $delta > 0 ? '+' : '' ) . number_format_i18n( $delta ) ); ?>
+			</span>
 		</span>
-		<span class="va-driver-delta va-driver-<?php echo esc_attr( $dir ); ?>">
-			<?php echo esc_html( ( $delta > 0 ? '+' : '' ) . number_format_i18n( $delta ) ); ?>
-		</span>
+		<?php if ( $scale > 0 ) : ?>
+			<span class="va-driver-track">
+				<span class="va-driver-fill" style="width:<?php echo esc_attr( (string) max( 2, $pct ) ); ?>%"></span>
+			</span>
+		<?php endif; ?>
 	</li>
 	<?php
 };
@@ -52,6 +64,12 @@ $va_row = static function ( array $r, string $dir ): void {
 // and sources are never mixed: they measure the same pageviews from two angles,
 // so one merged list double-counts and confuses cause with effect.
 $va_group = static function ( string $title, array $group ) use ( $va_row ): void {
+	$va_scale = 0;
+	foreach ( [ 'gained', 'lost' ] as $va_side ) {
+		foreach ( (array) ( $group[ $va_side ] ?? [] ) as $va_r ) {
+			$va_scale = max( $va_scale, abs( (int) ( $va_r['delta'] ?? 0 ) ) );
+		}
+	}
 	?>
 	<div class="va-drivers-group">
 		<h3 class="va-drivers-group-head"><?php echo esc_html( $title ); ?></h3>
@@ -62,7 +80,7 @@ $va_group = static function ( string $title, array $group ) use ( $va_row ): voi
 					<div class="va-drivers-none"><?php esc_html_e( 'Nothing grew.', 'vireo-analytics' ); ?></div>
 				<?php else : ?>
 					<ul class="va-driver-list">
-						<?php foreach ( $group['gained'] as $r ) { $va_row( $r, 'up' ); } ?>
+						<?php foreach ( $group['gained'] as $r ) { $va_row( $r, 'up', $va_scale ); } ?>
 					</ul>
 				<?php endif; ?>
 			</div>
@@ -72,7 +90,7 @@ $va_group = static function ( string $title, array $group ) use ( $va_row ): voi
 					<div class="va-drivers-none"><?php esc_html_e( 'Nothing fell.', 'vireo-analytics' ); ?></div>
 				<?php else : ?>
 					<ul class="va-driver-list">
-						<?php foreach ( $group['lost'] as $r ) { $va_row( $r, 'down' ); } ?>
+						<?php foreach ( $group['lost'] as $r ) { $va_row( $r, 'down', $va_scale ); } ?>
 					</ul>
 				<?php endif; ?>
 			</div>
@@ -84,7 +102,12 @@ $va_group = static function ( string $title, array $group ) use ( $va_row ): voi
 <div class="va-card va-drivers">
 	<h2 class="va-card-title"><?php esc_html_e( 'What changed', 'vireo-analytics' ); ?></h2>
 
-	<?php if ( '' !== $va_head ) : ?>
+	<?php
+	// The lede at the top of the page already says this when it had a headline
+	// to say. Repeating it here put the same sentence on screen twice.
+	$va_said_above = ! empty( $va_insight_promoted );
+	?>
+	<?php if ( '' !== $va_head && ! $va_said_above ) : ?>
 		<p class="va-drivers-headline">
 			<?php echo esc_html( $va_head ); ?>
 			<?php if ( '' !== $va_detail ) : ?>

@@ -283,18 +283,6 @@ $toggle_compare_url = add_query_arg(
 		// JavaScript are never counted. Frames the numbers just read.
 		include VIREO_DIR . 'templates/dashboard/bot-explainer.php';
 
-		// What the AI assistants took, and what they sent back.
-		include VIREO_DIR . 'templates/dashboard/ai-sources.php';
-
-		// What people searched for before they arrived.
-		include VIREO_DIR . 'templates/dashboard/search-console.php';
-
-		// Notes pinned to dates in this range. Sits under the chart it explains.
-		include VIREO_DIR . 'templates/dashboard/annotations.php';
-
-		// How the pages actually felt to the people loading them.
-		include VIREO_DIR . 'templates/dashboard/vitals.php';
-
 		// Everything from here to the ops block is user-orderable. The loop stays
 		// in the template rather than moving into a class method because each
 		// partial reads the render method's locals ($drivers, $pages, $chart …),
@@ -350,6 +338,26 @@ $toggle_compare_url = add_query_arg(
 				<?php esc_html_e( 'Reset layout', 'vireo-analytics' ); ?>
 			</button>
 		</p>
+
+		<?php
+		// Below the sections a reader can reorder, because each of these is a
+		// supporting detail rather than the headline. Notes in particular read
+		// as a footnote to the chart, which now renders above them rather than
+		// below, which is what the old comment here claimed and the old order
+		// did not actually do.
+
+		// What the AI assistants took, and what they sent back.
+		include VIREO_DIR . 'templates/dashboard/ai-sources.php';
+
+		// What people searched for before they arrived.
+		include VIREO_DIR . 'templates/dashboard/search-console.php';
+
+		// Notes pinned to dates in this range.
+		include VIREO_DIR . 'templates/dashboard/annotations.php';
+
+		// How the pages actually felt to the people loading them.
+		include VIREO_DIR . 'templates/dashboard/vitals.php';
+		?>
 
 		<?php
 		// Operational, not analytical. 404s, campaigns and site search are things

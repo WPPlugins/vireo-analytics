@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Vireo Analytics
  * Description: Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking.
- * Version: 0.7.8
+ * Version: 0.7.9
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: Jean Galea
@@ -17,7 +17,7 @@ declare( strict_types=1 );
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'VIREO_VERSION', '0.7.8' );
+define( 'VIREO_VERSION', '0.7.9' );
 
 /**
  * Schema version, deliberately separate from the plugin version.
@@ -108,6 +108,7 @@ function vireo_init(): void {
 		'class-csv-export',
 		'class-email-reports',
 		'class-dashboard',
+		'class-screen-quiet',
 		'class-dashboard-sections',
 		'class-drivers',
 		'class-insights',
@@ -260,6 +261,7 @@ function vireo_init(): void {
 	VireoAnalytics\CSV_Export::instance();
 	VireoAnalytics\Email_Reports::instance();
 	VireoAnalytics\Dashboard::instance();
+	VireoAnalytics\Screen_Quiet::instance();
 	VireoAnalytics\Dashboard_Widget::instance();
 	VireoAnalytics\Import_Controller::instance();
 	VireoAnalytics\NotFound_Tracker::boot();
@@ -283,6 +285,26 @@ function vireo_init(): void {
 }
 add_action( 'vireo_verify_endpoint', [ 'VireoAnalytics\\Endpoint_Installer', 'verify' ] );
 add_action( 'plugins_loaded', 'vireo_init' );
+
+/**
+ * Load the bundled translations.
+ *
+ * `Text Domain` and `Domain Path` in the header are metadata. They do not make
+ * WordPress read a catalogue out of this plugin's own languages/ folder: the
+ * automatic path covers wp-content/languages/plugins/, which is where
+ * translate.wordpress.org delivers, and nothing else. Without this call the
+ * nine catalogues shipped in the zip were never loaded on any site.
+ *
+ * On `init` rather than earlier, because WordPress 6.7 warns about textdomains
+ * loaded before it. load_plugin_textdomain() still prefers a wp-content copy
+ * when one exists, so a translation delivered from wp.org wins over ours.
+ */
+add_action(
+	'init',
+	static function (): void {
+		load_plugin_textdomain( 'vireo-analytics', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' );
+	}
+);
 
 /**
  * Tracker endpoint. Routed through admin-ajax so the plugin lives entirely
