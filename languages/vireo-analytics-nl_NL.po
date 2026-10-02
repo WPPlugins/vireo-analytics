@@ -2617,8 +2617,8 @@ msgid "Save Search Console settings"
 msgstr "Search Console-instellingen opslaan"
 
 #: templates/admin/settings-page.php:586
-msgid "Fetch the last 90 days now"
-msgstr "Haal nu de laatste 90 dagen op"
+msgid "Fetch the last 90 days"
+msgstr "Haal de laatste 90 dagen op"
 
 #: templates/admin/settings-page.php:592
 msgid "Disconnect"

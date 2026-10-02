@@ -58,7 +58,7 @@ $va_gsc_ctr = $va_gsc['impressions'] > 0
 					<td class="va-gsc-query">
 						<?php echo esc_html( $va_gsc_row['query'] ); ?>
 						<?php
-						$va_gsc_page = (string) ( ( $va_gsc_landing ?? [] )[ $va_gsc_row['query'] ] ?? '' );
+						$va_gsc_page = (string) ( ( $va_gsc_landing ?? [] )[ $va_gsc_row['query_hash'] ] ?? '' );
 						if ( '' !== $va_gsc_page ) :
 							?>
 							<span class="va-gsc-landing" title="<?php esc_attr_e( 'The page Google most often showed for this search', 'vireo-analytics' ); ?>"><?php echo esc_html( $va_gsc_page ); ?></span>

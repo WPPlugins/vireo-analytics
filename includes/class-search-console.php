@@ -433,12 +433,16 @@ final class Search_Console {
 		foreach ( array_chunk( $rows, self::BATCH ) as $chunk ) {
 			$values = [];
 			foreach ( $chunk as $pair ) {
-				$query = mb_substr( (string) $pair[0], 0, 190 );
+				// The key is the whole query and only the stored text is cut to
+				// fit the column. Hashing the cut text made any two queries that
+				// share their first 190 characters the same row.
+				$full  = (string) $pair[0];
+				$query = mb_substr( $full, 0, 190 );
 				$row   = $pair[1];
 				array_push(
 					$values,
 					$date,
-					md5( $query ),
+					md5( $full ),
 					$query,
 					(int) round( (float) ( $row['clicks'] ?? 0 ) ),
 					(int) round( (float) ( $row['impressions'] ?? 0 ) ),
@@ -490,13 +494,14 @@ final class Search_Console {
 			$values = [];
 			foreach ( $chunk as $triple ) {
 				$path  = (string) $triple[0];
-				$query = mb_substr( (string) $triple[1], 0, 190 );
+				$full  = (string) $triple[1];
+				$query = mb_substr( $full, 0, 190 );
 				$row   = $triple[2];
 				array_push(
 					$values,
 					$date,
 					md5( $path ),
-					md5( $query ),
+					md5( $full ),
 					$path,
 					$query,
 					(int) round( (float) ( $row['clicks'] ?? 0 ) ),
@@ -587,13 +592,13 @@ final class Search_Console {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- reporting read
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT query,
+				'SELECT MAX(query) AS query,
 					SUM(clicks) AS clicks,
 					SUM(impressions) AS impressions,
 					SUM(position_x10 * impressions) AS weighted
 				 FROM %i
 				 WHERE page_hash = %s AND date BETWEEN %s AND %s
-				 GROUP BY query
+				 GROUP BY query_hash
 				 ORDER BY clicks DESC, impressions DESC
 				 LIMIT %d',
 				$table,
@@ -625,27 +630,30 @@ final class Search_Console {
 	 * reached nothing, it was only displayed. One query can show several
 	 * pages, so "most" means most clicks, then most impressions.
 	 *
-	 * @param string[] $queries
-	 * @return array<string,string> query => path
+	 * Takes query keys rather than query text: the text shown on the card is
+	 * cut to 190 characters, so a key rebuilt from it would not match a long
+	 * query's real one.
+	 *
+	 * @param string[] $hashes Query keys, as returned by top_queries().
+	 * @return array<string,string> query key => path
 	 */
-	public static function landing_pages( array $queries, string $start, string $end ): array {
+	public static function landing_pages( array $hashes, string $start, string $end ): array {
 		global $wpdb;
 
-		$queries = array_values( array_filter( array_map( 'strval', $queries ) ) );
-		if ( empty( $queries ) || ! self::page_table_exists() ) {
+		$hashes = array_values( array_filter( array_map( 'strval', $hashes ) ) );
+		if ( empty( $hashes ) || ! self::page_table_exists() ) {
 			return [];
 		}
-		$table  = self::page_table_name();
-		$hashes = array_map( static fn( string $q ): string => md5( mb_substr( $q, 0, 190 ) ), $queries );
-		$in     = implode( ',', array_fill( 0, count( $hashes ), '%s' ) );
+		$table = self::page_table_name();
+		$in    = implode( ',', array_fill( 0, count( $hashes ), '%s' ) );
 
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter -- reporting read; $in is generated above from %s markers only
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT query, page, SUM(clicks) AS clicks, SUM(impressions) AS impressions
+				"SELECT query_hash, page, SUM(clicks) AS clicks, SUM(impressions) AS impressions
 				 FROM %i
 				 WHERE query_hash IN ({$in}) AND date BETWEEN %s AND %s
-				 GROUP BY query_hash, query, page_hash, page",
+				 GROUP BY query_hash, page_hash, page",
 				...array_merge( [ $table ], $hashes, [ $start, $end ] )
 			),
 			ARRAY_A
@@ -654,7 +662,7 @@ final class Search_Console {
 
 		$best = [];
 		foreach ( (array) $rows as $r ) {
-			$q = (string) $r['query'];
+			$q     = (string) $r['query_hash'];
 			$score = [ (int) $r['clicks'], (int) $r['impressions'] ];
 			if ( ! isset( $best[ $q ] ) || $score > $best[ $q ]['score'] ) {
 				$best[ $q ] = [ 'score' => $score, 'page' => (string) $r['page'] ];
@@ -810,13 +818,13 @@ final class Search_Console {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- reporting read
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT query,
+				"SELECT query_hash, MAX(query) AS query,
 					SUM(clicks) AS clicks,
 					SUM(impressions) AS impressions,
 					SUM(position_x10 * impressions) AS weighted
 				 FROM {$table}
 				 WHERE date BETWEEN %s AND %s AND query <> ''
-				 GROUP BY query
+				 GROUP BY query_hash
 				 ORDER BY clicks DESC, impressions DESC
 				 LIMIT %d",
 				$start,
@@ -836,6 +844,7 @@ final class Search_Console {
 
 				return [
 					'query'       => (string) $r['query'],
+					'query_hash'  => (string) $r['query_hash'],
 					'clicks'      => (int) $r['clicks'],
 					'impressions' => (int) $r['impressions'],
 					'position'    => round( ( (float) $r['weighted'] / 10 ) / $impressions, 1 ),

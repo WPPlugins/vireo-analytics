@@ -2625,8 +2625,8 @@ msgid "Save Search Console settings"
 msgstr "Guardar definições do Search Console"
 
 #: templates/admin/settings-page.php:586
-msgid "Fetch the last 90 days now"
-msgstr "Obter agora os últimos 90 dias"
+msgid "Fetch the last 90 days"
+msgstr "Obter os últimos 90 dias"
 
 #: templates/admin/settings-page.php:592
 msgid "Disconnect"

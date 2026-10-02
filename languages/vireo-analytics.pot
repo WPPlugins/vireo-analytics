@@ -2347,7 +2347,7 @@ msgid "Save Search Console settings"
 msgstr ""
 
 #: templates/admin/settings-page.php:586
-msgid "Fetch the last 90 days now"
+msgid "Fetch the last 90 days"
 msgstr ""
 
 #: templates/admin/settings-page.php:592

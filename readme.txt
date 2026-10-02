@@ -4,7 +4,7 @@ Tags: analytics, statistics, privacy, gdpr, google-analytics-alternative
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.8.1
+Stable tag: 0.8.2
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -12,15 +12,16 @@ Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banne
 
 == Description ==
 
-Vireo Analytics is a self-hosted, privacy-first analytics plugin for WordPress. It gives you the numbers that actually matter: pageviews, visitors, top content, referrers, countries, devices, without cookies, without a consent banner, and without sending a single byte to a third party. All data stays in your own database.
+Vireo Analytics is a self-hosted, privacy-first analytics plugin for WordPress. It gives you the numbers that actually matter: pageviews, visitors, top content, referrers, countries, devices, without cookies, without a consent banner, and without handing your visitors' data to anyone else. It all stays in your own database.
 
 The numbers you see are the numbers that matter. Most analytics tools count uptime monitors (StatusCake, UptimeRobot, Pingdom), SEO crawlers (Ahrefs, Semrush), AI bots (GPTBot, ClaudeBot, PerplexityBot), and headless browsers as "visitors", inflating your stats by 20 to 40%. Vireo Analytics filters them out at the tracker level against a database of over eight hundred known crawlers, sorted into what each one is doing, plus Cloudflare signals and automation detection. What you see is real humans reading your content.
 
-It's designed to be a drop-in replacement for Jetpack Stats or Google Analytics for site owners who want clarity over dashboards full of noise. If you're already running Koko Analytics, Vireo Analytics can import your existing history in one click. If you're moving off Jetpack Stats, the built-in importer pulls up to 14 months of historical data from the Jetpack API.
+It's designed to be a drop-in replacement for Jetpack Stats or Google Analytics for site owners who want clarity over dashboards full of noise. Moving from another tool doesn't mean starting again at zero: Vireo Analytics imports your history from Google Analytics 4, Koko Analytics, Jetpack Stats, Statify, WP Statistics, Burst Statistics, Independent Analytics and SlimStat.
 
 **Features**
 
 * Clean, fast dashboard with pageviews, unique visitors, and trend charts.
+* The Overview opens with what changed since the previous period, and which pages and sources gained or lost the most.
 * Top content, top referrers, countries, and device breakdowns.
 * Cookie-free tracking, so no consent banner is needed for basic analytics.
 * Daily-rotating salted hashes for visitor identity, GDPR-compatible out of the box.
@@ -31,20 +32,20 @@ It's designed to be a drop-in replacement for Jetpack Stats or Google Analytics 
 * 404 tracking so you can spot broken inbound links.
 * Weekly email digest delivered to your inbox.
 * CSV export of any dashboard view.
-* One-click import of your history from Koko Analytics, Jetpack Stats, Statify, WP Statistics, Burst Statistics, Independent Analytics and SlimStat, so switching does not mean starting at zero.
+* Imports your history from Google Analytics 4, Koko Analytics, Jetpack Stats, Statify, WP Statistics, Burst Statistics, Independent Analytics and SlimStat, so switching doesn't mean starting at zero.
 * See what the AI assistants take against what they send back. ChatGPT, Claude, Gemini, Perplexity, Copilot and others are reported as their own traffic source, alongside how many pages their crawlers fetched and the ratio between the two. Works on history you already collected.
 * Bot filtering you can actually see. Crawlers, AI trainers, SEO tools, uptime monitors, link previews and headless browsers are sorted into categories and reported back to you, so you can check what was excluded instead of taking it on trust.
 * Catches automated browsers that lie about who they are. A headless browser can send any user agent it likes, so the tracker checks the flags the automation tools set on themselves.
 * Skips prefetched and prerendered pages, which the reader may never actually look at.
 * Honours Do Not Track and Global Privacy Control: visitors who ask not to be tracked are not tracked, with no setting to turn on.
 * Core Web Vitals measured from the people actually visiting your site, where a lab tool measures one run on one machine. Loading, responsiveness and visual stability, reported as the 75th percentile Google grades on, because an average hides the slowest quarter of your readers.
-* The searches that brought people in, pulled from Search Console, for the whole site and for each post on its own screen. Google strips the query before your site ever sees it, so this is the only place it exists.
-* One-click import of your history out of Google Analytics 4, alongside the seven WordPress plugins already supported.
+* The searches that brought people in, pulled from Search Console, for the whole site and for each post on its own screen, with the page Google showed for each one. Google strips the query before your site ever sees it, so this is the only place it exists.
 * Notes pinned to a date, so a spike six weeks ago still has an explanation attached to it.
 * Let an editor or a client read the dashboard without making them an administrator.
 * Works across a multisite network, with a single view of every site for whoever runs them.
 * Tells you when it stops recording. Analytics fails silently by nature, and a plugin that has stopped counting looks exactly like a quiet week, so this one raises it in Site Health and in the admin rather than leaving you to notice a flat chart weeks later.
 * Per-site "exclude logged-in admins" setting.
+* Available in German, Spanish, French, Italian, Japanese, Dutch, Portuguese, Brazilian Portuguese and Russian.
 
 
 == Installation ==
@@ -179,6 +180,11 @@ None of these paths send visitor data anywhere. Every one of them pulls data in.
 5. Importing history out of Google Analytics.
 
 == Changelog ==
+
+= 0.8.2 =
+* Fixed: two long searches that began with the same 190 characters were stored as one, and the second overwrote the first's clicks and impressions. Searches are now told apart by their full text. Updating refetches the last 90 days of Search Console data once so the split applies to recent history.
+* Changed: the Search Console button now reads "Fetch the last 90 days". It fetches the last week straight away and the rest in the background, which "now" no longer described.
+* Changed: Japanese translations follow the Japanese WordPress style guide for spacing around English words, numbers, colons and brackets.
 
 = 0.8.1 =
 * Fixed: the "Connect Search Console" link on a post's stats screen opened Settings at the top of the page instead of at the Search Console section.

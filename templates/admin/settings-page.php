@@ -583,7 +583,7 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 			<input type="hidden" name="action" value="vireo_gsc_sync" />
 			<input type="hidden" name="days" value="90" />
 			<?php wp_nonce_field( 'vireo_gsc_sync' ); ?>
-			<button type="submit" class="button"><?php esc_html_e( 'Fetch the last 90 days now', 'vireo-analytics' ); ?></button>
+			<button type="submit" class="button"><?php esc_html_e( 'Fetch the last 90 days', 'vireo-analytics' ); ?></button>
 		</form>
 
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline">

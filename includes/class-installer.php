@@ -105,6 +105,12 @@ final class Installer {
 		if ( class_exists( CSS_Hash::class ) ) {
 			CSS_Hash::cleanup_legacy();
 		}
+		// Schema 9 keys Search Console rows on the whole query, not its first
+		// 190 characters. Refetch recent history so long queries stored under
+		// the old key don't show up twice next to their new rows.
+		if ( '' !== $current && version_compare( $current, '9', '<' ) && class_exists( Search_Console::class ) && Search_Console::configured() ) {
+			Search_Console::start_backfill( 90 );
+		}
 		update_option( 'vireo_db_version', $target, false );
 	}
 
