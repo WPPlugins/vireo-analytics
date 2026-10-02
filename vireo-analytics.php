@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Vireo Analytics
  * Description: Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking.
- * Version: 0.8.0
+ * Version: 0.8.1
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: Jean Galea
@@ -17,7 +17,7 @@ declare( strict_types=1 );
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'VIREO_VERSION', '0.8.0' );
+define( 'VIREO_VERSION', '0.8.1' );
 
 /**
  * Schema version, deliberately separate from the plugin version.

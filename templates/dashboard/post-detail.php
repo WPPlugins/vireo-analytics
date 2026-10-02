@@ -214,7 +214,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 					<div class="va-empty-title"><?php esc_html_e( 'See what people searched for', 'vireo-analytics' ); ?></div>
 					<div class="va-empty-sub">
 						<?php esc_html_e( 'Google stopped passing search terms to websites years ago, so no analytics plugin can read them from a visit. Search Console still has them. Connect it and this card shows the searches this post appeared for.', 'vireo-analytics' ); ?>
-						<a href="<?php echo esc_url( admin_url( 'admin.php?page=vireo-analytics-settings#va-gsc' ) ); ?>"><?php esc_html_e( 'Connect Search Console', 'vireo-analytics' ); ?></a>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=vireo-analytics-settings#vireo-gsc' ) ); ?>"><?php esc_html_e( 'Connect Search Console', 'vireo-analytics' ); ?></a>
 					</div>
 				</div>
 			<?php elseif ( empty( $va_post_queries ) ) : ?>
