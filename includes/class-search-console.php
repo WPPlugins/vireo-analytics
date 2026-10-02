@@ -24,14 +24,29 @@ defined( 'ABSPATH' ) || exit;
 final class Search_Console {
 
 	public const TABLE      = 'va_gsc_stats';
+	public const PAGE_TABLE = 'va_gsc_pages';
 	public const SCOPE      = 'https://www.googleapis.com/auth/webmasters.readonly';
 	public const CRON_HOOK  = 'vireo_gsc_sync';
+
+	/** Chained single events that load older history a slice at a time. */
+	public const BACKFILL_HOOK   = 'vireo_gsc_backfill';
+	public const BACKFILL_OPTION = 'vireo_gsc_backfill';
 	public const OPTION     = 'vireo_gsc_settings';
 	public const STATE      = 'vireo_gsc_state';
 
 	private const API       = 'https://searchconsole.googleapis.com/webmasters/v3/sites/%s/searchAnalytics/query';
 	private const TIMEOUT   = 60;
-	private const ROW_LIMIT = 1000;
+	/** Google's maximum page size. It was 1,000, which meant 25 round trips per pull. */
+	private const ROW_LIMIT = 25000;
+
+	/**
+	 * Where paging stops. The old stop was 25,000 rows for the whole window,
+	 * and a 90-day pull on one modest site hit it exactly, so everything past
+	 * row 25,000 was dropped without a word. Google's own ceiling is 50,000
+	 * rows per day per search type; this only exists so a misbehaving
+	 * response cannot loop forever.
+	 */
+	private const MAX_ROWS = 2000000;
 
 	/** Google's data is not final for about three days. */
 	private const LAG_DAYS = 3;
@@ -39,8 +54,16 @@ final class Search_Console {
 	/** How far back a routine sync re-reads, since recent days keep changing. */
 	private const REFRESH_DAYS = 7;
 
+	/**
+	 * Days per background slice. A 90-day pull took over 70 seconds once the
+	 * row cap stopped truncating it, which is past the limit an admin request
+	 * gets on plenty of hosts. Fourteen days runs in roughly ten.
+	 */
+	private const BACKFILL_SLICE = 14;
+
 	public static function boot(): void {
 		add_action( self::CRON_HOOK, [ __CLASS__, 'sync' ] );
+		add_action( self::BACKFILL_HOOK, [ __CLASS__, 'run_backfill' ] );
 		add_action( 'admin_post_vireo_gsc_save', [ __CLASS__, 'handle_save' ] );
 		add_action( 'admin_post_vireo_gsc_sync', [ __CLASS__, 'handle_sync' ] );
 		add_action( 'admin_post_vireo_gsc_disconnect', [ __CLASS__, 'handle_disconnect' ] );
@@ -146,7 +169,9 @@ final class Search_Console {
 
 		delete_option( self::OPTION );
 		delete_option( self::STATE );
+		delete_option( self::BACKFILL_OPTION );
 		wp_clear_scheduled_hook( self::CRON_HOOK );
+		wp_clear_scheduled_hook( self::BACKFILL_HOOK );
 	}
 
 	/**
@@ -189,7 +214,13 @@ final class Search_Console {
 	 * @return array{days:int,rows:int}|\WP_Error rows is how many were written,
 	 *         which on an unchanged re-sync is the same number again, not zero.
 	 */
-	public static function sync( int $days = 0 ) {
+	/**
+	 * @param int    $days How many days to read, ending at $end.
+	 * @param string $end  Last day to read (Y-m-d). Empty means the most
+	 *                     recent day Google treats as settled. Background
+	 *                     slices pass an older one to walk history backwards.
+	 */
+	public static function sync( int $days = 0, string $end = '' ) {
 		if ( ! self::configured() ) {
 			return new \WP_Error( 'vireo_gsc_unconfigured', __( 'Search Console is not connected yet.', 'vireo-analytics' ) );
 		}
@@ -202,8 +233,11 @@ final class Search_Console {
 			return $token;
 		}
 
-		$days = $days > 0 ? min( 480, $days ) : self::REFRESH_DAYS;
-		$end  = gmdate( 'Y-m-d', time() - ( self::LAG_DAYS * DAY_IN_SECONDS ) );
+		$days   = $days > 0 ? min( 480, $days ) : self::REFRESH_DAYS;
+		$is_old = 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $end );
+		if ( ! $is_old ) {
+			$end = gmdate( 'Y-m-d', time() - ( self::LAG_DAYS * DAY_IN_SECONDS ) );
+		}
 		$start = gmdate( 'Y-m-d', strtotime( $end ) - ( ( $days - 1 ) * DAY_IN_SECONDS ) );
 
 		$totals = self::query( $settings['site_url'], $token, $start, $end, [ 'date' ] );
@@ -216,6 +250,15 @@ final class Search_Console {
 		if ( is_wp_error( $queries ) ) {
 			self::remember( [ 'error' => $queries->get_error_message() ] );
 			return $queries;
+		}
+
+		// The same searches by landing page, for each post's own screen. Fetched
+		// separately rather than derived: Google aggregates by page and by site
+		// differently, so neither set can be rebuilt from the other.
+		$pages = self::query( $settings['site_url'], $token, $start, $end, [ 'date', 'query', 'page' ] );
+		if ( is_wp_error( $pages ) ) {
+			self::remember( [ 'error' => $pages->get_error_message() ] );
+			return $pages;
 		}
 
 		global $wpdb;
@@ -244,9 +287,29 @@ final class Search_Console {
 			}
 		}
 
-		$written = 0;
+		$pages_by_day = [];
+		foreach ( $pages as $row ) {
+			$date  = (string) ( $row['keys'][0] ?? '' );
+			$query = (string) ( $row['keys'][1] ?? '' );
+			$path  = self::page_path( (string) ( $row['keys'][2] ?? '' ) );
+			if ( '' !== $query && '' !== $path && self::in_window( $date, $start, $end ) ) {
+				$pages_by_day[ $date ][] = [ $path, $query, $row ];
+			}
+		}
 
-		foreach ( $by_day as $date => $rows ) {
+		$page_table = self::page_table_name();
+		$has_pages  = self::page_table_exists();
+
+		$written      = 0;
+		$page_written = 0;
+
+		// A day can carry page rows without query rows (and the reverse), so walk
+		// every day either set mentions rather than only the query set's.
+		$all_days = array_unique( array_merge( array_keys( $by_day ), array_keys( $pages_by_day ) ) );
+		sort( $all_days );
+
+		foreach ( $all_days as $date ) {
+			$rows = $by_day[ $date ] ?? [];
 			// One day, one transaction: the delete and its replacements commit
 			// together or not at all.
 			$wpdb->query( 'START TRANSACTION' );
@@ -256,14 +319,32 @@ final class Search_Console {
 
 			$failed = '' !== (string) $wpdb->last_error;
 
-			foreach ( $rows as $pair ) {
-				$wpdb->last_error = '';
-				self::store( $date, $pair[0], $pair[1] );
-				if ( '' !== (string) $wpdb->last_error ) {
+			if ( ! $failed && $has_pages ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- resync
+				$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE date = %s', $page_table, $date ) );
+				$failed = '' !== (string) $wpdb->last_error;
+			}
+
+			// Written in batches. One INSERT per row meant over half a million
+			// round trips for a 90-day pull once the row cap stopped truncating
+			// it, which outran the time limit an admin request gets on most
+			// hosts. The importers batch the same way for the same reason.
+			if ( ! $failed ) {
+				$n = self::store_batch( $date, $rows );
+				if ( $n < 0 ) {
 					$failed = true;
-					break;
+				} else {
+					$written += $n;
 				}
-				$written++;
+			}
+
+			if ( ! $failed && $has_pages ) {
+				$n = self::store_page_batch( $date, $pages_by_day[ $date ] ?? [] );
+				if ( $n < 0 ) {
+					$failed = true;
+				} else {
+					$page_written += $n;
+				}
 			}
 
 			if ( $failed ) {
@@ -285,19 +366,37 @@ final class Search_Console {
 			}
 		}
 
+		// A background slice covers older days than the last full sync did, so
+		// widen the stored range rather than replacing it. Otherwise the status
+		// line would report only the last slice: fourteen days of history on a
+		// site that has ninety.
+		$prior = self::state();
+		$from  = $start;
+		$to    = $end;
+		if ( $is_old ) {
+			if ( ! empty( $prior['from'] ) && (string) $prior['from'] < $from ) {
+				$from = (string) $prior['from'];
+			}
+			if ( ! empty( $prior['to'] ) && (string) $prior['to'] > $to ) {
+				$to = (string) $prior['to'];
+			}
+		}
+
 		self::remember(
 			[
 				'error'    => '',
 				'synced'   => time(),
-				'from'     => $start,
-				'to'       => $end,
+				'from'     => $from,
+				'to'       => $to,
 				'rows'     => $written,
+				'pages'    => $page_written,
 			]
 		);
 
 		return [
-			'days' => $days,
-			'rows' => $written,
+			'days'  => $days,
+			'rows'  => $written,
+			'pages' => $page_written,
 		];
 	}
 
@@ -313,32 +412,256 @@ final class Search_Console {
 		return 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) && $date >= $start && $date <= $end;
 	}
 
+	/** Rows per INSERT. Matches Importer_Base::MAX_BULK_ROWS. */
+	private const BATCH = 500;
+
 	/**
-	 * @param array<string,mixed> $row
+	 * Replace one day's site-wide rows. Returns the rows written, or -1 if
+	 * the database refused a batch, in which case the caller rolls back.
+	 *
+	 * Later rows overwrite earlier ones on a key collision, as the single-row
+	 * version did: queries are cut to 190 characters, so two long ones that
+	 * share that prefix land on one key.
+	 *
+	 * @param array<int,array{0:string,1:array<string,mixed>}> $rows
 	 */
-	private static function store( string $date, string $query, array $row ): bool {
+	private static function store_batch( string $date, array $rows ): int {
+		global $wpdb;
+		$table   = self::table_name();
+		$written = 0;
+
+		foreach ( array_chunk( $rows, self::BATCH ) as $chunk ) {
+			$values = [];
+			foreach ( $chunk as $pair ) {
+				$query = mb_substr( (string) $pair[0], 0, 190 );
+				$row   = $pair[1];
+				array_push(
+					$values,
+					$date,
+					md5( $query ),
+					$query,
+					(int) round( (float) ( $row['clicks'] ?? 0 ) ),
+					(int) round( (float) ( $row['impressions'] ?? 0 ) ),
+					(int) round( (float) ( $row['position'] ?? 0 ) * 10 )
+				);
+			}
+			$ph = rtrim( str_repeat( '(%s,%s,%s,%d,%d,%d),', count( $chunk ) ), ',' );
+
+			$wpdb->last_error = '';
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter -- bulk upsert; $ph is generated above from %s/%d markers only
+			$wpdb->query(
+				$wpdb->prepare(
+					"INSERT INTO %i (date, query_hash, query, clicks, impressions, position_x10)
+					 VALUES {$ph}
+					 ON DUPLICATE KEY UPDATE
+						clicks = VALUES(clicks),
+						impressions = VALUES(impressions),
+						position_x10 = VALUES(position_x10)",
+					$table,
+					...$values
+				)
+			);
+			// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter
+			if ( '' !== (string) $wpdb->last_error ) {
+				return -1;
+			}
+			$written += count( $chunk );
+		}
+
+		return $written;
+	}
+
+	/**
+	 * Replace one day's per-page rows. Same contract as store_batch().
+	 *
+	 * Collisions add rather than overwrite here. page_path() folds address
+	 * variants Google reports separately, "/post" and "/post/" for one, into
+	 * a single key, and those are real visits to the same page that belong
+	 * summed.
+	 *
+	 * @param array<int,array{0:string,1:string,2:array<string,mixed>}> $rows
+	 */
+	private static function store_page_batch( string $date, array $rows ): int {
+		global $wpdb;
+		$table   = self::page_table_name();
+		$written = 0;
+
+		foreach ( array_chunk( $rows, self::BATCH ) as $chunk ) {
+			$values = [];
+			foreach ( $chunk as $triple ) {
+				$path  = (string) $triple[0];
+				$query = mb_substr( (string) $triple[1], 0, 190 );
+				$row   = $triple[2];
+				array_push(
+					$values,
+					$date,
+					md5( $path ),
+					md5( $query ),
+					$path,
+					$query,
+					(int) round( (float) ( $row['clicks'] ?? 0 ) ),
+					(int) round( (float) ( $row['impressions'] ?? 0 ) ),
+					(int) round( (float) ( $row['position'] ?? 0 ) * 10 )
+				);
+			}
+			$ph = rtrim( str_repeat( '(%s,%s,%s,%s,%s,%d,%d,%d),', count( $chunk ) ), ',' );
+
+			$wpdb->last_error = '';
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter -- bulk upsert; $ph is generated above from %s/%d markers only
+			$wpdb->query(
+				$wpdb->prepare(
+					"INSERT INTO %i (date, page_hash, query_hash, page, query, clicks, impressions, position_x10)
+					 VALUES {$ph}
+					 ON DUPLICATE KEY UPDATE
+						clicks = clicks + VALUES(clicks),
+						impressions = impressions + VALUES(impressions),
+						position_x10 = VALUES(position_x10)",
+					$table,
+					...$values
+				)
+			);
+			// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter
+			if ( '' !== (string) $wpdb->last_error ) {
+				return -1;
+			}
+			$written += count( $chunk );
+		}
+
+		return $written;
+	}
+
+	public static function page_table_name(): string {
+		global $wpdb;
+		return $wpdb->prefix . self::PAGE_TABLE;
+	}
+
+	/**
+	 * Whether the per-page table exists yet. A site that updated but has not
+	 * run the schema upgrade must still sync its site-wide rows, so the page
+	 * writes are skipped rather than taking the whole run down with them.
+	 */
+	public static function page_table_exists(): bool {
+		global $wpdb;
+		static $exists = null;
+		if ( null === $exists ) {
+			$table = self::page_table_name();
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
+			$exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) === $table;
+		}
+		return $exists;
+	}
+
+	/**
+	 * The one way a page address becomes a lookup key, used on both sides.
+	 *
+	 * Search Console reports full URLs and a post knows its permalink, and the
+	 * two have to meet. Host, scheme, query string and fragment go; the
+	 * trailing slash goes too, because Google reports whichever form it
+	 * crawled and permalinks carry one depending on settings. The root stays
+	 * "/" so the homepage still has a key.
+	 */
+	public static function page_path( string $url ): string {
+		if ( '' === trim( $url ) ) {
+			return '';
+		}
+		$path = (string) wp_parse_url( $url, PHP_URL_PATH );
+		$path = '/' . trim( $path, '/' );
+		return mb_substr( $path, 0, 190 );
+	}
+
+	/**
+	 * What people searched before landing on one page.
+	 *
+	 * @return array<int,array{query:string,clicks:int,impressions:int,position:float}>
+	 */
+	public static function page_queries( string $path, string $start, string $end, int $limit = 15 ): array {
 		global $wpdb;
 
-		$query = mb_substr( $query, 0, 190 );
-		$table = $wpdb->prefix . self::TABLE;
+		$path = self::page_path( $path );
+		if ( '' === $path || ! self::page_table_exists() ) {
+			return [];
+		}
+		$table = self::page_table_name();
+		$limit = max( 1, min( 100, $limit ) );
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name, no user input
-		return (bool) $wpdb->query(
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- reporting read
+		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"INSERT INTO {$table} (date, query_hash, query, clicks, impressions, position_x10)
-				 VALUES (%s, %s, %s, %d, %d, %d)
-				 ON DUPLICATE KEY UPDATE
-					clicks = VALUES(clicks),
-					impressions = VALUES(impressions),
-					position_x10 = VALUES(position_x10)",
-				$date,
-				md5( $query ),
-				$query,
-				(int) round( (float) ( $row['clicks'] ?? 0 ) ),
-				(int) round( (float) ( $row['impressions'] ?? 0 ) ),
-				(int) round( (float) ( $row['position'] ?? 0 ) * 10 )
-			)
+				'SELECT query,
+					SUM(clicks) AS clicks,
+					SUM(impressions) AS impressions,
+					SUM(position_x10 * impressions) AS weighted
+				 FROM %i
+				 WHERE page_hash = %s AND date BETWEEN %s AND %s
+				 GROUP BY query
+				 ORDER BY clicks DESC, impressions DESC
+				 LIMIT %d',
+				$table,
+				md5( $path ),
+				$start,
+				$end,
+				$limit
+			),
+			ARRAY_A
 		);
+
+		return array_map(
+			static function ( array $r ): array {
+				$impressions = max( 1, (int) $r['impressions'] );
+				return [
+					'query'       => (string) $r['query'],
+					'clicks'      => (int) $r['clicks'],
+					'impressions' => (int) $r['impressions'],
+					'position'    => round( ( (float) $r['weighted'] / 10 ) / $impressions, 1 ),
+				];
+			},
+			is_array( $rows ) ? $rows : []
+		);
+	}
+
+	/**
+	 * The page Google most often showed for each of these searches, for the
+	 * site-wide card. "Landed on" would be wrong: a search with no clicks
+	 * reached nothing, it was only displayed. One query can show several
+	 * pages, so "most" means most clicks, then most impressions.
+	 *
+	 * @param string[] $queries
+	 * @return array<string,string> query => path
+	 */
+	public static function landing_pages( array $queries, string $start, string $end ): array {
+		global $wpdb;
+
+		$queries = array_values( array_filter( array_map( 'strval', $queries ) ) );
+		if ( empty( $queries ) || ! self::page_table_exists() ) {
+			return [];
+		}
+		$table  = self::page_table_name();
+		$hashes = array_map( static fn( string $q ): string => md5( mb_substr( $q, 0, 190 ) ), $queries );
+		$in     = implode( ',', array_fill( 0, count( $hashes ), '%s' ) );
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter -- reporting read; $in is generated above from %s markers only
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT query, page, SUM(clicks) AS clicks, SUM(impressions) AS impressions
+				 FROM %i
+				 WHERE query_hash IN ({$in}) AND date BETWEEN %s AND %s
+				 GROUP BY query_hash, query, page_hash, page",
+				...array_merge( [ $table ], $hashes, [ $start, $end ] )
+			),
+			ARRAY_A
+		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,PluginCheck.Security.DirectDB.UnescapedDBParameter
+
+		$best = [];
+		foreach ( (array) $rows as $r ) {
+			$q = (string) $r['query'];
+			$score = [ (int) $r['clicks'], (int) $r['impressions'] ];
+			if ( ! isset( $best[ $q ] ) || $score > $best[ $q ]['score'] ) {
+				$best[ $q ] = [ 'score' => $score, 'page' => (string) $r['page'] ];
+			}
+		}
+
+		return array_map( static fn( array $b ): string => $b['page'], $best );
 	}
 
 	/**
@@ -408,7 +731,7 @@ final class Search_Console {
 			}
 
 			$start_row += self::ROW_LIMIT;
-		} while ( count( $batch ) === self::ROW_LIMIT && $start_row < 25000 );
+		} while ( count( $batch ) === self::ROW_LIMIT && $start_row < self::MAX_ROWS );
 
 		return $rows;
 	}
@@ -579,6 +902,67 @@ final class Search_Console {
 		check_admin_referer( $nonce_action );
 	}
 
+	/**
+	 * Queue the older history behind a quick sync of the recent days.
+	 *
+	 * The newest slice is what someone clicking "sync" wants to see, so the
+	 * caller fetches that inline. Everything older loads here in slices that
+	 * each fit comfortably inside a request, newest first, so a run that
+	 * stalls has still filled the recent past before the distant one.
+	 */
+	public static function start_backfill( int $days, int $already_have = 0 ): void {
+		$latest = strtotime( gmdate( 'Y-m-d', time() - ( self::LAG_DAYS * DAY_IN_SECONDS ) ) );
+		$floor  = gmdate( 'Y-m-d', $latest - ( ( max( 1, $days ) - 1 ) * DAY_IN_SECONDS ) );
+		$cursor = gmdate( 'Y-m-d', $latest - ( max( 0, $already_have ) * DAY_IN_SECONDS ) );
+
+		if ( $cursor < $floor ) {
+			delete_option( self::BACKFILL_OPTION );
+			return;
+		}
+
+		update_option( self::BACKFILL_OPTION, [ 'cursor' => $cursor, 'floor' => $floor ], false );
+		wp_clear_scheduled_hook( self::BACKFILL_HOOK );
+		wp_schedule_single_event( time(), self::BACKFILL_HOOK );
+	}
+
+	/**
+	 * One slice of history, then queue the next until the floor is reached.
+	 */
+	public static function run_backfill(): void {
+		$job = get_option( self::BACKFILL_OPTION );
+		if ( ! is_array( $job ) || empty( $job['cursor'] ) || empty( $job['floor'] ) ) {
+			return;
+		}
+
+		$cursor = (string) $job['cursor'];
+		$floor  = (string) $job['floor'];
+		$start  = max( $floor, gmdate( 'Y-m-d', strtotime( $cursor ) - ( ( self::BACKFILL_SLICE - 1 ) * DAY_IN_SECONDS ) ) );
+		$days   = (int) round( ( strtotime( $cursor ) - strtotime( $start ) ) / DAY_IN_SECONDS ) + 1;
+
+		$result = self::sync( $days, $cursor );
+
+		if ( is_wp_error( $result ) ) {
+			// Keep the cursor and try the same slice later. sync() has already
+			// put the reason where the settings screen shows it.
+			wp_schedule_single_event( time() + 10 * MINUTE_IN_SECONDS, self::BACKFILL_HOOK );
+			return;
+		}
+
+		$next = gmdate( 'Y-m-d', strtotime( $start ) - DAY_IN_SECONDS );
+		if ( $next < $floor ) {
+			delete_option( self::BACKFILL_OPTION );
+			return;
+		}
+
+		update_option( self::BACKFILL_OPTION, [ 'cursor' => $next, 'floor' => $floor ], false );
+		wp_schedule_single_event( time() + 30, self::BACKFILL_HOOK );
+	}
+
+	/** Whether older history is still loading, for the settings screen. */
+	public static function backfill_pending(): bool {
+		return is_array( get_option( self::BACKFILL_OPTION ) );
+	}
+
 	public static function handle_save(): void {
 		self::guard( 'vireo_gsc_save' );
 
@@ -608,11 +992,20 @@ final class Search_Console {
 		self::guard( 'vireo_gsc_sync' );
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked in guard()
-		$days   = isset( $_POST['days'] ) ? absint( $_POST['days'] ) : 0;
-		$result = self::sync( $days );
+		$days = isset( $_POST['days'] ) ? absint( $_POST['days'] ) : 0;
+		$days = $days > 0 ? min( 480, $days ) : self::REFRESH_DAYS;
+
+		// The recent week inline, so the click has something to show for it,
+		// and the rest in the background. Pulling all of it here outran the
+		// request time limit on plenty of hosts.
+		$result = self::sync( min( $days, self::REFRESH_DAYS ) );
 
 		if ( is_wp_error( $result ) ) {
 			self::settings_redirect( 'error', $result->get_error_message() );
+		}
+
+		if ( $days > self::REFRESH_DAYS ) {
+			self::start_backfill( $days, self::REFRESH_DAYS );
 		}
 
 		self::settings_redirect( 'synced' );

@@ -84,6 +84,7 @@ function vireo_uninstall(): void {
 		'va_annotations',
 		'va_bot_stats',
 		'va_gsc_stats',
+		'va_gsc_pages',
 		'va_vitals_stats',
 	];
 
@@ -113,6 +114,7 @@ function vireo_uninstall(): void {
 	delete_option( 'vireo_ga4_import_params' );
 	delete_option( 'vireo_gsc_settings' );
 	delete_option( 'vireo_gsc_state' );
+	delete_option( 'vireo_gsc_backfill' );
 
 	delete_option( 'vireo_aggregator_stall' );
 	delete_option( 'vireo_endpoint_checked_at' );
@@ -143,6 +145,7 @@ function vireo_uninstall(): void {
 	wp_clear_scheduled_hook( 'vireo_purge_old_data' );
 	wp_clear_scheduled_hook( 'vireo_woo_purge_events' );
 	wp_clear_scheduled_hook( 'vireo_gsc_sync' );
+	wp_clear_scheduled_hook( 'vireo_gsc_backfill' );
 	wp_clear_scheduled_hook( 'vireo_purge_page_vitals' );
 	wp_clear_scheduled_hook( 'vireo_verify_endpoint' );
 	wp_clear_scheduled_hook( 'vireo_purge_attribution' );

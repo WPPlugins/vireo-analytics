@@ -31,6 +31,11 @@ final class Retention {
 		'va_404_stats',
 		'va_event_stats',
 		'va_bot_stats',
+		// Search Console rows were never pruned. The sync only rewrites the
+		// window it fetches, so every older day stayed forever, and the
+		// per-page table multiplies that by the number of pages a search hit.
+		'va_gsc_stats',
+		'va_gsc_pages',
 	];
 
 	/**

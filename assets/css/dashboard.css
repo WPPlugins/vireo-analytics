@@ -981,6 +981,39 @@
 	min-width: 0;
 	flex: 1 1 auto;
 }
+/* Scoped past .va-table span[title], which sets inline-block and would
+   otherwise pull the path up beside the query on a long one. */
+.va-gsc .va-table span.va-gsc-landing {
+	display: block;
+	font-size: 12px;
+	color: var(--va-muted);
+	margin-top: 2px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Searches that found a post: the column labels say what the two numbers are,
+   since a bare position next to a click count reads as a second count. */
+.va-board-colhead {
+	display: flex;
+	justify-content: space-between;
+	font-size: 11px;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--va-muted);
+	padding: 0 0 6px;
+	border-bottom: 1px solid var(--va-border-soft);
+	margin-bottom: 4px;
+}
+.va-board-pos {
+	min-width: 30px;
+	text-align: right;
+	font-size: 12px;
+	color: var(--va-muted);
+	font-variant-numeric: tabular-nums;
+}
+
 .va-board-tail {
 	display: inline-flex;
 	align-items: center;

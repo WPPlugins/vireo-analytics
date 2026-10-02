@@ -201,5 +201,49 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 			<?php endif; ?>
 		</div>
 
+		<?php
+		$va_post_queries = isset( $va_post_queries ) && is_array( $va_post_queries ) ? $va_post_queries : [];
+		$va_gsc_on       = ! empty( $va_gsc_on );
+		?>
+		<div class="va-card va-board va-post-searches">
+			<div class="va-card-head">
+				<h2 class="va-card-title"><?php esc_html_e( 'Searches that found this post', 'vireo-analytics' ); ?></h2>
+			</div>
+			<?php if ( ! $va_gsc_on ) : ?>
+				<div class="va-empty va-empty-inline">
+					<div class="va-empty-title"><?php esc_html_e( 'See what people searched for', 'vireo-analytics' ); ?></div>
+					<div class="va-empty-sub">
+						<?php esc_html_e( 'Google stopped passing search terms to websites years ago, so no analytics plugin can read them from a visit. Search Console still has them. Connect it and this card shows the searches this post appeared for.', 'vireo-analytics' ); ?>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=vireo-analytics-settings#va-gsc' ) ); ?>"><?php esc_html_e( 'Connect Search Console', 'vireo-analytics' ); ?></a>
+					</div>
+				</div>
+			<?php elseif ( empty( $va_post_queries ) ) : ?>
+				<div class="va-empty va-empty-inline">
+					<div class="va-empty-title"><?php esc_html_e( 'No searches for this post in this range', 'vireo-analytics' ); ?></div>
+					<div class="va-empty-sub"><?php esc_html_e( 'Google reports search data about three days late, so the most recent days are always empty.', 'vireo-analytics' ); ?></div>
+				</div>
+			<?php else : ?>
+				<div class="va-board-colhead">
+					<span><?php esc_html_e( 'Search', 'vireo-analytics' ); ?></span>
+					<span><?php esc_html_e( 'Clicks · position', 'vireo-analytics' ); ?></span>
+				</div>
+				<ul class="va-board-list">
+					<?php foreach ( $va_post_queries as $va_q ) : ?>
+						<li class="va-board-row">
+							<span class="va-board-lead">
+								<span class="va-board-label">
+									<span class="va-board-label-main" title="<?php echo esc_attr( $va_q['query'] ); ?>"><?php echo esc_html( $va_q['query'] ); ?></span>
+								</span>
+							</span>
+							<span class="va-board-tail">
+								<span class="va-board-count" title="<?php echo esc_attr( sprintf( /* translators: %s: number of impressions */ _n( 'Shown %s time', 'Shown %s times', (int) $va_q['impressions'], 'vireo-analytics' ), number_format_i18n( (int) $va_q['impressions'] ) ) ); ?>"><?php echo esc_html( number_format_i18n( (int) $va_q['clicks'] ) ); ?></span>
+								<span class="va-board-pos"><?php echo esc_html( number_format_i18n( (float) $va_q['position'], 1 ) ); ?></span>
+							</span>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+		</div>
+
 	</div>
 </div>

@@ -79,6 +79,13 @@ final class Post_Detail {
 		);
 		$va_referrer_info  = $referrer_info;
 
+		// What people typed into Google before landing here. Only when Search
+		// Console is connected; otherwise the card offers to connect it.
+		$va_gsc_on       = class_exists( Search_Console::class ) && Search_Console::configured();
+		$va_post_queries = $va_gsc_on
+			? Search_Console::page_queries( $va_post_url, $start, $end, 15 )
+			: [];
+
 		include VIREO_DIR . 'templates/dashboard/post-detail.php';
 	}
 

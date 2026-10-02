@@ -226,6 +226,31 @@ final class Installer {
 			) {$charset_collate};"
 		);
 
+		// The same searches, broken down by the page each one landed on, so a
+		// post's own screen can say what people typed to reach it.
+		//
+		// A separate table rather than a page column on va_gsc_stats: Search
+		// Console aggregates by page differently from by site. One search that
+		// shows two of your pages counts once by query and twice by page, so
+		// rows from here never sum to the site totals and must not replace them.
+		//
+		// `page` is the URL path, normalised the way Search_Console::page_path()
+		// does it, so a post finds its rows from get_permalink() alone.
+		dbDelta(
+			"CREATE TABLE {$wpdb->prefix}va_gsc_pages (
+				date date NOT NULL,
+				page_hash char(32) NOT NULL,
+				query_hash char(32) NOT NULL,
+				page varchar(190) NOT NULL DEFAULT '',
+				query varchar(190) NOT NULL DEFAULT '',
+				clicks int unsigned NOT NULL DEFAULT 0,
+				impressions int unsigned NOT NULL DEFAULT 0,
+				position_x10 int unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY  (date,page_hash,query_hash),
+				KEY page_date (page_hash,date)
+			) {$charset_collate};"
+		);
+
 		// Notes pinned to a date, so a spike six weeks ago still has an
 		// explanation attached to it.
 		dbDelta(

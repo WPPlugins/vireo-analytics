@@ -55,7 +55,15 @@ $va_gsc_ctr = $va_gsc['impressions'] > 0
 			<tbody>
 			<?php foreach ( $va_gsc_queries as $va_gsc_row ) : ?>
 				<tr>
-					<td class="va-gsc-query"><?php echo esc_html( $va_gsc_row['query'] ); ?></td>
+					<td class="va-gsc-query">
+						<?php echo esc_html( $va_gsc_row['query'] ); ?>
+						<?php
+						$va_gsc_page = (string) ( ( $va_gsc_landing ?? [] )[ $va_gsc_row['query'] ] ?? '' );
+						if ( '' !== $va_gsc_page ) :
+							?>
+							<span class="va-gsc-landing" title="<?php esc_attr_e( 'The page Google most often showed for this search', 'vireo-analytics' ); ?>"><?php echo esc_html( $va_gsc_page ); ?></span>
+						<?php endif; ?>
+					</td>
 					<td class="va-num"><?php echo esc_html( number_format_i18n( (int) $va_gsc_row['clicks'] ) ); ?></td>
 					<td class="va-num"><?php echo esc_html( number_format_i18n( (int) $va_gsc_row['impressions'] ) ); ?></td>
 					<td class="va-num"><?php echo esc_html( number_format_i18n( (float) $va_gsc_row['position'], 1 ) ); ?></td>

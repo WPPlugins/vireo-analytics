@@ -402,6 +402,9 @@ final class Dashboard {
 		// Console is connected and has synced at least once.
 		$va_gsc         = Search_Console::summary( $start, $end );
 		$va_gsc_queries = null === $va_gsc ? [] : Search_Console::top_queries( $start, $end, 10 );
+		// Which page each of those searches reached. Empty until the per-page
+		// table has data, in which case the card simply omits the line.
+		$va_gsc_landing = empty( $va_gsc_queries ) ? [] : Search_Console::landing_pages( array_column( $va_gsc_queries, 'query' ), $start, $end );
 
 		// Custom events. When `event` is present in the URL, drill into values
 		// for that event name; otherwise show the top events for the range.

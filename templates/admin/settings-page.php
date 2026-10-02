@@ -479,7 +479,15 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 	<?php elseif ( 'saved' === $va_gsc_notice ) : ?>
 		<div class="notice notice-success"><p><?php esc_html_e( 'Search Console connected. The first sync runs shortly.', 'vireo-analytics' ); ?></p></div>
 	<?php elseif ( 'synced' === $va_gsc_notice ) : ?>
-		<div class="notice notice-success"><p><?php esc_html_e( 'Search Console data refreshed.', 'vireo-analytics' ); ?></p></div>
+		<div class="notice notice-success"><p>
+			<?php
+			if ( \VireoAnalytics\Search_Console::backfill_pending() ) {
+				esc_html_e( 'The last week is in. Older history is loading in the background a couple of weeks at a time, and should be complete in a few minutes.', 'vireo-analytics' );
+			} else {
+				esc_html_e( 'Search Console data refreshed.', 'vireo-analytics' );
+			}
+			?>
+		</p></div>
 	<?php elseif ( 'disconnected' === $va_gsc_notice ) : ?>
 		<div class="notice notice-success"><p><?php esc_html_e( 'Search Console disconnected.', 'vireo-analytics' ); ?></p></div>
 	<?php endif; ?>

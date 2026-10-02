@@ -4,7 +4,7 @@ Tags: analytics, statistics, privacy, gdpr, google-analytics-alternative
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.7.9
+Stable tag: 0.8.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -38,7 +38,7 @@ It's designed to be a drop-in replacement for Jetpack Stats or Google Analytics 
 * Skips prefetched and prerendered pages, which the reader may never actually look at.
 * Honours Do Not Track and Global Privacy Control: visitors who ask not to be tracked are not tracked, with no setting to turn on.
 * Core Web Vitals measured from the people actually visiting your site, where a lab tool measures one run on one machine. Loading, responsiveness and visual stability, reported as the 75th percentile Google grades on, because an average hides the slowest quarter of your readers.
-* The searches that brought people in, pulled from Search Console. Google strips the query before your site ever sees it, so this is the only place it exists.
+* The searches that brought people in, pulled from Search Console, for the whole site and for each post on its own screen. Google strips the query before your site ever sees it, so this is the only place it exists.
 * One-click import of your history out of Google Analytics 4, alongside the seven WordPress plugins already supported.
 * Notes pinned to a date, so a spike six weeks ago still has an explanation attached to it.
 * Let an editor or a client read the dashboard without making them an administrator.
@@ -144,7 +144,7 @@ When a site owner connects Search Console, the plugin authenticates the same way
 
 What is sent: the service account's own credentials, the property address the owner entered, and a date range.
 
-When it is sent: once a day on a schedule, and whenever the owner presses the refresh control. This is the one recurring outbound call the plugin makes, and it only happens on sites that have connected Search Console. Disconnecting stops it and removes the schedule.
+When it is sent: once a day on a schedule, and whenever the owner presses the refresh control. A refresh fetches the last week straight away and then the rest of the requested history in the background, a fortnight at a time over a few minutes, so that one press can produce several calls in a row. This is the one recurring outbound call the plugin makes, and it only happens on sites that have connected Search Console. Disconnecting stops it and removes the schedule.
 
 Both Google APIs are provided by Google LLC.
 
@@ -179,6 +179,13 @@ None of these paths send visitor data anywhere. Every one of them pulls data in.
 5. Importing history out of Google Analytics.
 
 == Changelog ==
+
+= 0.8.0 =
+* Added: each post's screen now shows the searches it appeared for in Google, with the clicks and average position for each. Google has passed almost no organic search terms to websites since 2013, so no analytics plugin can read them from the visit itself. Search Console still has them, and this joins them to the post they reached.
+* Added: the site-wide search list on the Overview names the page Google showed for each search.
+* Fixed: Search Console history was being cut off. A pull stopped at 25,000 rows for the whole date range, and a 90-day pull on one modest site hit that exactly, so roughly nine rows in ten were dropped without any message. The top searches survived, because Google sorts by clicks, but the long tail and anything totalled from it did not. Pulls now read everything Google returns.
+* Changed: refreshing Search Console fetches the last week immediately and the rest of the history in the background, a fortnight at a time. Reading the full history in one request took over a minute once nothing was being dropped, which is longer than an admin page is allowed to run on many hosts.
+* Fixed: Search Console data was never removed by the data retention setting, so it was kept indefinitely whatever retention you chose.
 
 = 0.7.9 =
 * Fixed: the bundled translations never loaded. Nine locales have shipped inside the zip since 0.7.5 and none of them were ever read, so the plugin stayed in English whatever language the site ran in. The Text Domain and Domain Path lines in a plugin header are metadata; they do not make WordPress read a catalogue out of the plugin's own folder, and the call that does was missing. German, Spanish, French, Italian, Japanese, Dutch, Portuguese, Brazilian Portuguese and Russian now work.
