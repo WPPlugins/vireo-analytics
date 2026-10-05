@@ -2847,3 +2847,71 @@ msgstr "ネットワークエラーです。もう一度お試しください。
 #: includes/class-bot-filter.php:156
 msgid "Repeated views past the daily cap"
 msgstr "1日の上限を超えた繰り返しの閲覧"
+
+#: includes/class-integrations.php:1
+msgid "Aggregated content"
+msgstr "集約コンテンツ"
+
+#: includes/class-integrations.php:1
+msgid "Clicks out"
+msgstr "外部クリック数"
+
+#: includes/class-integrations.php:1
+msgid "Clicks out count readers who followed an item to the site it came from, recorded from the day this version of Vireo was installed."
+msgstr "外部クリック数は、読者がアイテムから元のサイトへ移動した回数を表し、このバージョンの Vireo をインストールした日から記録されます。"
+
+#: includes/class-integrations.php:1
+msgid "Feed source"
+msgstr "フィード参照元"
+
+#: includes/class-integrations.php:1
+msgid "Follow clicks"
+msgstr "フォロークリック数"
+
+#: includes/class-integrations.php:1
+msgid "Instagram feeds"
+msgstr "Instagram フィード"
+
+#: includes/class-integrations.php:1
+msgid "Load more clicks"
+msgstr "「もっと見る」クリック数"
+
+#: includes/class-integrations.php:1
+msgid "Page with a feed"
+msgstr "フィードのあるページ"
+
+#: includes/class-integrations.php:1
+msgid "Posts opened"
+msgstr "開かれた投稿"
+
+#: includes/class-integrations.php:1
+msgid "Source #%d"
+msgstr "参照元 #%d"
+
+#: includes/class-integrations.php:1
+msgid "Views here"
+msgstr "ここでの表示回数"
+
+#: includes/class-integrations.php:1
+msgid "Views here count visits to items imported as posts."
+msgstr "ここでの表示回数は、投稿としてインポートされたアイテムへの訪問数を表します。"
+
+#: includes/class-integrations.php:1
+msgid "clicks through to the original articles"
+msgstr "元の記事へのクリック"
+
+#: includes/class-integrations.php:1
+msgid "links followed from a post"
+msgstr "投稿から移動されたリンク"
+
+#: includes/class-integrations.php:1
+msgid "of all pageviews were imported posts"
+msgstr "がインポートされた投稿のページビューでした"
+
+#: includes/class-integrations.php:1
+msgid "posts opened"
+msgstr "開かれた投稿"
+
+#: includes/class-integrations.php:1
+msgid "views of imported posts"
+msgstr "インポートされた投稿の表示回数"

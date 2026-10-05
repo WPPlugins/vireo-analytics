@@ -2857,3 +2857,71 @@ msgstr "Netwerkfout, probeer het opnieuw."
 #: includes/class-bot-filter.php:156
 msgid "Repeated views past the daily cap"
 msgstr "Herhaalde weergaven boven het daglimiet"
+
+#: includes/class-integrations.php:1
+msgid "Aggregated content"
+msgstr "Geaggregeerde content"
+
+#: includes/class-integrations.php:1
+msgid "Clicks out"
+msgstr "Uitgaande klikken"
+
+#: includes/class-integrations.php:1
+msgid "Clicks out count readers who followed an item to the site it came from, recorded from the day this version of Vireo was installed."
+msgstr "Uitgaande klikken tellen lezers die een item naar de site volgden waar het vandaan komt, vastgelegd vanaf de dag waarop deze versie van Vireo is geïnstalleerd."
+
+#: includes/class-integrations.php:1
+msgid "Feed source"
+msgstr "Feedbron"
+
+#: includes/class-integrations.php:1
+msgid "Follow clicks"
+msgstr "Volgklikken"
+
+#: includes/class-integrations.php:1
+msgid "Instagram feeds"
+msgstr "Instagram-feeds"
+
+#: includes/class-integrations.php:1
+msgid "Load more clicks"
+msgstr "Klikken op Meer laden"
+
+#: includes/class-integrations.php:1
+msgid "Page with a feed"
+msgstr "Pagina met een feed"
+
+#: includes/class-integrations.php:1
+msgid "Posts opened"
+msgstr "Geopende berichten"
+
+#: includes/class-integrations.php:1
+msgid "Source #%d"
+msgstr "Bron #%d"
+
+#: includes/class-integrations.php:1
+msgid "Views here"
+msgstr "Weergaven hier"
+
+#: includes/class-integrations.php:1
+msgid "Views here count visits to items imported as posts."
+msgstr "Weergaven hier tellen bezoeken aan items die als berichten zijn geïmporteerd."
+
+#: includes/class-integrations.php:1
+msgid "clicks through to the original articles"
+msgstr "klikken door naar de oorspronkelijke artikelen"
+
+#: includes/class-integrations.php:1
+msgid "links followed from a post"
+msgstr "links gevolgd vanuit een bericht"
+
+#: includes/class-integrations.php:1
+msgid "of all pageviews were imported posts"
+msgstr "van alle paginaweergaven waren geïmporteerde berichten"
+
+#: includes/class-integrations.php:1
+msgid "posts opened"
+msgstr "geopende berichten"
+
+#: includes/class-integrations.php:1
+msgid "views of imported posts"
+msgstr "weergaven van geïmporteerde berichten"

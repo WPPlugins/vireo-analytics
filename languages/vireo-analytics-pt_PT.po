@@ -2857,3 +2857,71 @@ msgstr "Erro de rede — tente novamente."
 #: includes/class-bot-filter.php:156
 msgid "Repeated views past the daily cap"
 msgstr "Visualizações repetidas acima do limite diário"
+
+#: includes/class-integrations.php:1
+msgid "Aggregated content"
+msgstr "Conteúdo agregado"
+
+#: includes/class-integrations.php:1
+msgid "Clicks out"
+msgstr "Cliques de saída"
+
+#: includes/class-integrations.php:1
+msgid "Clicks out count readers who followed an item to the site it came from, recorded from the day this version of Vireo was installed."
+msgstr "Os cliques de saída contam os leitores que seguiram um item até ao site de onde veio, registados desde o dia em que esta versão do Vireo foi instalada."
+
+#: includes/class-integrations.php:1
+msgid "Feed source"
+msgstr "Origem do feed"
+
+#: includes/class-integrations.php:1
+msgid "Follow clicks"
+msgstr "Cliques em seguir"
+
+#: includes/class-integrations.php:1
+msgid "Instagram feeds"
+msgstr "Feeds do Instagram"
+
+#: includes/class-integrations.php:1
+msgid "Load more clicks"
+msgstr "Cliques em carregar mais"
+
+#: includes/class-integrations.php:1
+msgid "Page with a feed"
+msgstr "Página com um feed"
+
+#: includes/class-integrations.php:1
+msgid "Posts opened"
+msgstr "Artigos abertos"
+
+#: includes/class-integrations.php:1
+msgid "Source #%d"
+msgstr "Origem n.º %d"
+
+#: includes/class-integrations.php:1
+msgid "Views here"
+msgstr "Visualizações aqui"
+
+#: includes/class-integrations.php:1
+msgid "Views here count visits to items imported as posts."
+msgstr "As visualizações aqui contam as visitas a itens importados como artigos."
+
+#: includes/class-integrations.php:1
+msgid "clicks through to the original articles"
+msgstr "cliques para os artigos originais"
+
+#: includes/class-integrations.php:1
+msgid "links followed from a post"
+msgstr "ligações seguidas a partir de um artigo"
+
+#: includes/class-integrations.php:1
+msgid "of all pageviews were imported posts"
+msgstr "de todas as visualizações de página foram artigos importados"
+
+#: includes/class-integrations.php:1
+msgid "posts opened"
+msgstr "artigos abertos"
+
+#: includes/class-integrations.php:1
+msgid "views of imported posts"
+msgstr "visualizações de artigos importados"

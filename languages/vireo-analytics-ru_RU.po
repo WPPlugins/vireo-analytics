@@ -2867,3 +2867,71 @@ msgstr "Ошибка сети — попробуйте снова."
 #: includes/class-bot-filter.php:156
 msgid "Repeated views past the daily cap"
 msgstr "Повторные просмотры сверх дневного лимита"
+
+#: includes/class-integrations.php:1
+msgid "Aggregated content"
+msgstr "Агрегированный контент"
+
+#: includes/class-integrations.php:1
+msgid "Clicks out"
+msgstr "Переходы на источник"
+
+#: includes/class-integrations.php:1
+msgid "Clicks out count readers who followed an item to the site it came from, recorded from the day this version of Vireo was installed."
+msgstr "Переходы на источник показывают, сколько читателей перешли от записи на сайт, откуда она взята. Данные собираются с того дня, как была установлена эта версия Vireo."
+
+#: includes/class-integrations.php:1
+msgid "Feed source"
+msgstr "Источник ленты"
+
+#: includes/class-integrations.php:1
+msgid "Follow clicks"
+msgstr "Клики по кнопке «Подписаться»"
+
+#: includes/class-integrations.php:1
+msgid "Instagram feeds"
+msgstr "Ленты Instagram"
+
+#: includes/class-integrations.php:1
+msgid "Load more clicks"
+msgstr "Клики по кнопке «Загрузить ещё»"
+
+#: includes/class-integrations.php:1
+msgid "Page with a feed"
+msgstr "Страница с лентой"
+
+#: includes/class-integrations.php:1
+msgid "Posts opened"
+msgstr "Открыто записей"
+
+#: includes/class-integrations.php:1
+msgid "Source #%d"
+msgstr "Источник №%d"
+
+#: includes/class-integrations.php:1
+msgid "Views here"
+msgstr "Просмотры здесь"
+
+#: includes/class-integrations.php:1
+msgid "Views here count visits to items imported as posts."
+msgstr "В «Просмотрах здесь» учитываются посещения записей, импортированных как посты."
+
+#: includes/class-integrations.php:1
+msgid "clicks through to the original articles"
+msgstr "переходов к оригинальным статьям"
+
+#: includes/class-integrations.php:1
+msgid "links followed from a post"
+msgstr "переходов по ссылкам из записи"
+
+#: includes/class-integrations.php:1
+msgid "of all pageviews were imported posts"
+msgstr "всех просмотров приходится на импортированные записи"
+
+#: includes/class-integrations.php:1
+msgid "posts opened"
+msgstr "открыто записей"
+
+#: includes/class-integrations.php:1
+msgid "views of imported posts"
+msgstr "просмотров импортированных записей"

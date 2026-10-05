@@ -4,7 +4,7 @@ Tags: analytics, statistics, privacy, gdpr, google-analytics-alternative
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.8.4
+Stable tag: 0.8.5
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -45,6 +45,7 @@ It's designed to be a drop-in replacement for Jetpack Stats or Google Analytics 
 * Works across a multisite network, with a single view of every site for whoever runs them.
 * Tells you when it stops recording. Analytics fails silently by nature, and a plugin that has stopped counting looks exactly like a quiet week, so this one raises it in Site Health and in the admin rather than leaving you to notice a flat chart weeks later.
 * Per-site "exclude logged-in admins" setting.
+* Works with WP RSS Aggregator and Spotlight. If you aggregate feeds, see which sources your readers click through to; if you show Instagram feeds, see how often visitors open a post, follow a link from it, or press Follow.
 * Available in German, Spanish, French, Italian, Japanese, Dutch, Portuguese, Brazilian Portuguese and Russian.
 
 
@@ -180,6 +181,11 @@ None of these paths send visitor data anywhere. Every one of them pulls data in.
 5. Importing history out of Google Analytics.
 
 == Changelog ==
+
+= 0.8.5 =
+* Added: a card for sites running WP RSS Aggregator. It counts the readers who click an aggregated item through to the original article, per feed source, and, for items imported as posts, the views each source's posts get on your site.
+* Added: a card for sites running Spotlight. It counts how often visitors open an Instagram post from a feed, follow a link from the post, press Follow or Load more, and on which page.
+* Both start counting when Vireo detects the plugin, and can be switched off with the `vireo_track_wpra` and `vireo_track_spotlight` filters.
 
 = 0.8.4 =
 * Fixed: a post ID that matches no post could list one page twice. The tracker sends the post ID from the visitor's browser, so a client can send any number; one that resolves to no post is now ignored and the view counts under the page's address.

@@ -385,6 +385,8 @@ final class Dashboard {
 		$va_ai         = AI_Sources::referrals( $start, $end );
 		$va_ai_crawled = AI_Sources::crawl_requests( $start, $end );
 		$va_ai_rate    = AI_Sources::exchange_rate( (int) $va_ai_crawled, (int) $va_ai['total'] );
+		$va_wpra       = Integrations::wpra_active() ? Integrations::wpra_report( $start, $end ) : null;
+		$va_spotlight  = Integrations::spotlight_active() ? Integrations::spotlight_report( $start, $end ) : null;
 		$va_bot_share  = Bot_Stats::filtered_share( (int) $va_bots['total'], (int) ( $hero['pageviews'] ?? 0 ) );
 
 		// What the pages actually felt like to load, from the people loading

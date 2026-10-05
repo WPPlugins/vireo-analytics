@@ -346,7 +346,17 @@ final class Script_Loader {
 		// skip the Free handler to avoid double-fires.
 		$outbound = ! empty( $settings['auto_event_outbound'] ) && ! $pro_on;
 
-		if ( ! $downloads && ! $forms && ! $mailto && ! $tel && ! $outbound ) {
+		/**
+		 * Listen for clicks on WP RSS Aggregator items and Spotlight feeds.
+		 * On by default whenever the plugin is active, since the dashboard
+		 * cards that read these events have nothing else to show.
+		 *
+		 * @param bool $on
+		 */
+		$wpra      = Integrations::wpra_active() && (bool) apply_filters( 'vireo_track_wpra', true );
+		$spotlight = Integrations::spotlight_active() && (bool) apply_filters( 'vireo_track_spotlight', true );
+
+		if ( ! $downloads && ! $forms && ! $mailto && ! $tel && ! $outbound && ! $wpra && ! $spotlight ) {
 			return null;
 		}
 
@@ -356,6 +366,8 @@ final class Script_Loader {
 			'ml'   => $mailto,
 			'tl'   => $tel,
 			'ob'   => $outbound,
+			'wr'   => $wpra,
+			'sl'   => $spotlight,
 			// File-extension regex surfaced to JS so admins can override via
 			// the vireo_auto_event_download_exts filter without patching JS.
 			'exts' => (string) apply_filters(

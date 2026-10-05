@@ -349,6 +349,10 @@ $toggle_compare_url = add_query_arg(
 		// What the AI assistants took, and what they sent back.
 		include VIREO_DIR . 'templates/dashboard/ai-sources.php';
 
+		// What happened to aggregated items and Instagram feeds on the site.
+		include VIREO_DIR . 'templates/dashboard/wpra.php';
+		include VIREO_DIR . 'templates/dashboard/spotlight.php';
+
 		// What people searched for before they arrived.
 		include VIREO_DIR . 'templates/dashboard/search-console.php';
 

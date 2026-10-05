@@ -242,6 +242,62 @@
 		}, true );
 	}
 
+	// WP RSS Aggregator and Spotlight. Their content sends readers away from
+	// the page (an aggregated item to its original article, an Instagram tile
+	// to the post), so the click is the only trace it leaves here.
+	if ( flags.wr || flags.sl ) {
+		var page = ( location.pathname || '/' ).slice( 0, 100 );
+		document.addEventListener( 'click', function ( e ) {
+			var t = e.target;
+			if ( ! t || ! t.closest ) {
+				return;
+			}
+
+			if ( flags.wr ) {
+				var item = t.closest( '.wpra-item, .feed-item' );
+				var link = item ? t.closest( 'a[href]' ) : null;
+				if ( link ) {
+					var to;
+					try {
+						to = new URL( link.getAttribute( 'href' ) || '', location.href );
+					} catch ( er ) {
+						return;
+					}
+					if ( to.host && to.host !== host ) {
+						// The source's name as WP RSS Aggregator printed it: the
+						// link inside .feed-source, or its text minus the prefix.
+						var src = item.querySelector( '.feed-source' );
+						var name = '';
+						if ( src ) {
+							var srcLink = src.querySelector( 'a' );
+							name = ( srcLink ? srcLink.textContent : src.textContent.replace( /^[^:]{0,30}:\s*/, '' ) ) || '';
+						}
+						fire( 'wpra_click', ( name.trim() || to.host ).slice( 0, 100 ) );
+					}
+					return;
+				}
+			}
+
+			if ( flags.sl ) {
+				// The popup is rendered outside the feed, at the end of <body>.
+				if ( t.closest( '[class*="MediaPopupBox__cta"]' ) ) {
+					fire( 'spotlight_popup_link', page );
+					return;
+				}
+				if ( ! t.closest( '.spotlight-instagram-feed, .spotlight-instagram-app' ) ) {
+					return;
+				}
+				if ( t.closest( '.FollowButton' ) ) {
+					fire( 'spotlight_follow', page );
+				} else if ( t.closest( '.LoadMoreButton' ) ) {
+					fire( 'spotlight_load_more', page );
+				} else if ( t.closest( '.MediaTile__root' ) ) {
+					fire( 'spotlight_post_click', page );
+				}
+			}
+		}, true );
+	}
+
 	if ( flags.fm ) {
 		document.addEventListener( 'submit', function ( e ) {
 			var form = e.target;
