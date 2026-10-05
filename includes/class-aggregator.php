@@ -105,6 +105,9 @@ final class Aggregator {
 	/** @var array<string, int> Increments made this run, written on flush. */
 	private array $load_delta = [];
 
+	/** @var array<int, bool> Post IDs already checked this run. */
+	private array $post_exists = [];
+
 	/** Why the last flush failed, kept so the stall record can say. */
 	private string $last_write_error = '';
 
@@ -798,6 +801,13 @@ final class Aggregator {
 		// before this field existed, and on hosts that don't provide one.
 		$country         = isset( $payload[9] ) ? (string) $payload[9] : '';
 
+		// The post ID comes from the visitor's browser, so a client can send any
+		// number. One that matches no post would be listed as its own page; keep
+		// the path and drop the ID instead.
+		if ( $post_id > 0 && ! $this->post_exists( $post_id ) ) {
+			$post_id = 0;
+		}
+
 		$date          = vireo_bucket_date( $ts );
 		$path          = self::canonicalize_path( $raw_path );
 		$referrer_host = self::canonicalize_referrer( $raw_referrer );
@@ -888,6 +898,14 @@ final class Aggregator {
 	//      server-side visitor_hash (preferred) or a client-provided flag as
 	//      a fallback for legacy buffer lines without a hash.
 	// -----------------------------------------------------------------------
+
+	private function post_exists( int $post_id ): bool {
+		if ( ! isset( $this->post_exists[ $post_id ] ) ) {
+			$this->post_exists[ $post_id ] = null !== get_post( $post_id );
+		}
+
+		return $this->post_exists[ $post_id ];
+	}
 
 	/**
 	 * Count this pageview against the visitor's daily allowance, and say whether
@@ -1275,6 +1293,7 @@ final class Aggregator {
 		$this->vitals_rollup        = [];
 		$this->load                 = [];
 		$this->load_delta           = [];
+		$this->post_exists          = [];
 
 		do_action( 'vireo_reset_rollups' );
 	}
