@@ -300,6 +300,18 @@ final class Installer {
 			) {$charset_collate};"
 		);
 
+		// How many pageviews each visitor has contributed today, overall and per
+		// path, so the aggregator can stop counting one visitor past a daily cap.
+		// dedupe_key is md5 of the scope and visitor hash, like va_visitor_seen.
+		dbDelta(
+			"CREATE TABLE {$wpdb->prefix}va_visitor_load (
+				date date NOT NULL,
+				dedupe_key char(32) NOT NULL,
+				hits int unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY  (date,dedupe_key)
+			) {$charset_collate};"
+		);
+
 		dbDelta(
 			"CREATE TABLE {$wpdb->prefix}va_paths (
 				id int unsigned NOT NULL AUTO_INCREMENT,

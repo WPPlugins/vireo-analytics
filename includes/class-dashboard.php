@@ -531,6 +531,35 @@ final class Dashboard {
 	 *
 	 * @return array{0:string,1:string} [prior_start, prior_end]
 	 */
+	/**
+	 * How much of the previous period to weigh against a range that ends today.
+	 *
+	 * "Last 30 days" includes today, which is only part of a day until midnight,
+	 * while the period it is compared with is 30 whole days. Unscaled, every
+	 * comparison made in the morning reads as a decline. The previous period is
+	 * scaled to the share of the range that has actually elapsed, assuming
+	 * today's traffic is spread evenly; ranges that end before today get 1.
+	 */
+	public static function compare_weight( string $start, string $end ): float {
+		$today = vireo_bucket_date();
+		if ( $end < $today || $start > $today ) {
+			return 1.0;
+		}
+
+		$s = strtotime( $start . ' 00:00:00 UTC' );
+		$e = strtotime( $today . ' 00:00:00 UTC' );
+		if ( ! $s || ! $e || $e < $s ) {
+			return 1.0;
+		}
+		$len = (int) ( ( ( $e - $s ) / DAY_IN_SECONDS ) + 1 );
+
+		$midnight = new \DateTimeImmutable( $today . ' 00:00:00', wp_timezone() );
+		$elapsed  = ( time() - $midnight->getTimestamp() ) / DAY_IN_SECONDS;
+		$elapsed  = max( 0.01, min( 1.0, $elapsed ) );
+
+		return ( $len - 1 + $elapsed ) / $len;
+	}
+
 	public static function compare_range( string $start, string $end ): array {
 		$s = strtotime( $start . ' 00:00:00 UTC' );
 		$e = strtotime( $end . ' 00:00:00 UTC' );
@@ -609,9 +638,10 @@ final class Dashboard {
 			[ $ps, $pe ] = self::compare_range( $start, $end );
 			$prior       = $this->filtered_site_totals( $ps, $pe, $filters );
 			$prior_days  = self::days_between( $ps, $pe );
+			$weight      = self::compare_weight( $start, $end );
 			$result['prior'] = [
-				'pageviews' => (int) ( $prior['pageviews'] ?? 0 ),
-				'visitors'  => (int) ( $prior['visitors'] ?? 0 ),
+				'pageviews' => (int) round( (int) ( $prior['pageviews'] ?? 0 ) * $weight ),
+				'visitors'  => (int) round( (int) ( $prior['visitors'] ?? 0 ) * $weight ),
 				'avg_daily' => $prior_days > 0 ? (int) round( ( (int) ( $prior['pageviews'] ?? 0 ) ) / $prior_days ) : 0,
 			];
 		}
@@ -905,13 +935,16 @@ final class Dashboard {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT s.post_id, p.path,
+				// Grouped by path alone. A path can be recorded both with its post ID
+				// and without one (the front page, for instance, is often seen as
+				// a bare "/"), and grouping by both listed one page twice.
+				'SELECT MAX(s.post_id) AS post_id, p.path,
 				        SUM(s.pageviews) AS pageviews,
 				        SUM(s.visitors)  AS visitors
 				 FROM %i s
 				 JOIN %i p ON p.id = s.path_id
 				 WHERE s.date BETWEEN %s AND %s
-				 GROUP BY s.post_id, p.path
+				 GROUP BY p.path
 				 ORDER BY pageviews DESC
 				 LIMIT %d',
 				$stats,
@@ -929,11 +962,11 @@ final class Dashboard {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
 			$prior_rows  = $wpdb->get_results(
 				$wpdb->prepare(
-					'SELECT s.post_id, p.path, SUM(s.pageviews) AS pageviews
+					'SELECT p.path, SUM(s.pageviews) AS pageviews
 					 FROM %i s
 					 JOIN %i p ON p.id = s.path_id
 					 WHERE s.date BETWEEN %s AND %s
-					 GROUP BY s.post_id, p.path',
+					 GROUP BY p.path',
 					$stats,
 					$paths,
 					$ps,
@@ -942,8 +975,7 @@ final class Dashboard {
 				ARRAY_A
 			);
 			foreach ( (array) $prior_rows as $pr ) {
-				$k = $pr['post_id'] . '|' . $pr['path'];
-				$prior_by_key[ $k ] = (int) $pr['pageviews'];
+				$prior_by_key[ (string) $pr['path'] ] = (int) $pr['pageviews'];
 			}
 		}
 
@@ -965,8 +997,7 @@ final class Dashboard {
 			$delta = null;
 			$prior = null;
 			if ( $with_compare ) {
-				$k     = $post_id . '|' . $path;
-				$prior = (int) ( $prior_by_key[ $k ] ?? 0 );
+				$prior = (int) round( ( $prior_by_key[ $path ] ?? 0 ) * self::compare_weight( $start, $end ) );
 				$delta = $cur - $prior;
 			}
 			$out[] = [

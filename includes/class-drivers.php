@@ -127,8 +127,8 @@ final class Drivers {
 
 		$depth = max( 25, $limit * 5 );
 		$rows  = array_merge(
-			$this->page_movers( $start, $end, $prv_start, $prv_end, $depth ),
-			$this->referrer_movers( $start, $end, $prv_start, $prv_end, $depth, $filters )
+			$this->page_movers( $start, $end, $prv_start, $prv_end, $depth, Dashboard::compare_weight( $start, $end ) ),
+			$this->referrer_movers( $start, $end, $prv_start, $prv_end, $depth, $filters, Dashboard::compare_weight( $start, $end ) )
 		);
 
 		// Pages and referrers are ranked separately, not in one pool. They measure
@@ -174,7 +174,7 @@ final class Drivers {
 	 *
 	 * @return array<int, array{label:string,url:string,kind:string,delta:int}>
 	 */
-	private function page_movers( string $cur_start, string $cur_end, string $prv_start, string $prv_end, int $depth ): array {
+	private function page_movers( string $cur_start, string $cur_end, string $prv_start, string $prv_end, int $depth, float $weight = 1.0 ): array {
 		global $wpdb;
 
 		$stats = $wpdb->prefix . 'va_post_stats';
@@ -185,15 +185,17 @@ final class Drivers {
 			$wpdb->prepare(
 				// The aggregate is wrapped in a derived table: MariaDB will not let
 				// ABS() take an alias that refers to a group function.
+				// Grouped by path alone, so a page recorded both with and without its
+				// post ID (the front page as a bare "/") is one row, not two.
 				"SELECT t.post_id, t.path, t.delta FROM (
-				     SELECT s.post_id,
+				     SELECT MAX(s.post_id) AS post_id,
 				            p.path AS path,
-				            SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END)
-				          - SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END) AS delta
+				            ROUND(SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END)
+				          - SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END) * %f) AS delta
 				     FROM {$stats} s
 				     LEFT JOIN {$paths} p ON p.id = s.path_id
 				     WHERE s.date BETWEEN %s AND %s
-				     GROUP BY s.post_id, p.path
+				     GROUP BY p.path
 				 ) t
 				 WHERE t.delta <> 0
 				 ORDER BY ABS(t.delta) DESC
@@ -202,6 +204,7 @@ final class Drivers {
 				$cur_end,
 				$prv_start,
 				$prv_end,
+				$weight,
 				$prv_start,
 				$cur_end,
 				$depth
@@ -231,14 +234,14 @@ final class Drivers {
 	 *
 	 * @return array<int, array{label:string,url:string,kind:string,delta:int}>
 	 */
-	private function referrer_movers( string $cur_start, string $cur_end, string $prv_start, string $prv_end, int $depth, ?Filters $filters = null ): array {
+	private function referrer_movers( string $cur_start, string $cur_end, string $prv_start, string $prv_end, int $depth, ?Filters $filters = null, float $weight = 1.0 ): array {
 		global $wpdb;
 
 		$stats = $wpdb->prefix . 'va_referrer_stats';
 		$urls  = $wpdb->prefix . 'va_referrer_urls';
 
 		$where = '';
-		$args  = [ $cur_start, $cur_end, $prv_start, $prv_end, $prv_start, $cur_end ];
+		$args  = [ $cur_start, $cur_end, $prv_start, $prv_end, $weight, $prv_start, $cur_end ];
 
 		if ( $filters instanceof Filters && '' !== $filters->source ) {
 			[ $source_where, $source_args ] = $filters->source_where( 'u.url' );
@@ -255,8 +258,8 @@ final class Drivers {
 			$wpdb->prepare(
 				"SELECT t.url, t.delta FROM (
 				     SELECT u.url AS url,
-				            SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END)
-				          - SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END) AS delta
+				            ROUND(SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END)
+				          - SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END) * %f) AS delta
 				     FROM {$stats} s
 				     INNER JOIN {$urls} u ON u.id = s.url_id
 				     WHERE s.date BETWEEN %s AND %s{$where}

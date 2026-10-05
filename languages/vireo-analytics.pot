@@ -15,17 +15,13 @@ msgstr ""
 "X-Generator: WP-CLI 2.12.0\n"
 
 #. Plugin Name of the plugin
-#: vireo-analytics.php includes/class-abilities.php:79
-#: includes/class-dashboard-widget.php:59 includes/class-dashboard.php:189
-#: includes/class-dashboard.php:190 includes/class-health.php:399
+#: vireo-analytics.php includes/class-abilities.php:79 includes/class-dashboard-widget.php:59 includes/class-dashboard.php:189 includes/class-dashboard.php:190 includes/class-health.php:399
 msgid "Vireo Analytics"
 msgstr ""
 
 #. Description of the plugin
 #: vireo-analytics.php
-msgid ""
-"Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent "
-"banners, no third-party tracking."
+msgid "Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking."
 msgstr ""
 
 #: importers/class-burst-importer.php:26
@@ -65,9 +61,7 @@ msgid "Imported %1$s to %2$s"
 msgstr ""
 
 #: importers/class-ga4-importer.php:375
-msgid ""
-"Google refused the request. Check the service account has Viewer access on "
-"this GA4 property."
+msgid "Google refused the request. Check the service account has Viewer access on this GA4 property."
 msgstr ""
 
 #. translators: %d: HTTP status code
@@ -111,8 +105,7 @@ msgid "Jetpack Stats"
 msgstr ""
 
 #. translators: 1: chunk start date, 2: chunk end date
-#: importers/class-jetpack-importer.php:188
-#: importers/class-koko-importer.php:170
+#: importers/class-jetpack-importer.php:188 importers/class-koko-importer.php:170
 #, php-format
 msgid "Importing %1$s — %2$s"
 msgstr ""
@@ -144,27 +137,21 @@ msgid "Unexpected (non-JSON) response from Jetpack Stats API."
 msgstr ""
 
 #: importers/class-jetpack-importer.php:423
-msgid ""
-"Invalid or unauthorized API key. Copy your WordPress.com API key from "
-"Jetpack → Settings → Security → Akismet."
+msgid "Invalid or unauthorized API key. Copy your WordPress.com API key from Jetpack → Settings → Security → Akismet."
 msgstr ""
 
 #: importers/class-jetpack-importer.php:427
-msgid ""
-"Jetpack Stats API is rate-limiting — please wait a minute and try again."
+msgid "Jetpack Stats API is rate-limiting — please wait a minute and try again."
 msgstr ""
 
 #: importers/class-jetpack-importer.php:431
-msgid ""
-"Jetpack Stats API is unavailable right now. Please retry in a few minutes."
+msgid "Jetpack Stats API is unavailable right now. Please retry in a few minutes."
 msgstr ""
 
 #. translators: %d: HTTP status code returned by the Jetpack API.
 #: importers/class-jetpack-importer.php:438
 #, php-format
-msgid ""
-"Jetpack Stats API returned an error (HTTP %d). Check your API key and blog "
-"URI."
+msgid "Jetpack Stats API returned an error (HTTP %d). Check your API key and blog URI."
 msgstr ""
 
 #: importers/class-koko-importer.php:39
@@ -230,9 +217,7 @@ msgid "Imported %1$d of %2$d days from WP Statistics."
 msgstr ""
 
 #: includes/class-abilities.php:80
-msgid ""
-"Read-only site analytics: traffic, pages, referrers, geography, devices, and"
-" events."
+msgid "Read-only site analytics: traffic, pages, referrers, geography, devices, and events."
 msgstr ""
 
 #: includes/class-abilities.php:94
@@ -240,9 +225,7 @@ msgid "Get traffic totals"
 msgstr ""
 
 #: includes/class-abilities.php:95
-msgid ""
-"Total pageviews, unique visitors, and average daily pageviews for a date "
-"range (defaults to the last 30 days)."
+msgid "Total pageviews, unique visitors, and average daily pageviews for a date range (defaults to the last 30 days)."
 msgstr ""
 
 #: includes/class-abilities.php:113
@@ -282,9 +265,7 @@ msgid "Get device breakdown"
 msgstr ""
 
 #: includes/class-abilities.php:154
-msgid ""
-"Visitor breakdown by browser, operating system, and device type for a date "
-"range."
+msgid "Visitor breakdown by browser, operating system, and device type for a date range."
 msgstr ""
 
 #: includes/class-abilities.php:163
@@ -292,9 +273,7 @@ msgid "Get custom events"
 msgstr ""
 
 #: includes/class-abilities.php:164
-msgid ""
-"Top custom events for a date range. Pass a `name` to break a single event "
-"down by value."
+msgid "Top custom events for a date range. Pass a `name` to break a single event down by value."
 msgstr ""
 
 #: includes/class-abilities.php:170
@@ -306,9 +285,7 @@ msgid "Get stats for a post"
 msgstr ""
 
 #: includes/class-abilities.php:181
-msgid ""
-"Lifetime and date-range pageviews/visitors plus a daily series for a single "
-"post or page."
+msgid "Lifetime and date-range pageviews/visitors plus a daily series for a single post or page."
 msgstr ""
 
 #: includes/class-abilities.php:187
@@ -320,18 +297,14 @@ msgid "Get goal completions (Pro)"
 msgstr ""
 
 #: includes/class-abilities.php:201
-msgid ""
-"Conversion goals with completion counts and total value for a date range. "
-"Requires Vireo Analytics Pro."
+msgid "Conversion goals with completion counts and total value for a date range. Requires Vireo Analytics Pro."
 msgstr ""
 
-#: includes/class-abilities.php:381 includes/class-post-detail.php:51
-#: includes/class-rest-api.php:384
+#: includes/class-abilities.php:381 includes/class-post-detail.php:51 includes/class-rest-api.php:384
 msgid "Post not found."
 msgstr ""
 
-#: includes/class-abilities.php:402 includes/class-rest-api.php:411
-#: includes/class-rest-api.php:443
+#: includes/class-abilities.php:402 includes/class-rest-api.php:411 includes/class-rest-api.php:443
 msgid "Goals feature unavailable."
 msgstr ""
 
@@ -358,9 +331,7 @@ msgstr ""
 #. translators: 1: reason, 2: failure count, 3: human-readable duration
 #: includes/class-aggregator.php:398
 #, php-format
-msgid ""
-"%1$s. %2$d attempts have failed over the last %3$s. Visits are still being "
-"written to disk and will be counted once this clears."
+msgid "%1$s. %2$d attempts have failed over the last %3$s. Visits are still being written to disk and will be counted once this clears."
 msgstr ""
 
 #: includes/class-aggregator.php:399 includes/class-health.php:154
@@ -431,16 +402,7 @@ msgstr ""
 msgid "Other bots"
 msgstr ""
 
-#: includes/class-csv-export.php:40 includes/class-import-controller.php:371
-#: includes/class-import-controller.php:391
-#: includes/class-import-controller.php:413
-#: includes/class-import-controller.php:435
-#: includes/class-import-controller.php:463
-#: includes/class-import-controller.php:480
-#: includes/class-import-controller.php:572
-#: includes/class-search-console.php:899 includes/class-settings.php:274
-#: includes/class-settings.php:333 includes/class-settings.php:385
-#: includes/class-settings.php:450
+#: includes/class-csv-export.php:40 includes/class-import-controller.php:371 includes/class-import-controller.php:391 includes/class-import-controller.php:413 includes/class-import-controller.php:435 includes/class-import-controller.php:463 includes/class-import-controller.php:480 includes/class-import-controller.php:572 includes/class-search-console.php:899 includes/class-settings.php:274 includes/class-settings.php:333 includes/class-settings.php:385 includes/class-settings.php:450
 msgid "Forbidden."
 msgstr ""
 
@@ -448,23 +410,19 @@ msgstr ""
 msgid "Failed to open output stream."
 msgstr ""
 
-#: includes/class-dashboard-sections.php:31
-#: templates/dashboard/drivers.php:103
+#: includes/class-dashboard-sections.php:31 templates/dashboard/drivers.php:103
 msgid "What changed"
 msgstr ""
 
-#: includes/class-dashboard-sections.php:36
-#: templates/dashboard/top-pages.php:15
+#: includes/class-dashboard-sections.php:36 templates/dashboard/top-pages.php:15
 msgid "Top pages"
 msgstr ""
 
-#: includes/class-dashboard-sections.php:41
-#: templates/dashboard/top-referrers.php:54
+#: includes/class-dashboard-sections.php:41 templates/dashboard/top-referrers.php:54
 msgid "Top referrers"
 msgstr ""
 
-#: includes/class-dashboard-sections.php:46
-#: templates/dashboard/countries.php:44
+#: includes/class-dashboard-sections.php:46 templates/dashboard/countries.php:44
 msgid "Top countries"
 msgstr ""
 
@@ -492,19 +450,11 @@ msgstr ""
 msgid "Last 14 days"
 msgstr ""
 
-#: includes/class-dashboard-widget.php:116 templates/admin/import-koko.php:34
-#: templates/admin/network-page.php:84 templates/dashboard/chart.php:35
-#: templates/dashboard/chart.php:92 templates/dashboard/hero-stats.php:27
-#: templates/dashboard/post-detail.php:113
-#: templates/dashboard/referrer-detail.php:79 assets/js/world-map.js:173
+#: includes/class-dashboard-widget.php:116 templates/admin/import-koko.php:34 templates/admin/network-page.php:84 templates/dashboard/chart.php:35 templates/dashboard/chart.php:92 templates/dashboard/hero-stats.php:27 templates/dashboard/post-detail.php:113 templates/dashboard/referrer-detail.php:79 assets/js/world-map.js:173
 msgid "Pageviews"
 msgstr ""
 
-#: includes/class-dashboard-widget.php:117 templates/admin/import-koko.php:38
-#: templates/admin/network-page.php:83 templates/dashboard/chart.php:36
-#: templates/dashboard/chart.php:93 templates/dashboard/hero-stats.php:53
-#: templates/dashboard/post-detail.php:114
-#: templates/dashboard/referrer-detail.php:80 assets/js/world-map.js:172
+#: includes/class-dashboard-widget.php:117 templates/admin/import-koko.php:38 templates/admin/network-page.php:83 templates/dashboard/chart.php:36 templates/dashboard/chart.php:93 templates/dashboard/hero-stats.php:53 templates/dashboard/post-detail.php:114 templates/dashboard/referrer-detail.php:80 assets/js/world-map.js:172
 msgid "Visitors"
 msgstr ""
 
@@ -536,9 +486,7 @@ msgstr ""
 msgid "No data yet."
 msgstr ""
 
-#: includes/class-dashboard-widget.php:185
-#: templates/dashboard/referrer-detail.php:114
-#: templates/dashboard/top-pages.php:29
+#: includes/class-dashboard-widget.php:185 templates/dashboard/referrer-detail.php:114 templates/dashboard/top-pages.php:29
 msgid "Home"
 msgstr ""
 
@@ -712,15 +660,11 @@ msgid "%1$s lost %2$s of the mix."
 msgstr ""
 
 #: includes/class-drivers.php:483
-msgid ""
-"No pageviews were recorded yesterday, but this site was busy the week "
-"before. Tracking may have stopped."
+msgid "No pageviews were recorded yesterday, but this site was busy the week before. Tracking may have stopped."
 msgstr ""
 
 #: includes/class-drivers.php:511
-msgid ""
-"Every visitor is being recorded as Unknown. Countries will stay empty until "
-"geo-location is set up."
+msgid "Every visitor is being recorded as Unknown. Countries will stay empty until geo-location is set up."
 msgstr ""
 
 #. translators: 1: percentage increase, 2: the worst-offending path
@@ -732,8 +676,7 @@ msgstr ""
 #. translators: %d: percentage drop, without the minus sign
 #: includes/class-drivers.php:572
 #, php-format
-msgid ""
-"Traffic is down %d%% on the prior period, well beyond normal variation."
+msgid "Traffic is down %d%% on the prior period, well beyond normal variation."
 msgstr ""
 
 #. translators: %d: percentage rise
@@ -753,15 +696,13 @@ msgid "Event not found."
 msgstr ""
 
 #. translators: %s: event name
-#: includes/class-event-detail.php:63 templates/dashboard/event-detail.php:59
-#: templates/dashboard/events.php:55
+#: includes/class-event-detail.php:63 templates/dashboard/event-detail.php:59 templates/dashboard/events.php:55
 #, php-format
 msgid "Event · %s"
 msgstr ""
 
 #: includes/class-geo-lookup.php:134
-msgid ""
-"The uploads directory is not writable, so the database cannot be saved."
+msgid "The uploads directory is not writable, so the database cannot be saved."
 msgstr ""
 
 #. translators: %s: error detail
@@ -787,21 +728,15 @@ msgid "Could not write the database file."
 msgstr ""
 
 #: includes/class-google-auth.php:40
-msgid ""
-"That does not look like a service account key file. It should contain "
-"client_email and private_key."
+msgid "That does not look like a service account key file. It should contain client_email and private_key."
 msgstr ""
 
 #: includes/class-google-auth.php:73
-msgid ""
-"This server is missing the OpenSSL functions needed to authenticate with "
-"Google."
+msgid "This server is missing the OpenSSL functions needed to authenticate with Google."
 msgstr ""
 
 #: includes/class-google-auth.php:100
-msgid ""
-"Could not sign the request with that key. Check the key file was pasted "
-"whole."
+msgid "Could not sign the request with that key. Check the key file was pasted whole."
 msgstr ""
 
 #: includes/class-google-auth.php:129
@@ -813,9 +748,7 @@ msgid "The job that records visits is not scheduled"
 msgstr ""
 
 #: includes/class-health.php:82
-msgid ""
-"Visits are being written to disk but nothing is moving them into your "
-"reports. Deactivating and reactivating the plugin will restore it."
+msgid "Visits are being written to disk but nothing is moving them into your reports. Deactivating and reactivating the plugin will restore it."
 msgstr ""
 
 #: includes/class-health.php:90 includes/class-health.php:95
@@ -823,10 +756,7 @@ msgid "The recording job is scheduled"
 msgstr ""
 
 #: includes/class-health.php:91
-msgid ""
-"WordPress cron is disabled on this site, which is normal on managed hosting:"
-" the host runs it externally instead. Recording depends on that continuing "
-"to run."
+msgid "WordPress cron is disabled on this site, which is normal on managed hosting: the host runs it externally instead. Recording depends on that continuing to run."
 msgstr ""
 
 #: includes/class-health.php:106
@@ -834,9 +764,7 @@ msgid "Visits have not been recorded yet"
 msgstr ""
 
 #: includes/class-health.php:107
-msgid ""
-"This is expected on a new install. If it persists for more than a few "
-"minutes, the recording job is not running."
+msgid "This is expected on a new install. If it persists for more than a few minutes, the recording job is not running."
 msgstr ""
 
 #: includes/class-health.php:117
@@ -846,9 +774,7 @@ msgstr ""
 #. translators: %s: human-readable duration, e.g. "3 hours"
 #: includes/class-health.php:120
 #, php-format
-msgid ""
-"The last successful run was %s ago, and it should run every minute. Anything"
-" since then is still on disk and will be counted once this clears."
+msgid "The last successful run was %s ago, and it should run every minute. Anything since then is still on disk and will be counted once this clears."
 msgstr ""
 
 #: includes/class-health.php:129
@@ -882,12 +808,8 @@ msgstr ""
 #. translators: %d: number of files
 #: includes/class-health.php:184
 #, php-format
-msgid ""
-"%d batch was set aside after repeated database errors. The visits are still "
-"on disk and can be replayed once the cause is fixed."
-msgid_plural ""
-"%d batches were set aside after repeated database errors. The visits are "
-"still on disk and can be replayed once the cause is fixed."
+msgid "%d batch was set aside after repeated database errors. The visits are still on disk and can be replayed once the cause is fixed."
+msgid_plural "%d batches were set aside after repeated database errors. The visits are still on disk and can be replayed once the cause is fixed."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -898,9 +820,7 @@ msgstr ""
 #. translators: 1: size, 2: human-readable duration
 #: includes/class-health.php:215
 #, php-format
-msgid ""
-"%1$s is waiting on disk, the oldest of it from %2$s ago. Visits are being "
-"captured but are not reaching your reports."
+msgid "%1$s is waiting on disk, the oldest of it from %2$s ago. Visits are being captured but are not reaching your reports."
 msgstr ""
 
 #: includes/class-health.php:233
@@ -908,9 +828,7 @@ msgid "The data folder is missing"
 msgstr ""
 
 #: includes/class-health.php:234
-msgid ""
-"Visits cannot be captured at all until it can be created inside wp-"
-"content/uploads."
+msgid "Visits cannot be captured at all until it can be created inside wp-content/uploads."
 msgstr ""
 
 #: includes/class-health.php:243
@@ -918,9 +836,7 @@ msgid "The data folder is not writable"
 msgstr ""
 
 #: includes/class-health.php:244
-msgid ""
-"Visits are being discarded as they arrive. Check the folder permissions "
-"inside wp-content/uploads."
+msgid "Visits are being discarded as they arrive. Check the folder permissions inside wp-content/uploads."
 msgstr ""
 
 #: includes/class-health.php:248
@@ -940,9 +856,7 @@ msgid "No visits recorded yet"
 msgstr ""
 
 #: includes/class-health.php:280
-msgid ""
-"Expected on a new install, or on a site with no traffic since the plugin was"
-" activated."
+msgid "Expected on a new install, or on a site with no traffic since the plugin was activated."
 msgstr ""
 
 #: includes/class-health.php:290
@@ -952,9 +866,7 @@ msgstr ""
 #. translators: %s: date, e.g. "2026-08-07"
 #: includes/class-health.php:293
 #, php-format
-msgid ""
-"The most recent day with any data is %s. On a site with regular traffic this"
-" means recording has stopped."
+msgid "The most recent day with any data is %s. On a site with regular traffic this means recording has stopped."
 msgstr ""
 
 #: includes/class-health.php:302
@@ -971,15 +883,12 @@ msgstr ""
 msgid "Vireo Analytics is recording visits"
 msgstr ""
 
-#: includes/class-health.php:351 includes/class-health.php:370
-#: includes/class-network.php:40 includes/class-network.php:41
+#: includes/class-health.php:351 includes/class-health.php:370 includes/class-network.php:40 includes/class-network.php:41
 msgid "Analytics"
 msgstr ""
 
 #: includes/class-health.php:354
-msgid ""
-"The recording job is scheduled, ran recently, and your reports are up to "
-"date."
+msgid "The recording job is scheduled, ran recently, and your reports are up to date."
 msgstr ""
 
 #: includes/class-health.php:366
@@ -991,16 +900,14 @@ msgid "Vireo Analytics is recording, with something worth checking"
 msgstr ""
 
 #: includes/class-health.php:400
-msgid ""
-"Whether visits are currently being captured and written to the database."
+msgid "Whether visits are currently being captured and written to the database."
 msgstr ""
 
 #: includes/class-import-controller.php:145 templates/admin/import-koko.php:20
 msgid "Import from Koko Analytics"
 msgstr ""
 
-#: includes/class-import-controller.php:146
-#: templates/admin/import-jetpack.php:36
+#: includes/class-import-controller.php:146 templates/admin/import-jetpack.php:36
 msgid "Import from Jetpack Stats"
 msgstr ""
 
@@ -1009,10 +916,7 @@ msgid "Import from Google Analytics"
 msgstr ""
 
 #. translators: %s: name of the analytics plugin being imported from.
-#: includes/class-import-controller.php:158
-#: templates/admin/import-generic.php:22
-#: templates/admin/import-onboarding.php:55
-#: templates/admin/settings-page.php:631
+#: includes/class-import-controller.php:158 templates/admin/import-generic.php:22 templates/admin/import-onboarding.php:55 templates/admin/settings-page.php:631
 #, php-format
 msgid "Import from %s"
 msgstr ""
@@ -1026,13 +930,10 @@ msgid "The saved key has been removed."
 msgstr ""
 
 #: includes/class-import-controller.php:503
-msgid ""
-"That key file could not be read. Paste the whole JSON file, including the "
-"private key."
+msgid "That key file could not be read. Paste the whole JSON file, including the private key."
 msgstr ""
 
-#: includes/class-import-controller.php:508
-#: includes/class-search-console.php:139
+#: includes/class-import-controller.php:508 includes/class-search-console.php:139
 msgid "Paste the service account key file to begin."
 msgstr ""
 
@@ -1047,11 +948,7 @@ msgstr ""
 #. translators: %s: list of date ranges already imported
 #: includes/class-import-controller.php:537
 #, php-format
-msgid ""
-"You have already imported Google Analytics data covering %s. Importing it "
-"again adds those numbers on top of the ones already stored, and that cannot "
-"be undone. Narrow the dates to what is missing, or tick the box to import "
-"anyway."
+msgid "You have already imported Google Analytics data covering %s. Importing it again adds those numbers on top of the ones already stored, and that cannot be undone. Narrow the dates to what is missing, or tick the box to import anyway."
 msgstr ""
 
 #: includes/class-import-controller.php:591
@@ -1071,17 +968,13 @@ msgid "everything available"
 msgstr ""
 
 #: includes/class-insights.php:33
-msgid ""
-"Collecting data. Your first pageviews appear within a minute; trends need a "
-"day to compare against."
+msgid "Collecting data. Your first pageviews appear within a minute; trends need a day to compare against."
 msgstr ""
 
 #. translators: %s: number of pageviews so far
 #: includes/class-insights.php:37
 #, php-format
-msgid ""
-"Collecting data, %s views so far. Trends appear once there is a prior day to"
-" compare against."
+msgid "Collecting data, %s views so far. Trends appear once there is a prior day to compare against."
 msgstr ""
 
 #. translators: 1: headline such as "Pageviews are up 18%.", 2: the top page
@@ -1160,9 +1053,7 @@ msgid "Never purge"
 msgstr ""
 
 #: includes/class-search-console.php:134
-msgid ""
-"Enter the property exactly as Search Console shows it, either a URL or sc-"
-"domain:example.com."
+msgid "Enter the property exactly as Search Console shows it, either a URL or sc-domain:example.com."
 msgstr ""
 
 #: includes/class-search-console.php:225
@@ -1176,15 +1067,11 @@ msgid "Could not store the data for %s. Nothing was lost; run the sync again."
 msgstr ""
 
 #: includes/class-search-console.php:709
-msgid ""
-"Google refused the request. Check the service account has access to this "
-"Search Console property."
+msgid "Google refused the request. Check the service account has access to this Search Console property."
 msgstr ""
 
 #: includes/class-search-console.php:711
-msgid ""
-"Search Console has no property with that address. Copy it exactly as it "
-"appears there."
+msgid "Search Console has no property with that address. Copy it exactly as it appears there."
 msgstr ""
 
 #. translators: %d: HTTP status code
@@ -1214,9 +1101,7 @@ msgid "Vireo Analytics:"
 msgstr ""
 
 #: includes/class-settings.php:265
-msgid ""
-"Geo-location database is missing. Countries will show as unknown until you "
-"install it."
+msgid "Geo-location database is missing. Countries will show as unknown until you install it."
 msgstr ""
 
 #: includes/class-settings.php:266
@@ -1250,9 +1135,7 @@ msgid "Matched via heuristic (e.g. empty UA) rather than the UA regex."
 msgstr ""
 
 #: includes/class-settings.php:491
-msgid ""
-"No bot-UA pattern matched, and no Cloudflare bot signals would fire for a "
-"typical request."
+msgid "No bot-UA pattern matched, and no Cloudflare bot signals would fire for a typical request."
 msgstr ""
 
 #. translators: %s: a duration in seconds, e.g. "2.4"
@@ -1303,33 +1186,27 @@ msgstr ""
 msgid "How much the page moved around while it loaded."
 msgstr ""
 
-#: templates/admin/dashboard-page.php:20
-#: templates/dashboard/event-detail.php:17
+#: templates/admin/dashboard-page.php:20 templates/dashboard/event-detail.php:17
 msgid "Today"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:21
-#: templates/dashboard/event-detail.php:18
+#: templates/admin/dashboard-page.php:21 templates/dashboard/event-detail.php:18
 msgid "Yesterday"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:22
-#: templates/dashboard/event-detail.php:19
+#: templates/admin/dashboard-page.php:22 templates/dashboard/event-detail.php:19
 msgid "Last 7"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:23
-#: templates/dashboard/event-detail.php:20
+#: templates/admin/dashboard-page.php:23 templates/dashboard/event-detail.php:20
 msgid "Last 14"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:24
-#: templates/dashboard/event-detail.php:21
+#: templates/admin/dashboard-page.php:24 templates/dashboard/event-detail.php:21
 msgid "Last 30"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:25
-#: templates/dashboard/event-detail.php:22
+#: templates/admin/dashboard-page.php:25 templates/dashboard/event-detail.php:22
 msgid "Last 90"
 msgstr ""
 
@@ -1347,17 +1224,13 @@ msgstr ""
 
 #. translators: 1: start date, 2: end date
 #. translators: 1: start, 2: end
-#: templates/admin/dashboard-page.php:112
-#: templates/dashboard/event-detail.php:69
+#: templates/admin/dashboard-page.php:112 templates/dashboard/event-detail.php:69
 #, php-format
 msgid "%1$s to %2$s"
 msgstr ""
 
 #: templates/admin/dashboard-page.php:123
-msgid ""
-"This link asked for a view that has expired, so the default range is shown "
-"instead. Dashboard links stop working after about a day. Pick a range below "
-"to carry on."
+msgid "This link asked for a view that has expired, so the default range is shown instead. Dashboard links stop working after about a day. Pick a range below to carry on."
 msgstr ""
 
 #: templates/admin/dashboard-page.php:128
@@ -1368,25 +1241,19 @@ msgstr ""
 msgid "All sources"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:134
-#: templates/dashboard/top-referrers.php:28
+#: templates/admin/dashboard-page.php:134 templates/dashboard/top-referrers.php:28
 msgid "Direct"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:135
-#: templates/dashboard/post-detail.php:227
-#: templates/dashboard/search-console.php:49
-#: templates/dashboard/top-referrers.php:29
+#: templates/admin/dashboard-page.php:135 templates/dashboard/post-detail.php:227 templates/dashboard/search-console.php:49 templates/dashboard/top-referrers.php:29
 msgid "Search"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:136
-#: templates/dashboard/top-referrers.php:30
+#: templates/admin/dashboard-page.php:136 templates/dashboard/top-referrers.php:30
 msgid "Social"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:137
-#: templates/dashboard/top-referrers.php:31
+#: templates/admin/dashboard-page.php:137 templates/dashboard/top-referrers.php:31
 msgid "Referral"
 msgstr ""
 
@@ -1410,8 +1277,7 @@ msgstr ""
 msgid "Source"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:191
-#: templates/admin/dashboard-page.php:249
+#: templates/admin/dashboard-page.php:191 templates/admin/dashboard-page.php:249
 msgid "Apply"
 msgstr ""
 
@@ -1431,8 +1297,7 @@ msgstr ""
 msgid "Clear all"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:218 templates/admin/import-koko.php:43
-#: templates/dashboard/event-detail.php:79
+#: templates/admin/dashboard-page.php:218 templates/admin/import-koko.php:43 templates/dashboard/event-detail.php:79
 msgid "Date range"
 msgstr ""
 
@@ -1444,13 +1309,11 @@ msgstr ""
 msgid "Compare vs prior period"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:246
-#: templates/admin/settings-page.php:717
+#: templates/admin/dashboard-page.php:246 templates/admin/settings-page.php:717
 msgid "Start"
 msgstr ""
 
-#: templates/admin/dashboard-page.php:247
-#: templates/admin/settings-page.php:720
+#: templates/admin/dashboard-page.php:247 templates/admin/settings-page.php:720
 msgid "End"
 msgstr ""
 
@@ -1473,16 +1336,11 @@ msgid "Broken links, custom events, campaigns and site search"
 msgstr ""
 
 #: templates/admin/import-ga4.php:34
-msgid ""
-"This server is missing the OpenSSL functions needed to authenticate with "
-"Google. Ask your host to enable the PHP openssl extension."
+msgid "This server is missing the OpenSSL functions needed to authenticate with Google. Ask your host to enable the PHP openssl extension."
 msgstr ""
 
 #: templates/admin/import-ga4.php:41
-msgid ""
-"Brings across daily pageviews and visitors, your pages, referrers, countries"
-" and devices. Everything is stored in your own database, the same as traffic"
-" recorded from here on."
+msgid "Brings across daily pageviews and visitors, your pages, referrers, countries and devices. Everything is stored in your own database, the same as traffic recorded from here on."
 msgstr ""
 
 #: templates/admin/import-ga4.php:45 templates/admin/settings-page.php:500
@@ -1498,22 +1356,15 @@ msgid "Create a project, or open one you already have."
 msgstr ""
 
 #: templates/admin/import-ga4.php:49
-msgid ""
-"Under APIs and services, enable the Google Analytics Data API. The plain "
-"Analytics API is a different one and will not work."
+msgid "Under APIs and services, enable the Google Analytics Data API. The plain Analytics API is a different one and will not work."
 msgstr ""
 
 #: templates/admin/import-ga4.php:50
-msgid ""
-"Under IAM and admin, then Service accounts, create a service account. Its "
-"address ends in .iam.gserviceaccount.com, and you need that address for the "
-"next part."
+msgid "Under IAM and admin, then Service accounts, create a service account. Its address ends in .iam.gserviceaccount.com, and you need that address for the next part."
 msgstr ""
 
 #: templates/admin/import-ga4.php:51 templates/admin/settings-page.php:506
-msgid ""
-"Open the service account, go to Keys, add a key, and choose JSON. The file "
-"downloads once and Google will not give it to you again."
+msgid "Open the service account, go to Keys, add a key, and choose JSON. The file downloads once and Google will not give it to you again."
 msgstr ""
 
 #: templates/admin/import-ga4.php:53
@@ -1521,23 +1372,15 @@ msgid "In Google Analytics"
 msgstr ""
 
 #: templates/admin/import-ga4.php:55
-msgid ""
-"Open Admin, then Property access management, and add the service account "
-"address with Viewer access. Grant it on the property you want to import, not"
-" on the account."
+msgid "Open Admin, then Property access management, and add the service account address with Viewer access. Grant it on the property you want to import, not on the account."
 msgstr ""
 
 #: templates/admin/import-ga4.php:56
-msgid ""
-"Your property ID is the number under Admin, then Property details. It is "
-"digits only, not the G- measurement ID."
+msgid "Your property ID is the number under Admin, then Property details. It is digits only, not the G- measurement ID."
 msgstr ""
 
 #: templates/admin/import-ga4.php:59
-msgid ""
-"Then open the downloaded file in a text editor and paste all of it, braces "
-"included, into the box below. The key stays in your database and is only "
-"used to ask Google for your own data. It is never sent anywhere else."
+msgid "Then open the downloaded file in a text editor and paste all of it, braces included, into the box below. The key stays in your database and is only used to ask Google for your own data. It is never sent anywhere else."
 msgstr ""
 
 #: templates/admin/import-ga4.php:68 templates/admin/settings-page.php:548
@@ -1567,10 +1410,7 @@ msgid "To"
 msgstr ""
 
 #: templates/admin/import-ga4.php:99
-msgid ""
-"Importing the same dates twice adds the numbers twice, and that cannot be "
-"undone. If a run stops partway, narrow the range to what is missing rather "
-"than starting again from the beginning."
+msgid "Importing the same dates twice adds the numbers twice, and that cannot be undone. If a run stops partway, narrow the range to what is missing rather than starting again from the beginning."
 msgstr ""
 
 #: templates/admin/import-ga4.php:107
@@ -1593,18 +1433,15 @@ msgstr ""
 msgid "Import these dates again anyway, adding to what is already stored."
 msgstr ""
 
-#: templates/admin/import-ga4.php:142 templates/admin/import-generic.php:74
-#: templates/admin/import-jetpack.php:104 templates/admin/import-koko.php:76
+#: templates/admin/import-ga4.php:142 templates/admin/import-generic.php:74 templates/admin/import-jetpack.php:104 templates/admin/import-koko.php:76
 msgid "Start import"
 msgstr ""
 
-#: templates/admin/import-ga4.php:145 templates/admin/import-generic.php:77
-#: templates/admin/import-jetpack.php:107 templates/admin/import-koko.php:79
+#: templates/admin/import-ga4.php:145 templates/admin/import-generic.php:77 templates/admin/import-jetpack.php:107 templates/admin/import-koko.php:79
 msgid "Cancel"
 msgstr ""
 
-#: templates/admin/import-ga4.php:153 templates/admin/import-generic.php:88
-#: templates/admin/import-jetpack.php:118 templates/admin/import-koko.php:90
+#: templates/admin/import-ga4.php:153 templates/admin/import-generic.php:88 templates/admin/import-jetpack.php:118 templates/admin/import-koko.php:90
 msgid "Import progress"
 msgstr ""
 
@@ -1613,22 +1450,16 @@ msgid "Remove the saved key"
 msgstr ""
 
 #: templates/admin/import-ga4.php:172
-msgid ""
-"The key is only needed while importing. Removing it does not affect data "
-"already brought across."
+msgid "The key is only needed while importing. Removing it does not affect data already brought across."
 msgstr ""
 
 #. translators: %s: name of the analytics plugin being imported from.
 #: templates/admin/import-generic.php:34
 #, php-format
-msgid ""
-"No %s data found in this database. The plugin needs to have been installed "
-"on this site and collected some data before there is anything to bring "
-"across."
+msgid "No %s data found in this database. The plugin needs to have been installed on this site and collected some data before there is anything to bring across."
 msgstr ""
 
-#: templates/admin/import-generic.php:42 templates/admin/import-generic.php:80
-#: templates/admin/import-jetpack.php:110 templates/admin/import-koko.php:82
+#: templates/admin/import-generic.php:42 templates/admin/import-generic.php:80 templates/admin/import-jetpack.php:110 templates/admin/import-koko.php:82
 msgid "Back to Overview"
 msgstr ""
 
@@ -1643,28 +1474,21 @@ msgstr ""
 #. translators: %s: name of the analytics plugin being imported from.
 #: templates/admin/import-generic.php:60
 #, php-format
-msgid ""
-"Copies your history from %s into Vireo Analytics. The source data is read "
-"only and is never modified."
+msgid "Copies your history from %s into Vireo Analytics. The source data is read only and is never modified."
 msgstr ""
 
-#: templates/admin/import-generic.php:66 templates/admin/import-jetpack.php:97
-#: templates/admin/import-koko.php:61
+#: templates/admin/import-generic.php:66 templates/admin/import-jetpack.php:97 templates/admin/import-koko.php:61
 msgid "Re-running is additive."
 msgstr ""
 
 #: templates/admin/import-generic.php:67
-msgid ""
-"Running this a second time counts the same history twice. There is no undo, "
-"so only run it once per source."
+msgid "Running this a second time counts the same history twice. There is no undo, so only run it once per source."
 msgstr ""
 
 #. translators: %s: name of the analytics plugin being imported from.
 #: templates/admin/import-generic.php:104
 #, php-format
-msgid ""
-"Import complete. You can deactivate %s whenever you are ready. Vireo "
-"Analytics is tracking on its own now."
+msgid "Import complete. You can deactivate %s whenever you are ready. Vireo Analytics is tracking on its own now."
 msgstr ""
 
 #: templates/admin/import-generic.php:110 templates/admin/import-koko.php:105
@@ -1672,16 +1496,11 @@ msgid "Go to Plugins"
 msgstr ""
 
 #: templates/admin/import-jetpack.php:45
-msgid ""
-"Jetpack plugin is not active on this site. You can still import if you have "
-"a valid WordPress.com API key."
+msgid "Jetpack plugin is not active on this site. You can still import if you have a valid WordPress.com API key."
 msgstr ""
 
 #: templates/admin/import-jetpack.php:52
-msgid ""
-"Pulls daily pageviews and referrers from the Jetpack / WordPress.com stats "
-"API. Country and device data isn't available in this API — Vireo Analytics "
-"will start tracking those from installation onward."
+msgid "Pulls daily pageviews and referrers from the Jetpack / WordPress.com stats API. Country and device data isn't available in this API — Vireo Analytics will start tracking those from installation onward."
 msgstr ""
 
 #: templates/admin/import-jetpack.php:61
@@ -1693,10 +1512,7 @@ msgid "A key is saved for this import — leave blank to reuse it"
 msgstr ""
 
 #: templates/admin/import-jetpack.php:69
-msgid ""
-"Find this under <strong>Jetpack → Settings → Security → Akismet</strong>, or"
-" in your WordPress.com account under <strong>Security → Application "
-"Passwords</strong>."
+msgid "Find this under <strong>Jetpack → Settings → Security → Akismet</strong>, or in your WordPress.com account under <strong>Security → Application Passwords</strong>."
 msgstr ""
 
 #: templates/admin/import-jetpack.php:78
@@ -1716,15 +1532,11 @@ msgid "End date"
 msgstr ""
 
 #: templates/admin/import-jetpack.php:98
-msgid ""
-"Running the import over an overlapping date range will double-count those "
-"days."
+msgid "Running the import over an overlapping date range will double-count those days."
 msgstr ""
 
 #: templates/admin/import-koko.php:24
-msgid ""
-"No Koko Analytics data found in this database. If you just activated Koko "
-"Analytics, let it collect some pageviews first and come back."
+msgid "No Koko Analytics data found in this database. If you just activated Koko Analytics, let it collect some pageviews first and come back."
 msgstr ""
 
 #: templates/admin/import-koko.php:30
@@ -1732,21 +1544,15 @@ msgid "Days of data"
 msgstr ""
 
 #: templates/admin/import-koko.php:51
-msgid ""
-"Koko Analytics Plus data detected — geo + device stats will also be "
-"imported."
+msgid "Koko Analytics Plus data detected — geo + device stats will also be imported."
 msgstr ""
 
 #: templates/admin/import-koko.php:58
-msgid ""
-"Copies Koko's daily rollups into Vireo Analytics's tables. Koko's data is "
-"not modified."
+msgid "Copies Koko's daily rollups into Vireo Analytics's tables. Koko's data is not modified."
 msgstr ""
 
 #: templates/admin/import-koko.php:62
-msgid ""
-"Running the import a second time will double-count — only do it once per "
-"Koko install."
+msgid "Running the import a second time will double-count — only do it once per Koko install."
 msgstr ""
 
 #: templates/admin/import-koko.php:70
@@ -1754,9 +1560,7 @@ msgid "Also import Koko Analytics Plus (geo + device) data"
 msgstr ""
 
 #: templates/admin/import-koko.php:103
-msgid ""
-"Import complete. You can deactivate Koko Analytics from the Plugins screen "
-"when you're ready — Vireo Analytics is now tracking on its own."
+msgid "Import complete. You can deactivate Koko Analytics from the Plugins screen when you're ready — Vireo Analytics is now tracking on its own."
 msgstr ""
 
 #: templates/admin/import-onboarding.php:27
@@ -1770,18 +1574,14 @@ msgstr ""
 #. translators: %d: number of days of Koko Analytics data available to import.
 #: templates/admin/import-onboarding.php:36
 #, php-format
-msgid ""
-"We found Koko Analytics here with %d days of data. Bring it across in one "
-"click, rather than starting at zero."
+msgid "We found Koko Analytics here with %d days of data. Bring it across in one click, rather than starting at zero."
 msgstr ""
 
 #. translators: %s: comma-separated list of analytics plugins found on the
 #. site.
 #: templates/admin/import-onboarding.php:42
 #, php-format
-msgid ""
-"We found %s on this site. Import that history so your numbers do not start "
-"at zero. Your existing data is read only and is never changed."
+msgid "We found %s on this site. Import that history so your numbers do not start at zero. Your existing data is read only and is never changed."
 msgstr ""
 
 #: templates/admin/import-onboarding.php:65
@@ -1807,9 +1607,7 @@ msgstr ""
 #. translators: 1: sites read, 2: sites on the network
 #: templates/admin/network-page.php:53
 #, php-format
-msgid ""
-"This network has more sites than one page can query. Showing the first %1$s "
-"of %2$s."
+msgid "This network has more sites than one page can query. Showing the first %1$s of %2$s."
 msgstr ""
 
 #: templates/admin/network-page.php:63
@@ -1832,9 +1630,7 @@ msgid "Open"
 msgstr ""
 
 #: templates/admin/network-page.php:108
-msgid ""
-"Totals are cached for fifteen minutes, since each one is a separate query "
-"against that site."
+msgid "Totals are cached for fifteen minutes, since each one is a separate query against that site."
 msgstr ""
 
 #: templates/admin/settings-page.php:21
@@ -1872,11 +1668,7 @@ msgid "WordPress handed the test email for %s to your server's mail system."
 msgstr ""
 
 #: templates/admin/settings-page.php:61
-msgid ""
-"If it has not arrived within a few minutes, check your spam folder. If it is"
-" not there either, your host is not delivering mail sent from WordPress, "
-"which affects password resets and every other email the site sends. An SMTP "
-"plugin such as WP Mail SMTP or FluentSMTP usually fixes it."
+msgid "If it has not arrived within a few minutes, check your spam folder. If it is not there either, your host is not delivering mail sent from WordPress, which affects password resets and every other email the site sends. An SMTP plugin such as WP Mail SMTP or FluentSMTP usually fixes it."
 msgstr ""
 
 #. translators: %s: email address the test was sent to.
@@ -1892,9 +1684,7 @@ msgid "The mail system said: %s"
 msgstr ""
 
 #: templates/admin/settings-page.php:83
-msgid ""
-"This is a problem with how the site sends mail, not with the digest. An SMTP"
-" plugin such as WP Mail SMTP or FluentSMTP usually fixes it."
+msgid "This is a problem with how the site sends mail, not with the digest. An SMTP plugin such as WP Mail SMTP or FluentSMTP usually fixes it."
 msgstr ""
 
 #: templates/admin/settings-page.php:86
@@ -1944,8 +1734,7 @@ msgid "Custom (%d days)"
 msgstr ""
 
 #: templates/admin/settings-page.php:162
-msgid ""
-"Rows in daily rollup tables older than this are purged by a daily cron job."
+msgid "Rows in daily rollup tables older than this are purged by a daily cron job."
 msgstr ""
 
 #. translators: 1: disk usage in MB, 2: number of tables.
@@ -1975,10 +1764,7 @@ msgid "(always)"
 msgstr ""
 
 #: templates/admin/settings-page.php:209
-msgid ""
-"Lets someone read the dashboard without making them an administrator. "
-"Changing settings, running imports and everything destructive still needs "
-"full administrator rights."
+msgid "Lets someone read the dashboard without making them an administrator. Changing settings, running imports and everything destructive still needs full administrator rights."
 msgstr ""
 
 #: templates/admin/settings-page.php:215
@@ -1986,9 +1772,7 @@ msgid "Exclusions"
 msgstr ""
 
 #: templates/admin/settings-page.php:216
-msgid ""
-"Skip pageviews from known bots, your own IPs, or internal paths. Bot UAs are"
-" filtered automatically; these rules run on top."
+msgid "Skip pageviews from known bots, your own IPs, or internal paths. Bot UAs are filtered automatically; these rules run on top."
 msgstr ""
 
 #: templates/admin/settings-page.php:219
@@ -2004,9 +1788,7 @@ msgid "Excluded paths"
 msgstr ""
 
 #: templates/admin/settings-page.php:229
-msgid ""
-"One path pattern per line. Use <code>*</code> for any chars except "
-"<code>/</code>, <code>**</code> for any chars."
+msgid "One path pattern per line. Use <code>*</code> for any chars except <code>/</code>, <code>**</code> for any chars."
 msgstr ""
 
 #: templates/admin/settings-page.php:234
@@ -2024,9 +1806,7 @@ msgstr ""
 #. translators: %s: the visitor country code the host reported, e.g. US.
 #: templates/admin/settings-page.php:246
 #, php-format
-msgid ""
-"Your host or CDN already tells us each visitor's country (it reported %s for"
-" this request), so countries resolve automatically. No database needed."
+msgid "Your host or CDN already tells us each visitor's country (it reported %s for this request), so countries resolve automatically. No database needed."
 msgstr ""
 
 #: templates/admin/settings-page.php:252
@@ -2038,9 +1818,7 @@ msgid "Country lookups run against the local database on this server."
 msgstr ""
 
 #: templates/admin/settings-page.php:256
-msgid ""
-"Geolocation by <a href=\"https://db-ip.com\" target=\"_blank\" "
-"rel=\"noopener\">DB-IP</a>."
+msgid "Geolocation by <a href=\"https://db-ip.com\" target=\"_blank\" rel=\"noopener\">DB-IP</a>."
 msgstr ""
 
 #: templates/admin/settings-page.php:262
@@ -2048,9 +1826,7 @@ msgid "Not resolving"
 msgstr ""
 
 #: templates/admin/settings-page.php:263
-msgid ""
-"Every visitor is recorded as unknown until a country source is available. "
-"The one-click database below fixes it."
+msgid "Every visitor is recorded as unknown until a country source is available. The one-click database below fixes it."
 msgstr ""
 
 #: templates/admin/settings-page.php:266
@@ -2058,9 +1834,7 @@ msgid "Download country database"
 msgstr ""
 
 #: templates/admin/settings-page.php:269
-msgid ""
-"Free, no account, installed for you. Data by <a href=\"https://db-ip.com\" "
-"target=\"_blank\" rel=\"noopener\">DB-IP</a> (CC BY 4.0)."
+msgid "Free, no account, installed for you. Data by <a href=\"https://db-ip.com\" target=\"_blank\" rel=\"noopener\">DB-IP</a> (CC BY 4.0)."
 msgstr ""
 
 #: templates/admin/settings-page.php:273
@@ -2068,15 +1842,11 @@ msgid "Prefer MaxMind GeoLite2? (manual)"
 msgstr ""
 
 #: templates/admin/settings-page.php:275
-msgid ""
-"Create a free account at <a "
-"href=\"https://www.maxmind.com/en/geolite2/signup\" target=\"_blank\" "
-"rel=\"noopener\">maxmind.com</a> and generate a license key."
+msgid "Create a free account at <a href=\"https://www.maxmind.com/en/geolite2/signup\" target=\"_blank\" rel=\"noopener\">maxmind.com</a> and generate a license key."
 msgstr ""
 
 #: templates/admin/settings-page.php:276
-msgid ""
-"Download <code>GeoLite2-Country.mmdb</code> (the Country edition is enough)."
+msgid "Download <code>GeoLite2-Country.mmdb</code> (the Country edition is enough)."
 msgstr ""
 
 #. translators: %s: filesystem path.
@@ -2086,9 +1856,7 @@ msgid "Upload it to <code>%s/</code> on this server."
 msgstr ""
 
 #: templates/admin/settings-page.php:284
-msgid ""
-"MaxMind requires an account and prohibits automatic downloads, which is why "
-"it is manual."
+msgid "MaxMind requires an account and prohibits automatic downloads, which is why it is manual."
 msgstr ""
 
 #: templates/admin/settings-page.php:291
@@ -2096,22 +1864,15 @@ msgid "Countries to treat as junk"
 msgstr ""
 
 #: templates/admin/settings-page.php:295
-msgid ""
-"One two-letter country code per line. Traffic from these countries is "
-"discarded instead of counted, the same as an excluded IP. Bots that announce"
-" themselves are already filtered; this is for the traffic that does not."
+msgid "One two-letter country code per line. Traffic from these countries is discarded instead of counted, the same as an excluded IP. Bots that announce themselves are already filtered; this is for the traffic that does not."
 msgstr ""
 
 #: templates/admin/settings-page.php:298
-msgid ""
-"Needs the country to be known, so it requires either a host that resolves it"
-" or the database above."
+msgid "Needs the country to be known, so it requires either a host that resolves it or the database above."
 msgstr ""
 
 #: templates/admin/settings-page.php:301
-msgid ""
-"Excluding a country stops it being counted from now on. It does not remove "
-"what was counted before, so a report covering earlier dates still shows it."
+msgid "Excluding a country stops it being counted from now on. It does not remove what was counted before, so a report covering earlier dates still shows it."
 msgstr ""
 
 #. translators: %s: comma-separated list of two-letter country codes.
@@ -2121,9 +1882,7 @@ msgid "Remove stored data for %s"
 msgstr ""
 
 #: templates/admin/settings-page.php:327
-msgid ""
-"Clears them from the countries report. Pageview and visitor totals keep "
-"those visits, because nothing else records which country a visit came from."
+msgid "Clears them from the countries report. Pageview and visitor totals keep those visits, because nothing else records which country a visit came from."
 msgstr ""
 
 #: templates/admin/settings-page.php:346
@@ -2131,10 +1890,7 @@ msgid "Auto-events"
 msgstr ""
 
 #: templates/admin/settings-page.php:347
-msgid ""
-"Automatically track common interactions without writing custom JS. Each "
-"option enables a delegated listener on the page that fires an event through "
-"the standard pipeline."
+msgid "Automatically track common interactions without writing custom JS. Each option enables a delegated listener on the page that fires an event through the standard pipeline."
 msgstr ""
 
 #: templates/admin/settings-page.php:350
@@ -2170,9 +1926,7 @@ msgid "Record clicks on mailto: links."
 msgstr ""
 
 #: templates/admin/settings-page.php:376
-msgid ""
-"The address is masked (only the @domain part is logged) to avoid storing raw"
-" PII."
+msgid "The address is masked (only the @domain part is logged) to avoid storing raw PII."
 msgstr ""
 
 #: templates/admin/settings-page.php:380
@@ -2192,9 +1946,7 @@ msgid "Record clicks on links to external domains."
 msgstr ""
 
 #: templates/admin/settings-page.php:396
-msgid ""
-"Handled by the Pro Outbound Tracker (dedicated table + richer reporting). "
-"This Free-tier handler is disabled to prevent double-counting."
+msgid "Handled by the Pro Outbound Tracker (dedicated table + richer reporting). This Free-tier handler is disabled to prevent double-counting."
 msgstr ""
 
 #: templates/admin/settings-page.php:398
@@ -2206,9 +1958,7 @@ msgid "Weekly email digest"
 msgstr ""
 
 #: templates/admin/settings-page.php:408
-msgid ""
-"A plain, data-only snapshot of the last seven days: top pages, referrers, "
-"and country mix. No LLM, no external calls."
+msgid "A plain, data-only snapshot of the last seven days: top pages, referrers, and country mix. No LLM, no external calls."
 msgstr ""
 
 #: templates/admin/settings-page.php:411
@@ -2233,8 +1983,7 @@ msgstr ""
 msgid "Day"
 msgstr ""
 
-#: templates/admin/settings-page.php:442 templates/dashboard/chart.php:76
-#: templates/dashboard/chart.php:78
+#: templates/admin/settings-page.php:442 templates/dashboard/chart.php:76 templates/dashboard/chart.php:78
 msgid "Hour"
 msgstr ""
 
@@ -2257,9 +2006,7 @@ msgid "Search Console connected. The first sync runs shortly."
 msgstr ""
 
 #: templates/admin/settings-page.php:485
-msgid ""
-"The last week is in. Older history is loading in the background a couple of "
-"weeks at a time, and should be complete in a few minutes."
+msgid "The last week is in. Older history is loading in the background a couple of weeks at a time, and should be complete in a few minutes."
 msgstr ""
 
 #: templates/admin/settings-page.php:487
@@ -2271,11 +2018,7 @@ msgid "Search Console disconnected."
 msgstr ""
 
 #: templates/admin/settings-page.php:496
-msgid ""
-"Brings in the searches people ran before they arrived. Google strips the "
-"query from the referrer, so this is the only place it exists. Uses the same "
-"kind of service account key as the Analytics importer, with read-only "
-"access."
+msgid "Brings in the searches people ran before they arrived. Google strips the query from the referrer, so this is the only place it exists. Uses the same kind of service account key as the Analytics importer, with read-only access."
 msgstr ""
 
 #: templates/admin/settings-page.php:504
@@ -2283,10 +2026,7 @@ msgid "Under APIs and services, enable the Google Search Console API."
 msgstr ""
 
 #: templates/admin/settings-page.php:505
-msgid ""
-"Under IAM and admin, then Service accounts, create a service account. Its "
-"address ends in .iam.gserviceaccount.com. You need that address for the next"
-" part."
+msgid "Under IAM and admin, then Service accounts, create a service account. Its address ends in .iam.gserviceaccount.com. You need that address for the next part."
 msgstr ""
 
 #: templates/admin/settings-page.php:508
@@ -2294,23 +2034,15 @@ msgid "In Search Console"
 msgstr ""
 
 #: templates/admin/settings-page.php:510
-msgid ""
-"Open Settings, then Users and permissions, and add the service account "
-"address with Restricted access."
+msgid "Open Settings, then Users and permissions, and add the service account address with Restricted access."
 msgstr ""
 
 #: templates/admin/settings-page.php:511
-msgid ""
-"Copy the property exactly as Search Console lists it. A domain property "
-"looks like sc-domain:example.com. A URL-prefix property is the full address "
-"including https:// and any trailing slash. The two are different properties "
-"and the wrong one returns nothing."
+msgid "Copy the property exactly as Search Console lists it. A domain property looks like sc-domain:example.com. A URL-prefix property is the full address including https:// and any trailing slash. The two are different properties and the wrong one returns nothing."
 msgstr ""
 
 #: templates/admin/settings-page.php:513
-msgid ""
-"Then open the downloaded file in a text editor and paste all of it, braces "
-"included, into the box below."
+msgid "Then open the downloaded file in a text editor and paste all of it, braces included, into the box below."
 msgstr ""
 
 #. translators: %s: error message from Google
@@ -2328,8 +2060,7 @@ msgstr ""
 #. translators: %s: service account email address
 #: templates/admin/settings-page.php:557
 #, php-format
-msgid ""
-"Add %s as a user on the property in Search Console, with Restricted access."
+msgid "Add %s as a user on the property in Search Console, with Restricted access."
 msgstr ""
 
 #: templates/admin/settings-page.php:566
@@ -2337,9 +2068,7 @@ msgid "Property"
 msgstr ""
 
 #: templates/admin/settings-page.php:572
-msgid ""
-"Copy it exactly as Search Console shows it. A domain property looks like sc-"
-"domain:example.com."
+msgid "Copy it exactly as Search Console shows it. A domain property looks like sc-domain:example.com."
 msgstr ""
 
 #: templates/admin/settings-page.php:578
@@ -2359,16 +2088,11 @@ msgid "Import data"
 msgstr ""
 
 #: templates/admin/settings-page.php:601
-msgid ""
-"Bring your history into Vireo Analytics. Your source data is never modified."
-" Imported figures are added to what is already stored, so importing the same"
-" dates twice counts them twice."
+msgid "Bring your history into Vireo Analytics. Your source data is never modified. Imported figures are added to what is already stored, so importing the same dates twice counts them twice."
 msgstr ""
 
 #: templates/admin/settings-page.php:642
-msgid ""
-"No data found on this site for these, but the importers are here if you "
-"install one of them or move the data in:"
+msgid "No data found on this site for these, but the importers are here if you install one of them or move the data in:"
 msgstr ""
 
 #: templates/admin/settings-page.php:655
@@ -2376,10 +2100,7 @@ msgid "REST API"
 msgstr ""
 
 #: templates/admin/settings-page.php:657
-msgid ""
-"Read-only endpoints under /wp-json/vireo-analytics/v1. Authenticate with "
-"WordPress Application Passwords or a logged-in session nonce. Requires the "
-"view_vireo_analytics capability."
+msgid "Read-only endpoints under /wp-json/vireo-analytics/v1. Authenticate with WordPress Application Passwords or a logged-in session nonce. Requires the view_vireo_analytics capability."
 msgstr ""
 
 #: templates/admin/settings-page.php:666
@@ -2399,9 +2120,7 @@ msgid "Export CSV"
 msgstr ""
 
 #: templates/admin/settings-page.php:699
-msgid ""
-"Download your analytics as CSV for the last 30 days. Streams directly, so no"
-" external service sees it and nothing leaves your server."
+msgid "Download your analytics as CSV for the last 30 days. Streams directly, so no external service sees it and nothing leaves your server."
 msgstr ""
 
 #: templates/admin/settings-page.php:705
@@ -2441,10 +2160,7 @@ msgid "Bot filter test"
 msgstr ""
 
 #: templates/admin/settings-page.php:737
-msgid ""
-"Paste a User-Agent to see whether Vireo Analytics would filter it as a bot. "
-"Useful when debugging why a visitor (or monitoring tool) isn't showing up in"
-" stats."
+msgid "Paste a User-Agent to see whether Vireo Analytics would filter it as a bot. Useful when debugging why a visitor (or monitoring tool) isn't showing up in stats."
 msgstr ""
 
 #: templates/admin/settings-page.php:742
@@ -2481,8 +2197,7 @@ msgstr ""
 msgid "Top referrer"
 msgstr ""
 
-#: templates/dashboard/404-table.php:44 templates/dashboard/404-table.php:95
-#: templates/dashboard/404-table.php:144
+#: templates/dashboard/404-table.php:44 templates/dashboard/404-table.php:95 templates/dashboard/404-table.php:144
 msgid "Hits"
 msgstr ""
 
@@ -2519,10 +2234,7 @@ msgid "Requests from elsewhere"
 msgstr ""
 
 #: templates/dashboard/404-table.php:137
-msgid ""
-"Nothing on your site links to these. Mostly automated scanners looking for "
-"software you do not run; occasionally a stale link elsewhere worth a "
-"redirect."
+msgid "Nothing on your site links to these. Mostly automated scanners looking for software you do not run; occasionally a stale link elsewhere worth a redirect."
 msgstr ""
 
 #: templates/dashboard/404-table.php:143
@@ -2558,16 +2270,11 @@ msgid "Readers sent"
 msgstr ""
 
 #: templates/dashboard/ai-sources.php:59
-msgid ""
-"No assistant has sent a reader to this site in this period, though their "
-"crawlers have been reading it."
+msgid "No assistant has sent a reader to this site in this period, though their crawlers have been reading it."
 msgstr ""
 
 #: templates/dashboard/ai-sources.php:64
-msgid ""
-"Crawler figures count requests the bot filter held back. Readers sent counts"
-" people who arrived by following a link inside an assistant, which is the "
-"closest thing there is to being recommended by one."
+msgid "Crawler figures count requests the bot filter held back. Readers sent counts people who arrived by following a link inside an assistant, which is the closest thing there is to being recommended by one."
 msgstr ""
 
 #: templates/dashboard/annotations.php:24
@@ -2611,13 +2318,7 @@ msgid "That is %s%% of the requests Vireo saw."
 msgstr ""
 
 #: templates/dashboard/bot-explainer.php:56
-msgid ""
-"None of these reached your visitor or pageview totals. It is also why those "
-"totals sit below what a server-log tool reports: log readers count every "
-"crawler, monitor and scraper as a visit. Crawlers are counted when they ask "
-"WordPress for a page, so on a site with full-page caching the real numbers "
-"are higher than these: a cached page is answered before WordPress runs, and "
-"nothing inside WordPress can see that request."
+msgid "None of these reached your visitor or pageview totals. It is also why those totals sit below what a server-log tool reports: log readers count every crawler, monitor and scraper as a visit. Crawlers are counted when they ask WordPress for a page, so on a site with full-page caching the real numbers are higher than these: a cached page is answered before WordPress runs, and nothing inside WordPress can see that request."
 msgstr ""
 
 #: templates/dashboard/bot-explainer.php:61
@@ -2677,9 +2378,7 @@ msgid "Countries are not being resolved"
 msgstr ""
 
 #: templates/dashboard/countries.php:55
-msgid ""
-"The geo-location database is not installed, so every visitor is recorded as "
-"unknown. Your traffic is still being counted."
+msgid "The geo-location database is not installed, so every visitor is recorded as unknown. Your traffic is still being counted."
 msgstr ""
 
 #: templates/dashboard/countries.php:57
@@ -2748,9 +2447,7 @@ msgstr ""
 msgid "Fix this"
 msgstr ""
 
-#: templates/dashboard/event-detail.php:52
-#: templates/dashboard/post-detail.php:30
-#: templates/dashboard/referrer-detail.php:25
+#: templates/dashboard/event-detail.php:52 templates/dashboard/post-detail.php:30 templates/dashboard/referrer-detail.php:25
 msgid "&larr; Overview"
 msgstr ""
 
@@ -2782,13 +2479,11 @@ msgstr ""
 msgid "Daily counts"
 msgstr ""
 
-#: templates/dashboard/event-detail.php:121
-#: templates/dashboard/event-detail.php:141 templates/dashboard/events.php:67
+#: templates/dashboard/event-detail.php:121 templates/dashboard/event-detail.php:141 templates/dashboard/events.php:67
 msgid "Count"
 msgstr ""
 
-#: templates/dashboard/event-detail.php:122
-#: templates/dashboard/event-detail.php:142 templates/dashboard/events.php:68
+#: templates/dashboard/event-detail.php:122 templates/dashboard/event-detail.php:142 templates/dashboard/events.php:68
 msgid "Unique"
 msgstr ""
 
@@ -2797,8 +2492,7 @@ msgid "No fires in this range"
 msgstr ""
 
 #: templates/dashboard/event-detail.php:130
-msgid ""
-"Event counts for the selected range will plot here as they are recorded."
+msgid "Event counts for the selected range will plot here as they are recorded."
 msgstr ""
 
 #: templates/dashboard/event-detail.php:139
@@ -2830,9 +2524,7 @@ msgid "No events recorded"
 msgstr ""
 
 #: templates/dashboard/events.php:78
-msgid ""
-"Fire events from your site with <code>vireo('event', 'name')</code> and "
-"they'll appear here."
+msgid "Fire events from your site with <code>vireo('event', 'name')</code> and they'll appear here."
 msgstr ""
 
 #: templates/dashboard/hero-stats.php:35
@@ -2848,11 +2540,7 @@ msgid "unique today"
 msgstr ""
 
 #: templates/dashboard/hero-stats.php:49
-msgid ""
-"Someone who visits on more than one day is counted once per day. Visitors "
-"are identified by a hash whose salt is regenerated every night, so the same "
-"person cannot be recognised across days. That is deliberate: it is what lets"
-" Vireo track visitors without cookies and without consent."
+msgid "Someone who visits on more than one day is counted once per day. Visitors are identified by a hash whose salt is regenerated every night, so the same person cannot be recognised across days. That is deliberate: it is what lets Vireo track visitors without cookies and without consent."
 msgstr ""
 
 #: templates/dashboard/hero-stats.php:50
@@ -2894,8 +2582,7 @@ msgid "no traffic yet"
 msgstr ""
 
 #. translators: 1: start date, 2: end date
-#: templates/dashboard/post-detail.php:106
-#: templates/dashboard/referrer-detail.php:72
+#: templates/dashboard/post-detail.php:106 templates/dashboard/referrer-detail.php:72
 #, php-format
 msgid "Daily traffic · %1$s &ndash; %2$s"
 msgstr ""
@@ -2933,9 +2620,7 @@ msgid "Per-post referrer data is being collected"
 msgstr ""
 
 #: templates/dashboard/post-detail.php:166
-msgid ""
-"Referrers per individual post started tracking with a recent update. Data "
-"will appear here as new visitors arrive."
+msgid "Referrers per individual post started tracking with a recent update. Data will appear here as new visitors arrive."
 msgstr ""
 
 #. translators: %s: date when per-post referrer tracking began
@@ -2953,10 +2638,7 @@ msgid "See what people searched for"
 msgstr ""
 
 #: templates/dashboard/post-detail.php:216
-msgid ""
-"Google stopped passing search terms to websites years ago, so no analytics "
-"plugin can read them from a visit. Search Console still has them. Connect it"
-" and this card shows the searches this post appeared for."
+msgid "Google stopped passing search terms to websites years ago, so no analytics plugin can read them from a visit. Search Console still has them. Connect it and this card shows the searches this post appeared for."
 msgstr ""
 
 #: templates/dashboard/post-detail.php:217
@@ -2968,9 +2650,7 @@ msgid "No searches for this post in this range"
 msgstr ""
 
 #: templates/dashboard/post-detail.php:223
-msgid ""
-"Google reports search data about three days late, so the most recent days "
-"are always empty."
+msgid "Google reports search data about three days late, so the most recent days are always empty."
 msgstr ""
 
 #: templates/dashboard/post-detail.php:228
@@ -3012,9 +2692,7 @@ msgid "Top pages in this range"
 msgstr ""
 
 #: templates/dashboard/referrer-detail.php:106
-msgid ""
-"Your site's top pages for the same date range. Per-referrer page breakdown "
-"becomes exact when the schema is extended in v2."
+msgid "Your site's top pages for the same date range. Per-referrer page breakdown becomes exact when the schema is extended in v2."
 msgstr ""
 
 #: templates/dashboard/search-console.php:24
@@ -3054,9 +2732,7 @@ msgid "The page Google most often showed for this search"
 msgstr ""
 
 #: templates/dashboard/search-console.php:77
-msgid ""
-"From Search Console, which reports a few days behind and leaves out rare "
-"searches."
+msgid "From Search Console, which reports a few days behind and leaves out rare searches."
 msgstr ""
 
 #: templates/dashboard/top-pages.php:18
@@ -3072,9 +2748,7 @@ msgid "(unpublished)"
 msgstr ""
 
 #: templates/dashboard/top-referrers.php:35
-msgid ""
-"Visitors who arrived with no referrer: typed the URL, used a bookmark, or "
-"came from an app or email client."
+msgid "Visitors who arrived with no referrer: typed the URL, used a bookmark, or came from an app or email client."
 msgstr ""
 
 #: templates/dashboard/top-referrers.php:36
@@ -3102,10 +2776,7 @@ msgid "Page speed, as your readers got it"
 msgstr ""
 
 #: templates/dashboard/vitals.php:49
-msgid ""
-"Three in four visits did at least this well. Google grades pages on this "
-"line rather than the average, so the slowest quarter of visits counts "
-"against you."
+msgid "Three in four visits did at least this well. Google grades pages on this line rather than the average, so the slowest quarter of visits counts against you."
 msgstr ""
 
 #. translators: %s: formatted number of measured visits
@@ -3136,9 +2807,7 @@ msgstr ""
 #. 4: visitor count.
 #: assets/js/dashboard.js:168
 #, js-format
-msgid ""
-"Daily traffic, %1$s to %2$s. %3$s pageviews, %4$s visitors. Use arrow keys "
-"to step through each day."
+msgid "Daily traffic, %1$s to %2$s. %3$s pageviews, %4$s visitors. Use arrow keys to step through each day."
 msgstr ""
 
 #. translators: 1: date, 2: pageview count, 3: visitor count.
@@ -3188,4 +2857,8 @@ msgstr ""
 
 #: assets/js/settings-page.js:60
 msgid "Network error — try again."
+msgstr ""
+
+#: includes/class-bot-filter.php:156
+msgid "Repeated views past the daily cap"
 msgstr ""

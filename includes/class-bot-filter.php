@@ -153,6 +153,7 @@ final class Bot_Filter {
 			'scripted'   => __( 'Scripts and clients', 'vireo-analytics' ),
 			'archive'    => __( 'Archivers and validators', 'vireo-analytics' ),
 			'prefetch'   => __( 'Prefetch and prerender', 'vireo-analytics' ),
+			'repeat'     => __( 'Repeated views past the daily cap', 'vireo-analytics' ),
 			'other'      => __( 'Other bots', 'vireo-analytics' ),
 		];
 	}

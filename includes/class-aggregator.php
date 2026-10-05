@@ -91,6 +91,20 @@ final class Aggregator {
 	 */
 	private array $seen_cache = [];
 
+	/**
+	 * Pageviews each visitor has contributed per day, overall and per path,
+	 * keyed "date|dedupe_key". Seeded from va_visitor_load the first time a key
+	 * is met in a run and written back on flush, so the cap holds across
+	 * batches. Overlapping runs can each count a few hits past it; the cap is a
+	 * ceiling on runaway clients, not an exact quota.
+	 *
+	 * @var array<string, int>
+	 */
+	private array $load = [];
+
+	/** @var array<string, int> Increments made this run, written on flush. */
+	private array $load_delta = [];
+
 	/** Why the last flush failed, kept so the stall record can say. */
 	private string $last_write_error = '';
 
@@ -804,6 +818,15 @@ final class Aggregator {
 			$country = '' !== $country ? $country : $resolved;
 		}
 
+		// One visitor viewing the same archive page 89 times in a day is a client
+		// stuck in a loop or a crawler that runs scripts, not a reader. Past the
+		// cap the hit is reported as filtered traffic instead of counted.
+		if ( '' !== $visitor_hash && $this->over_daily_cap( $date, $path, $visitor_hash ) ) {
+			$bucket = $this->bot_rollup[ $date ]['repeat'] ??= (object) [ 'hits' => 0 ];
+			$bucket->hits++;
+			return;
+		}
+
 		$this->apply_site_totals( $date, $visitor_hash, $new_visitor );
 		$this->apply_post_totals( $date, $path, $post_id, $visitor_hash, $unique_pageview );
 		$this->apply_hour_totals( $date, vireo_bucket_hour( $ts ), $visitor_hash, $new_visitor );
@@ -865,6 +888,90 @@ final class Aggregator {
 	//      server-side visitor_hash (preferred) or a client-provided flag as
 	//      a fallback for legacy buffer lines without a hash.
 	// -----------------------------------------------------------------------
+
+	/**
+	 * Count this pageview against the visitor's daily allowance, and say whether
+	 * it is past the cap: too many views of one path, or too many in total.
+	 */
+	private function over_daily_cap( string $date, string $path, string $visitor_hash ): bool {
+		/**
+		 * Most pageviews one visitor can add to the counts in a day.
+		 *
+		 * @param int $cap Default 50. Zero or less disables the cap.
+		 */
+		$day_cap = (int) apply_filters( 'vireo_visitor_daily_cap', 50 );
+		/**
+		 * Most views of a single path one visitor can add in a day.
+		 *
+		 * @param int $cap Default 5. Zero or less disables the cap.
+		 */
+		$path_cap = (int) apply_filters( 'vireo_visitor_path_cap', 5 );
+
+		// Until the schema upgrade has created the table (it runs on the next
+		// admin or CLI request), count everything rather than fail the flush.
+		if ( ! self::table_ready( $GLOBALS['wpdb']->prefix . 'va_visitor_load' ) ) {
+			return false;
+		}
+
+		$day_key  = md5( 'load|' . $visitor_hash );
+		$path_key = md5( 'load|' . $path . '|' . $visitor_hash );
+
+		$day  = $this->load_count( $date, $day_key );
+		$seen = $this->load_count( $date, $path_key );
+
+		if ( ( $day_cap > 0 && $day >= $day_cap ) || ( $path_cap > 0 && $seen >= $path_cap ) ) {
+			return true;
+		}
+
+		foreach ( [ $day_key, $path_key ] as $key ) {
+			$this->load[ $date . '|' . $key ]++;
+			$this->load_delta[ $date . '|' . $key ] = ( $this->load_delta[ $date . '|' . $key ] ?? 0 ) + 1;
+		}
+
+		return false;
+	}
+
+	private function load_count( string $date, string $key ): int {
+		global $wpdb;
+
+		$cache_key = $date . '|' . $key;
+		if ( ! isset( $this->load[ $cache_key ] ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- counter state, seeded once per key per run
+			$this->load[ $cache_key ] = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT hits FROM %i WHERE date = %s AND dedupe_key = %s',
+					$wpdb->prefix . 'va_visitor_load',
+					$date,
+					$key
+				)
+			);
+		}
+
+		return $this->load[ $cache_key ];
+	}
+
+	private function write_visitor_load(): void {
+		global $wpdb;
+
+		if ( [] === $this->load_delta ) {
+			return;
+		}
+
+		foreach ( $this->load_delta as $cache_key => $increment ) {
+			[ $date, $key ] = explode( '|', $cache_key, 2 );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator writes, cache not applicable
+			$wpdb->query(
+				$wpdb->prepare(
+					'INSERT INTO %i (date, dedupe_key, hits) VALUES (%s, %s, %d)
+					 ON DUPLICATE KEY UPDATE hits = hits + VALUES(hits)',
+					$wpdb->prefix . 'va_visitor_load',
+					$date,
+					$key,
+					(int) $increment
+				)
+			);
+		}
+	}
 
 	/**
 	 * Has this visitor already been counted for this date and dimension?
@@ -1114,6 +1221,7 @@ final class Aggregator {
 				'write_post_referrer_rollup',
 				'write_bot_rollup',
 				'write_vitals_rollup',
+				'write_visitor_load',
 			] as $writer
 		) {
 			$wpdb->last_error = '';
@@ -1165,6 +1273,8 @@ final class Aggregator {
 		$this->hour_rollup          = [];
 		$this->post_referrer_rollup = [];
 		$this->vitals_rollup        = [];
+		$this->load                 = [];
+		$this->load_delta           = [];
 
 		do_action( 'vireo_reset_rollups' );
 	}

@@ -113,15 +113,19 @@ final class Retention {
 	private function purge_visitor_seen(): void {
 		global $wpdb;
 
-		$table = $wpdb->prefix . 'va_visitor_seen';
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
-		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
-			return;
-		}
-
 		$cutoff = gmdate( 'Y-m-d', time() - ( self::VISITOR_SEEN_DAYS * DAY_IN_SECONDS ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- destructive write; no caching applies
-		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE date < %s', $table, $cutoff ) );
+
+		// va_visitor_load holds per-visitor daily counts for the cap and ages out
+		// on the same schedule.
+		foreach ( [ 'va_visitor_seen', 'va_visitor_load' ] as $name ) {
+			$table = $wpdb->prefix . $name;
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
+			if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
+				continue;
+			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- destructive write; no caching applies
+			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE date < %s', $table, $cutoff ) );
+		}
 	}
 
 	/**
