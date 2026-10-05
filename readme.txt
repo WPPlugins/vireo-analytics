@@ -4,7 +4,7 @@ Tags: analytics, statistics, privacy, gdpr, google-analytics-alternative
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.8.6
+Stable tag: 0.8.7
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -182,6 +182,9 @@ None of these paths send visitor data anywhere. Every one of them pulls data in.
 
 == Changelog ==
 
+= 0.8.7 =
+* Fixed: sites on WP Engine recorded no visitors. WP Engine's network sends a `Cf-Verified-Bot: false` header with every request, and Vireo treated any value in that header as a verified bot. It now counts as a bot only when the value is `true`.
+
 = 0.8.6 =
 * Changed: Vireo Analytics is now developed and supported by RebelCode, the team behind WP RSS Aggregator and Spotlight.
 
@@ -289,6 +292,9 @@ This release fixes a fault that could stop a site recording, and answers several
 Older versions are in [changelog.txt](https://plugins.trac.wordpress.org/browser/vireo-analytics/trunk/changelog.txt), which also ships with the plugin.
 
 == Upgrade Notice ==
+
+= 0.8.7 =
+Fixes sites on WP Engine recording no visitors. Update if your site is hosted there.
 
 = 0.2.2 =
 Performance fix from the plugin review: the tracker's rate limiter no longer writes to the options table on sites without a persistent object cache.

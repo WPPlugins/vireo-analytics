@@ -2,6 +2,9 @@
 
 The full history of Vireo Analytics. The plugin's readme lists the most recent versions.
 
+= 0.8.7 =
+* Fixed: sites on WP Engine recorded no visitors. WP Engine's network sends a `Cf-Verified-Bot: false` header with every request, and Vireo treated any value in that header as a verified bot. It now counts as a bot only when the value is `true`.
+
 = 0.8.6 =
 * Changed: Vireo Analytics is now developed and supported by RebelCode, the team behind WP RSS Aggregator and Spotlight.
 

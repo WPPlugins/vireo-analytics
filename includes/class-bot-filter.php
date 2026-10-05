@@ -62,7 +62,11 @@ final class Bot_Filter {
 	public static function classify( string $ua, ?array $headers = null ): string {
 		$headers = $headers ?? $_SERVER;
 
-		if ( ! empty( $headers['HTTP_CF_MITIGATED'] ) || ! empty( $headers['HTTP_CF_VERIFIED_BOT'] ) ) {
+		// Cf-Verified-Bot carries a value, not a presence flag: WP Engine's edge
+		// sends `false` on every human request, so testing it for emptiness
+		// filtered every visitor on those sites.
+		$verified_bot = strtolower( trim( (string) ( $headers['HTTP_CF_VERIFIED_BOT'] ?? '' ) ) );
+		if ( ! empty( $headers['HTTP_CF_MITIGATED'] ) || 'true' === $verified_bot ) {
 			return 'other';
 		}
 		if ( isset( $headers['HTTP_CF_THREAT_SCORE'] ) && (int) $headers['HTTP_CF_THREAT_SCORE'] >= 50 ) {
