@@ -107,25 +107,7 @@ $property_val = $saved['property_id'] ?? '';
 					<p><strong><?php esc_html_e( 'Already imported', 'vireo-analytics' ); ?></strong></p>
 					<ul>
 						<?php foreach ( array_slice( $va_ga4_history, 0, 5 ) as $va_ga4_run ) : ?>
-							<li>
-								<?php
-								if ( '' !== $va_ga4_run['start'] && '' !== $va_ga4_run['end'] ) {
-									printf(
-										/* translators: 1: start date, 2: end date, 3: how long ago the import ran */
-										esc_html__( '%1$s to %2$s, imported %3$s ago', 'vireo-analytics' ),
-										esc_html( $va_ga4_run['start'] ),
-										esc_html( $va_ga4_run['end'] ),
-										esc_html( human_time_diff( $va_ga4_run['at'] ) )
-									);
-								} else {
-									printf(
-										/* translators: %s: how long ago the import ran */
-										esc_html__( 'Imported %s ago', 'vireo-analytics' ),
-										esc_html( human_time_diff( $va_ga4_run['at'] ) )
-									);
-								}
-								?>
-							</li>
+							<li><?php echo esc_html( \VireoAnalytics\Import_History::summary( $va_ga4_run ) ); ?></li>
 						<?php endforeach; ?>
 					</ul>
 					<p>

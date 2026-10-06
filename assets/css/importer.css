@@ -191,6 +191,75 @@
 	margin: 0 0 12px;
 }
 
+/* ---- Already imported ------------------------------------------------- */
+
+/* `hidden` has to win over the display rules on .button and the summary grid.
+   It didn't, so the Cancel button sat on screen before any run had started,
+   and the record count stayed up after the run had finished. */
+.va-import [hidden] {
+	display: none !important;
+}
+
+/* A finished import has to look finished. The page used to show the same
+   warning and "Start import" button after a run as before it. */
+.va-import-done {
+	padding: 18px 20px;
+	background: #ecfdf5;
+	border: 1px solid #a7f3d0;
+	border-radius: 8px;
+	color: #065f46;
+}
+.va-import-done p {
+	margin: 0 0 8px;
+}
+.va-import-done .description {
+	color: #065f46;
+	opacity: 0.85;
+}
+.va-import-done .va-import-actions {
+	margin-top: 14px;
+}
+.va-import-done-title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 15px;
+	font-weight: 600;
+}
+.va-import-done-mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: #2b7a64;
+	color: #fff;
+	font-size: 13px;
+}
+.va-import-again {
+	margin: 20px 0 0;
+	padding: 12px 16px;
+	border: 1px solid rgba( 15, 23, 42, 0.1 );
+	border-radius: 8px;
+}
+.va-import-again summary {
+	cursor: pointer;
+	color: #475569;
+}
+.va-import-again[open] summary {
+	margin-bottom: 8px;
+}
+.va-import-again .va-import-checkbox {
+	margin-bottom: 0;
+}
+.va-import-again .va-import-actions {
+	margin-top: 12px;
+}
+.va-import-footer .va-import-actions {
+	margin-top: 0;
+}
+
 /* ---- Onboarding banner (shown on Overview) ---------------------------- */
 
 .va-onboarding {

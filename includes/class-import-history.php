@@ -25,7 +25,12 @@ final class Import_History {
 	private const MAX_ENTRIES = 100;
 
 	/**
-	 * @return array<int,array{source:string,start:string,end:string,at:int,user:int}>
+	 * `start`/`end` are the range that was asked for, empty when the importer
+	 * takes everything. `first`/`last`, `days` and `pageviews` are what was
+	 * actually written. Entries recorded by earlier versions have none of those, and
+	 * read as zero and empty.
+	 *
+	 * @return array<int,array{source:string,start:string,end:string,at:int,user:int,first:string,last:string,days:int,pageviews:int}>
 	 */
 	public static function all( string $source = '' ): array {
 		$rows = get_option( self::OPTION, [] );
@@ -40,11 +45,15 @@ final class Import_History {
 				continue;
 			}
 			$out[] = [
-				'source' => (string) $row['source'],
-				'start'  => (string) ( $row['start'] ?? '' ),
-				'end'    => (string) ( $row['end'] ?? '' ),
-				'at'     => (int) ( $row['at'] ?? 0 ),
-				'user'   => (int) ( $row['user'] ?? 0 ),
+				'source'    => (string) $row['source'],
+				'start'     => (string) ( $row['start'] ?? '' ),
+				'end'       => (string) ( $row['end'] ?? '' ),
+				'at'        => (int) ( $row['at'] ?? 0 ),
+				'user'      => (int) ( $row['user'] ?? 0 ),
+				'first'     => (string) ( $row['first'] ?? '' ),
+				'last'      => (string) ( $row['last'] ?? '' ),
+				'days'      => (int) ( $row['days'] ?? 0 ),
+				'pageviews' => (int) ( $row['pageviews'] ?? 0 ),
 			];
 		}
 
@@ -53,7 +62,15 @@ final class Import_History {
 		return $out;
 	}
 
-	public static function record( string $source, string $start, string $end ): void {
+	/** The most recent import from a source, or null when there has been none. */
+	public static function latest( string $source ): ?array {
+		return self::all( $source )[0] ?? null;
+	}
+
+	/**
+	 * @param array{first?:string,last?:string,days?:int,pageviews?:int} $written What the run wrote.
+	 */
+	public static function record( string $source, string $start, string $end, array $written = [] ): void {
 		if ( '' === $source ) {
 			return;
 		}
@@ -64,11 +81,15 @@ final class Import_History {
 		array_unshift(
 			$rows,
 			[
-				'source' => $source,
-				'start'  => $start,
-				'end'    => $end,
-				'at'     => time(),
-				'user'   => get_current_user_id(),
+				'source'    => $source,
+				'start'     => $start,
+				'end'       => $end,
+				'at'        => time(),
+				'user'      => get_current_user_id(),
+				'first'     => (string) ( $written['first'] ?? '' ),
+				'last'      => (string) ( $written['last'] ?? '' ),
+				'days'      => (int) ( $written['days'] ?? 0 ),
+				'pageviews' => (int) ( $written['pageviews'] ?? 0 ),
 			]
 		);
 
@@ -99,6 +120,48 @@ final class Import_History {
 		}
 
 		return $hits;
+	}
+
+	/**
+	 * One sentence saying when a run happened and what it brought in.
+	 *
+	 * @param array{at:int,start:string,end:string,first:string,last:string,days:int,pageviews:int} $run
+	 */
+	public static function summary( array $run ): string {
+		$on = wp_date( (string) get_option( 'date_format', 'F j, Y' ), $run['at'] );
+		$at = wp_date( (string) get_option( 'time_format', 'g:i a' ), $run['at'] );
+
+		if ( $run['days'] > 0 && '' !== $run['first'] ) {
+			return sprintf(
+				/* translators: 1: date, 2: time, 3: number of days, 4: first day, 5: last day, 6: number of pageviews */
+				_n(
+					'Imported on %1$s at %2$s: %3$s day of history, %4$s to %5$s, %6$s pageviews.',
+					'Imported on %1$s at %2$s: %3$s days of history, %4$s to %5$s, %6$s pageviews.',
+					$run['days'],
+					'vireo-analytics'
+				),
+				$on,
+				$at,
+				number_format_i18n( $run['days'] ),
+				$run['first'],
+				$run['last'],
+				number_format_i18n( $run['pageviews'] )
+			);
+		}
+
+		if ( '' !== $run['start'] && '' !== $run['end'] ) {
+			return sprintf(
+				/* translators: 1: date, 2: time, 3: first day of the range, 4: last day of the range */
+				__( 'Imported on %1$s at %2$s, covering %3$s to %4$s.', 'vireo-analytics' ),
+				$on,
+				$at,
+				$run['start'],
+				$run['end']
+			);
+		}
+
+		/* translators: 1: date, 2: time */
+		return sprintf( __( 'Imported on %1$s at %2$s.', 'vireo-analytics' ), $on, $at );
 	}
 
 	/**

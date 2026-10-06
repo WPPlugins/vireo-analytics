@@ -78,11 +78,28 @@
 		if ( el ) el.hidden = false;
 	}
 
+	// Once a run finishes, the warning and the start button describe a step
+	// that is over. Leaving them up read as "it didn't work, try again".
+	function hideBefore() {
+		var els = document.querySelectorAll( '[data-va-import-before]' );
+		for ( var i = 0; i < els.length; i++ ) {
+			els[ i ].hidden = true;
+		}
+	}
+
+	// A source that has already been imported only offers a second run behind
+	// a checkbox, and the button stays off until it is ticked.
+	function confirmBox( cfg ) {
+		var form = byId( cfg.formId );
+		return form ? form.querySelector( '[data-va-import-confirm]' ) : null;
+	}
+
 	function setRunning( cfg, isRunning ) {
 		var start = byId( cfg.startBtnId );
 		var cancel = byId( cfg.cancelBtnId );
 		var progress = byId( cfg.progressId );
-		if ( start ) start.disabled = isRunning;
+		var confirm = confirmBox( cfg );
+		if ( start ) start.disabled = isRunning || ( confirm && ! confirm.checked );
 		if ( cancel ) {
 			cancel.hidden = ! isRunning;
 			cancel.disabled = false;
@@ -136,7 +153,6 @@
 
 		var params = collectFormParams( cfg );
 		var offset = 0;
-		var processedTotal = 0;
 		var cancelled = false;
 		var abortCtl = typeof AbortController !== 'undefined' ? new AbortController() : null;
 
@@ -174,14 +190,18 @@
 						throw new Error( data.error );
 					}
 
-					processedTotal += ( data.processed | 0 );
 					setProgress( cfg, data.next_offset || 0, data.total || 1, data.label || '' );
 
 					if ( data.done ) {
 						setRunning( cfg, false );
 						setProgress( cfg, data.total || 1, data.total || 1, data.label || '' );
-						showResult( cfg, 'ok',
-							window.vireoImport.i18n.complete + ' (' + processedTotal + ' rows)'
+						// `processed` is a running offset for most importers, so
+						// adding it up overstated the rows. The server says what
+						// was actually written.
+						hideBefore();
+						showResult( cfg, 'ok', data.summary
+							? window.vireoImport.i18n.complete + ' ' + data.summary
+							: window.vireoImport.i18n.complete
 						);
 						showFooter( cfg );
 						return;
@@ -211,6 +231,13 @@
 
 		var form = byId( cfg.formId );
 		var startBtn = byId( cfg.startBtnId );
+		var confirm = confirmBox( cfg );
+
+		if ( confirm && startBtn ) {
+			confirm.addEventListener( 'change', function () {
+				startBtn.disabled = ! confirm.checked;
+			} );
+		}
 
 		if ( cfg.serverSubmit ) {
 			// Jetpack: form posts to admin-post.php. No JS override needed.

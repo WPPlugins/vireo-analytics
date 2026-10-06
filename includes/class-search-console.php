@@ -878,15 +878,7 @@ final class Search_Console {
 			set_transient( self::flash_key(), $message, 60 );
 		}
 
-		wp_safe_redirect(
-			add_query_arg(
-				[
-					'page'      => 'vireo-analytics-settings',
-					'vireo_gsc' => $notice,
-				],
-				admin_url( 'admin.php' )
-			) . '#vireo-gsc'
-		);
+		wp_safe_redirect( Settings::url( 'integrations', [ 'vireo_gsc' => $notice ] ) . '#vireo-gsc' );
 		exit;
 	}
 

@@ -33,6 +33,22 @@ abstract class Importer_Base {
 	 * headroom for long paths/URLs. */
 	protected const MAX_BULK_ROWS = 500;
 
+	/**
+	 * What this request wrote, so a finished import can say what it brought
+	 * in. `processed` can't: most importers report it as a running offset, so
+	 * summing it across chunks overstated the total.
+	 *
+	 * @var array{first:string,last:string,days:int,pageviews:int}
+	 */
+	private array $written = [ 'first' => '', 'last' => '', 'days' => 0, 'pageviews' => 0 ];
+
+	/**
+	 * @return array{first:string,last:string,days:int,pageviews:int}
+	 */
+	public function written(): array {
+		return $this->written;
+	}
+
 	abstract public function slug(): string;
 
 	abstract public function name(): string;
@@ -79,6 +95,15 @@ abstract class Importer_Base {
 			)
 		);
 		$this->assert_no_db_error();
+
+		if ( '' === $this->written['first'] || $date < $this->written['first'] ) {
+			$this->written['first'] = $date;
+		}
+		if ( $date > $this->written['last'] ) {
+			$this->written['last'] = $date;
+		}
+		++$this->written['days'];
+		$this->written['pageviews'] += max( 0, $pageviews );
 	}
 
 	/**

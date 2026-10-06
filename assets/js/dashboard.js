@@ -819,6 +819,10 @@
 
 		wireTechTabs(root);
 
+		// A range or filter change swaps the tab bar out with everything else,
+		// so the fresh one is wired here.
+		if (window.vireoTabs) window.vireoTabs.wire(root);
+
 		wireNavigation(root);
 		wireCustomPanel(root);
 		wireFilterBar(root);

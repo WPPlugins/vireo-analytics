@@ -30,6 +30,12 @@ $presets = [
 
 $base_url = admin_url( 'admin.php?page=vireo-analytics' );
 
+// The tab rides along on every link that changes the range or filters, so
+// switching from Last 30 to Last 90 on the Search tab stays on the Search tab.
+// admin-tabs.js keeps these links current when the tab changes in place.
+$va_tab      = Dashboard::requested_tab();
+$va_tab_args = Dashboard::DEFAULT_TAB === $va_tab ? [] : [ 'tab' => $va_tab ];
+
 // Nonce stamped onto every internal filter link so Dashboard honors the
 // read-only view params (date range, compare, segments). See
 // Dashboard::request_is_trusted().
@@ -40,7 +46,7 @@ $view_nonce = Dashboard::view_nonce();
 $filter_args = ( isset( $va_filters ) && $va_filters instanceof Filters ) ? $va_filters->to_query_args() : [];
 $chart_mode  = isset( $va_chart_mode ) ? (string) $va_chart_mode : 'day';
 
-$build_preset_url = static function ( string $key ) use ( $compare, $filter_args, $chart_mode, $view_nonce ): string {
+$build_preset_url = static function ( string $key ) use ( $compare, $filter_args, $chart_mode, $view_nonce, $va_tab_args ): string {
 	$args = [ 'page' => 'vireo-analytics', 'period' => $key, '_vrn' => $view_nonce ];
 	if ( $compare ) {
 		$args['compare'] = 1;
@@ -48,12 +54,12 @@ $build_preset_url = static function ( string $key ) use ( $compare, $filter_args
 	if ( 'hour' === $chart_mode ) {
 		$args['chart_mode'] = 'hour';
 	}
-	return add_query_arg( array_merge( $args, $filter_args ), admin_url( 'admin.php' ) );
+	return add_query_arg( array_merge( $args, $filter_args, $va_tab_args ), admin_url( 'admin.php' ) );
 };
 
 // Build filter-chip URLs. Each chip's link toggles that dimension while
 // keeping everything else stable.
-$build_filter_url = static function ( array $overrides ) use ( $preset, $start, $end, $compare, $filter_args, $chart_mode, $view_nonce ): string {
+$build_filter_url = static function ( array $overrides ) use ( $preset, $start, $end, $compare, $filter_args, $chart_mode, $view_nonce, $va_tab_args ): string {
 	$base = [ 'page' => 'vireo-analytics', '_vrn' => $view_nonce ];
 	if ( 'custom' === $preset ) {
 		$base['period']     = 'custom';
@@ -69,7 +75,7 @@ $build_filter_url = static function ( array $overrides ) use ( $preset, $start, 
 		$base['chart_mode'] = 'hour';
 	}
 	// Merge overrides — use null to clear a param.
-	$merged = array_merge( $base, $filter_args, $overrides );
+	$merged = array_merge( $base, $filter_args, $va_tab_args, $overrides );
 	foreach ( $merged as $k => $v ) {
 		if ( null === $v || '' === $v ) {
 			unset( $merged[ $k ] );
@@ -91,7 +97,7 @@ $toggle_compare_url = add_query_arg(
 		// back to the on-by-default in Dashboard::compare_enabled(), which left
 		// the checkbox unable to uncheck itself.
 		'compare'    => $compare ? '0' : '1',
-	],
+	] + $va_tab_args,
 	admin_url( 'admin.php' )
 );
 ?>
@@ -158,6 +164,7 @@ $toggle_compare_url = add_query_arg(
 			<?php endif; ?>
 			<?php if ( $compare ) : ?><input type="hidden" name="compare" value="1" /><?php endif; ?>
 			<?php if ( 'hour' === $chart_mode ) : ?><input type="hidden" name="chart_mode" value="hour" /><?php endif; ?>
+			<input type="hidden" name="tab" value="<?php echo esc_attr( $va_tab ); ?>" data-va-tab-carry<?php disabled( Dashboard::DEFAULT_TAB, $va_tab ); ?> />
 
 			<span class="va-filter-label"><?php esc_html_e( 'Filter:', 'vireo-analytics' ); ?></span>
 
@@ -195,21 +202,21 @@ $toggle_compare_url = add_query_arg(
 			?>
 				<span class="va-filter-active">
 					<?php if ( '' !== $active_device ) : ?>
-						<a class="va-filter-tag" href="<?php echo esc_url( $build_filter_url( [ 'device' => null ] ) ); ?>" title="<?php esc_attr_e( 'Clear device filter', 'vireo-analytics' ); ?>">
+						<a class="va-filter-tag" data-va-tab-carry href="<?php echo esc_url( $build_filter_url( [ 'device' => null ] ) ); ?>" title="<?php esc_attr_e( 'Clear device filter', 'vireo-analytics' ); ?>">
 							<?php echo esc_html( $device_opts[ $active_device ] ?? $active_device ); ?> <span aria-hidden="true">&times;</span>
 						</a>
 					<?php endif; ?>
 					<?php if ( '' !== $active_country ) : ?>
-						<a class="va-filter-tag" href="<?php echo esc_url( $build_filter_url( [ 'country' => null ] ) ); ?>" title="<?php esc_attr_e( 'Clear country filter', 'vireo-analytics' ); ?>">
+						<a class="va-filter-tag" data-va-tab-carry href="<?php echo esc_url( $build_filter_url( [ 'country' => null ] ) ); ?>" title="<?php esc_attr_e( 'Clear country filter', 'vireo-analytics' ); ?>">
 							<?php echo esc_html( $country_opts[ $active_country ] ?? $active_country ); ?> <span aria-hidden="true">&times;</span>
 						</a>
 					<?php endif; ?>
 					<?php if ( '' !== $active_source ) : ?>
-						<a class="va-filter-tag" href="<?php echo esc_url( $build_filter_url( [ 'source' => null ] ) ); ?>" title="<?php esc_attr_e( 'Clear source filter', 'vireo-analytics' ); ?>">
+						<a class="va-filter-tag" data-va-tab-carry href="<?php echo esc_url( $build_filter_url( [ 'source' => null ] ) ); ?>" title="<?php esc_attr_e( 'Clear source filter', 'vireo-analytics' ); ?>">
 							<?php echo esc_html( $source_opts[ $active_source ] ?? $active_source ); ?> <span aria-hidden="true">&times;</span>
 						</a>
 					<?php endif; ?>
-					<a class="va-filter-clear" href="<?php echo esc_url( $clear_url ); ?>"><?php esc_html_e( 'Clear all', 'vireo-analytics' ); ?></a>
+					<a class="va-filter-clear" data-va-tab-carry href="<?php echo esc_url( $clear_url ); ?>"><?php esc_html_e( 'Clear all', 'vireo-analytics' ); ?></a>
 				</span>
 			<?php endif; ?>
 		</form>
@@ -220,7 +227,7 @@ $toggle_compare_url = add_query_arg(
 					$is_active = ( $key === $preset );
 					$url       = $build_preset_url( $key );
 				?>
-					<a class="va-preset-btn<?php echo $is_active ? ' is-active' : ''; ?>" href="<?php echo esc_url( $url ); ?>"><?php echo esc_html( $label ); ?></a>
+					<a class="va-preset-btn<?php echo $is_active ? ' is-active' : ''; ?>" data-va-tab-carry href="<?php echo esc_url( $url ); ?>"><?php echo esc_html( $label ); ?></a>
 				<?php endforeach; ?>
 				<a class="va-preset-btn<?php echo 'custom' === $preset ? ' is-active' : ''; ?>" href="#" data-va-custom>
 					<?php esc_html_e( 'Custom', 'vireo-analytics' ); ?>
@@ -232,7 +239,7 @@ $toggle_compare_url = add_query_arg(
 			// data rendered for everyone anyway, so the padlock guarded nothing and
 			// left free users unable to switch off a view they could already see.
 			?>
-			<a class="va-compare-toggle<?php echo $compare ? ' is-on' : ''; ?>" href="<?php echo esc_url( $toggle_compare_url ); ?>" aria-pressed="<?php echo $compare ? 'true' : 'false'; ?>">
+			<a class="va-compare-toggle<?php echo $compare ? ' is-on' : ''; ?>" data-va-tab-carry href="<?php echo esc_url( $toggle_compare_url ); ?>" aria-pressed="<?php echo $compare ? 'true' : 'false'; ?>">
 				<span class="va-compare-check" aria-hidden="true"></span>
 				<span class="va-compare-label"><?php esc_html_e( 'Compare vs prior period', 'vireo-analytics' ); ?></span>
 			</a>
@@ -246,6 +253,7 @@ $toggle_compare_url = add_query_arg(
 				<label><span><?php esc_html_e( 'Start', 'vireo-analytics' ); ?></span><input type="date" name="start_date" value="<?php echo esc_attr( $start ); ?>" required /></label>
 				<label><span><?php esc_html_e( 'End', 'vireo-analytics' ); ?></span><input type="date" name="end_date" value="<?php echo esc_attr( $end ); ?>" required /></label>
 				<?php if ( $compare ) : ?><input type="hidden" name="compare" value="1" /><?php endif; ?>
+				<input type="hidden" name="tab" value="<?php echo esc_attr( $va_tab ); ?>" data-va-tab-carry<?php disabled( Dashboard::DEFAULT_TAB, $va_tab ); ?> />
 				<button type="submit" class="button button-primary"><?php esc_html_e( 'Apply', 'vireo-analytics' ); ?></button>
 			</form>
 		</div>
@@ -255,6 +263,13 @@ $toggle_compare_url = add_query_arg(
 			$ctx = $va_onboarding_context;
 			include VIREO_DIR . 'templates/admin/import-onboarding.php';
 		}
+
+		// Each tab is rendered into a buffer first, so a tab with nothing to
+		// show for this range (no Search Console, no vitals yet) is left out of
+		// the bar instead of opening onto a blank panel.
+		$va_panels = [];
+
+		ob_start();
 		// The one-sentence lede: what matters, before any number.
 		include VIREO_DIR . 'templates/dashboard/insight-line.php';
 
@@ -340,78 +355,106 @@ $toggle_compare_url = add_query_arg(
 		</p>
 
 		<?php
-		// Below the sections a reader can reorder, because each of these is a
-		// supporting detail rather than the headline. Notes in particular read
-		// as a footnote to the chart, which now renders above them rather than
-		// below, which is what the old comment here claimed and the old order
-		// did not actually do.
-
-		// What the AI assistants took, and what they sent back.
-		include VIREO_DIR . 'templates/dashboard/ai-sources.php';
-
 		// What happened to aggregated items and Instagram feeds on the site.
 		include VIREO_DIR . 'templates/dashboard/wpra.php';
 		include VIREO_DIR . 'templates/dashboard/spotlight.php';
 
-		// What people searched for before they arrived.
-		include VIREO_DIR . 'templates/dashboard/search-console.php';
-
-		// Notes pinned to dates in this range.
+		// Notes pinned to dates in this range, below the sections a reader can
+		// reorder: they read as a footnote to the chart, so they stay on its tab.
 		include VIREO_DIR . 'templates/dashboard/annotations.php';
 
+		$va_panels['overview'] = (string) ob_get_clean();
+
+		ob_start();
+		// What the AI assistants took, and what they sent back.
+		include VIREO_DIR . 'templates/dashboard/ai-sources.php';
+		// What people searched for before they arrived.
+		include VIREO_DIR . 'templates/dashboard/search-console.php';
+		$va_panels['search'] = trim( (string) ob_get_clean() );
+
+		ob_start();
 		// How the pages actually felt to the people loading them.
 		include VIREO_DIR . 'templates/dashboard/vitals.php';
-		?>
+		$va_panels['speed'] = trim( (string) ob_get_clean() );
 
-		<?php
 		// Operational, not analytical. 404s, campaigns and site search are things
 		// you go looking for when you already suspect something; they were taking
-		// prime vertical space from the cards people actually read. Folded away,
-		// and opened on demand.
+		// prime vertical space from the cards people actually read. They used to
+		// be folded away at the foot of the page; now they have a tab.
 		$va_has_events    = isset( $events ) && is_array( $events ) && ! empty( $events );
 		$va_has_not_found = isset( $not_found ) && is_array( $not_found ) && ! empty( $not_found['rows'] );
 		$va_has_pro_ops   = (bool) has_action( 'vireo_overview_after_core' );
 
-		if ( $va_has_events || $va_has_not_found || $va_has_pro_ops ) :
-			?>
-			<details class="va-ops">
-				<summary class="va-ops-head">
-					<span class="va-ops-title"><?php esc_html_e( 'Issues &amp; campaigns', 'vireo-analytics' ); ?></span>
-					<span class="va-ops-hint"><?php esc_html_e( 'Broken links, custom events, campaigns and site search', 'vireo-analytics' ); ?></span>
-				</summary>
+		ob_start();
+		if ( $va_has_events || $va_has_not_found || $va_has_pro_ops ) {
+			// The events card used to render an empty state on every site that
+			// has never fired an event, which is nearly all of them, teaching an
+			// API to someone who did not ask. It only appears once there is
+			// something to show; the how-to lives in Settings.
+			if ( $va_has_events ) {
+				include VIREO_DIR . 'templates/dashboard/events.php';
+			}
 
-				<div class="va-ops-body">
-					<?php
-					// The events card used to render an empty state on every site that
-					// has never fired an event, which is nearly all of them, teaching an
-					// API to someone who did not ask. It only appears once there is
-					// something to show; the how-to lives in Settings.
-					if ( $va_has_events ) {
-						include VIREO_DIR . 'templates/dashboard/events.php';
-					}
+			if ( $va_has_not_found ) {
+				$rows          = $not_found['rows'] ?? [];
+				$prior_by_path = $not_found['prior_by_path'] ?? [];
+				$broken_links  = $not_found['broken'] ?? [];
+				$probe_rows    = $not_found['probes'] ?? [];
+				$split_404     = ! empty( $not_found['split'] );
+				include VIREO_DIR . 'templates/dashboard/404-table.php';
+			}
 
-					if ( $va_has_not_found ) {
-						$rows          = $not_found['rows'] ?? [];
-						$prior_by_path = $not_found['prior_by_path'] ?? [];
-						$broken_links  = $not_found['broken'] ?? [];
-						$probe_rows    = $not_found['probes'] ?? [];
-						$split_404     = ! empty( $not_found['split'] );
-						include VIREO_DIR . 'templates/dashboard/404-table.php';
-					}
+			/**
+			 * Slot for Pro components. Each Pro feature hooks in via its own
+			 * boot() method and renders one or more cards for the active range.
+			 *
+			 * Args: ( string $start, string $end, bool $compare ).
+			 */
+			do_action( 'vireo_overview_after_core', $start, $end, $compare );
+		}
+		$va_panels['issues'] = trim( (string) ob_get_clean() );
 
-					/**
-					 * Slot for Pro components. Each Pro feature hooks in via its own
-					 * boot() method and renders one or more cards for the active range.
-					 *
-					 * Args: ( string $start, string $end, bool $compare ).
-					 */
-					do_action( 'vireo_overview_after_core', $start, $end, $compare );
-					?>
-				</div>
-			</details>
-			<?php
-		endif;
+		$va_panels = array_filter( $va_panels, static fn( string $html ): bool => '' !== $html );
+		if ( ! isset( $va_panels[ $va_tab ] ) ) {
+			$va_tab = Dashboard::DEFAULT_TAB;
+		}
 		?>
+
+		<?php $va_has_tabs = count( $va_panels ) > 1; ?>
+		<?php if ( $va_has_tabs ) : ?>
+			<nav class="va-tabs" data-va-tabs data-va-tabs-default="<?php echo esc_attr( Dashboard::DEFAULT_TAB ); ?>"
+				role="tablist" aria-label="<?php esc_attr_e( 'Report sections', 'vireo-analytics' ); ?>">
+				<?php foreach ( Dashboard::tabs() as $va_tab_id => $va_tab_label ) : ?>
+					<?php
+					if ( ! isset( $va_panels[ $va_tab_id ] ) ) {
+						continue;
+					}
+					?>
+					<a class="va-tab<?php echo $va_tab_id === $va_tab ? ' is-active' : ''; ?>"
+						href="<?php echo esc_url( Dashboard::DEFAULT_TAB === $va_tab_id ? remove_query_arg( 'tab' ) : add_query_arg( 'tab', $va_tab_id ) ); ?>"
+						id="va-tab-<?php echo esc_attr( $va_tab_id ); ?>"
+						data-va-tab="<?php echo esc_attr( $va_tab_id ); ?>"
+						role="tab"
+						aria-controls="va-panel-<?php echo esc_attr( $va_tab_id ); ?>"
+						aria-selected="<?php echo $va_tab_id === $va_tab ? 'true' : 'false'; ?>"
+						tabindex="<?php echo $va_tab_id === $va_tab ? '0' : '-1'; ?>"><?php echo esc_html( $va_tab_label ); ?></a>
+				<?php endforeach; ?>
+			</nav>
+		<?php endif; ?>
+
+		<?php foreach ( $va_panels as $va_tab_id => $va_panel_html ) : ?>
+			<div class="va-tab-panel" id="va-panel-<?php echo esc_attr( $va_tab_id ); ?>"
+				data-va-tab-panel="<?php echo esc_attr( $va_tab_id ); ?>"
+				<?php if ( $va_has_tabs ) : ?>
+					role="tabpanel" aria-labelledby="va-tab-<?php echo esc_attr( $va_tab_id ); ?>"
+				<?php endif; ?>
+				<?php echo $va_tab_id === $va_tab ? '' : 'hidden'; ?>>
+				<?php
+				// Already-escaped markup from our own partials and Pro's cards.
+				echo $va_panel_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				?>
+			</div>
+		<?php endforeach; ?>
 
 	</div>
 </div>

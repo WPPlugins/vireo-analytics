@@ -58,6 +58,34 @@ final class Dashboard {
 		return wp_create_nonce( self::VIEW_NONCE_ACTION );
 	}
 
+	public const DEFAULT_TAB = 'overview';
+
+	/**
+	 * Overview tabs, in order. A tab with nothing to show for the range is
+	 * left out when the page renders.
+	 *
+	 * @return array<string,string> Tab id => label.
+	 */
+	public static function tabs(): array {
+		return [
+			'overview' => __( 'Overview', 'vireo-analytics' ),
+			'search'   => __( 'Search & AI', 'vireo-analytics' ),
+			'speed'    => __( 'Page speed', 'vireo-analytics' ),
+			'issues'   => __( 'Issues & campaigns', 'vireo-analytics' ),
+		];
+	}
+
+	/**
+	 * The tab asked for in the URL. Not one of the view params behind the
+	 * nonce: it changes which part of the page is on screen, not what data
+	 * is read, so a bare link to it is harmless.
+	 */
+	public static function requested_tab(): string {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which tab to show; read-only and whitelisted below
+		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( (string) $_GET['tab'] ) ) : '';
+		return isset( self::tabs()[ $tab ] ) ? $tab : self::DEFAULT_TAB;
+	}
+
 	/**
 	 * Whether the current request carries a valid view nonce. View-filter GET
 	 * params are honored only when this is true; a bare page load (from the
@@ -237,9 +265,16 @@ final class Dashboard {
 			true
 		);
 		wp_enqueue_script(
+			'va-admin-tabs',
+			VIREO_URL . 'assets/js/admin-tabs.js',
+			[],
+			@filemtime( VIREO_DIR . 'assets/js/admin-tabs.js' ) ?: VIREO_VERSION,
+			true
+		);
+		wp_enqueue_script(
 			'va-dashboard',
 			VIREO_URL . 'assets/js/dashboard.js',
-			[ 'va-dashboard-icons', 'wp-i18n' ],
+			[ 'va-dashboard-icons', 'va-admin-tabs', 'wp-i18n' ],
 			$js_ver,
 			true
 		);

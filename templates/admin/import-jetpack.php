@@ -99,6 +99,26 @@ $end_val   = '' !== $saved['date_end'] ? $saved['date_end'] : $default_end;
 				</p>
 			</div>
 
+			<?php
+			$va_jp_history = \VireoAnalytics\Import_History::all( 'jetpack' );
+			if ( ! empty( $va_jp_history ) ) :
+				?>
+				<div class="va-import-history">
+					<p><strong><?php esc_html_e( 'Already imported', 'vireo-analytics' ); ?></strong></p>
+					<ul>
+						<?php foreach ( array_slice( $va_jp_history, 0, 5 ) as $va_jp_run ) : ?>
+							<li><?php echo esc_html( \VireoAnalytics\Import_History::summary( $va_jp_run ) ); ?></li>
+						<?php endforeach; ?>
+					</ul>
+					<p>
+						<label>
+							<input type="checkbox" name="confirm_overlap" value="1" />
+							<?php esc_html_e( 'Import these dates again anyway, adding to what is already stored.', 'vireo-analytics' ); ?>
+						</label>
+					</p>
+				</div>
+			<?php endif; ?>
+
 			<div class="va-import-actions">
 				<button type="submit" class="button button-primary" id="va-import-start">
 					<?php esc_html_e( 'Start import', 'vireo-analytics' ); ?>

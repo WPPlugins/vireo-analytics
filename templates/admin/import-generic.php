@@ -8,6 +8,8 @@
  *   $record_count  int     Units of work the importer reports.
  *   $source_name   string  Human name of the source plugin.
  *   $form_id       string  Form element id the JS driver binds to.
+ *   $last_run      ?array  Latest Import_History entry for this source.
+ *   $plugin_active bool    Is the source plugin still active?
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -44,42 +46,73 @@ defined( 'ABSPATH' ) || exit;
 		</p>
 	<?php else : ?>
 		<div class="va-import-card">
-			<div class="va-import-summary">
-				<div class="va-import-summary-row">
-					<span class="va-import-summary-label"><?php esc_html_e( 'Records found', 'vireo-analytics' ); ?></span>
-					<strong><?php echo esc_html( number_format_i18n( (int) $record_count ) ); ?></strong>
+			<?php if ( null !== $last_run ) : ?>
+				<?php include VIREO_DIR . 'templates/admin/import-done.php'; ?>
+			<?php else : ?>
+				<div class="va-import-summary" data-va-import-before>
+					<div class="va-import-summary-row">
+						<span class="va-import-summary-label"><?php esc_html_e( 'Records found', 'vireo-analytics' ); ?></span>
+						<strong><?php echo esc_html( number_format_i18n( (int) $record_count ) ); ?></strong>
+					</div>
 				</div>
-			</div>
 
-			<div class="va-import-warnings">
-				<p>
-					<strong><?php esc_html_e( 'What this does:', 'vireo-analytics' ); ?></strong>
-					<?php
-					printf(
-						/* translators: %s: name of the analytics plugin being imported from. */
-						esc_html__( 'Copies your history from %s into Vireo Analytics. The source data is read only and is never modified.', 'vireo-analytics' ),
-						esc_html( $source_name )
-					);
-					?>
-				</p>
-				<p>
-					<strong><?php esc_html_e( 'Re-running is additive.', 'vireo-analytics' ); ?></strong>
-					<?php esc_html_e( 'Running this a second time counts the same history twice. There is no undo, so only run it once per source.', 'vireo-analytics' ); ?>
-				</p>
-			</div>
-
-			<form id="<?php echo esc_attr( $form_id ); ?>" class="va-import-form">
-				<div class="va-import-actions">
-					<button type="submit" class="button button-primary" id="va-import-start">
-						<?php esc_html_e( 'Start import', 'vireo-analytics' ); ?>
-					</button>
-					<button type="button" class="button" id="va-import-cancel" hidden>
-						<?php esc_html_e( 'Cancel', 'vireo-analytics' ); ?>
-					</button>
-					<a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=vireo-analytics' ) ); ?>">
-						<?php esc_html_e( 'Back to Overview', 'vireo-analytics' ); ?>
-					</a>
+				<div class="va-import-warnings" data-va-import-before>
+					<p>
+						<strong><?php esc_html_e( 'What this does:', 'vireo-analytics' ); ?></strong>
+						<?php
+						printf(
+							/* translators: %s: name of the analytics plugin being imported from. */
+							esc_html__( 'Copies your history from %s into Vireo Analytics. The source data is read only and is never modified.', 'vireo-analytics' ),
+							esc_html( $source_name )
+						);
+						?>
+					</p>
+					<p>
+						<strong><?php esc_html_e( 'Run it once.', 'vireo-analytics' ); ?></strong>
+						<?php esc_html_e( 'An import adds what it reads to what Vireo Analytics already holds, so a second run would count the same history twice. Imports cannot be undone.', 'vireo-analytics' ); ?>
+					</p>
 				</div>
+			<?php endif; ?>
+
+			<form id="<?php echo esc_attr( $form_id ); ?>" class="va-import-form" data-va-import-before>
+				<?php if ( null !== $last_run ) : ?>
+					<details class="va-import-again">
+						<summary><?php esc_html_e( 'Import again anyway', 'vireo-analytics' ); ?></summary>
+						<p>
+							<?php
+							printf(
+								/* translators: %s: name of the analytics plugin being imported from. */
+								esc_html__( 'Only if Vireo Analytics no longer holds the history from %s, for example after its data was reset. Otherwise every day imported above is counted twice, and there is no way to take it back out.', 'vireo-analytics' ),
+								esc_html( $source_name )
+							);
+							?>
+						</p>
+						<label class="va-import-checkbox">
+							<input type="checkbox" name="confirm_overlap" value="1" data-va-import-confirm />
+							<?php esc_html_e( 'I understand this adds the same history a second time.', 'vireo-analytics' ); ?>
+						</label>
+						<div class="va-import-actions">
+							<button type="submit" class="button" id="va-import-start" disabled>
+								<?php esc_html_e( 'Import again', 'vireo-analytics' ); ?>
+							</button>
+							<button type="button" class="button" id="va-import-cancel" hidden>
+								<?php esc_html_e( 'Cancel', 'vireo-analytics' ); ?>
+							</button>
+						</div>
+					</details>
+				<?php else : ?>
+					<div class="va-import-actions">
+						<button type="submit" class="button button-primary" id="va-import-start">
+							<?php esc_html_e( 'Start import', 'vireo-analytics' ); ?>
+						</button>
+						<button type="button" class="button" id="va-import-cancel" hidden>
+							<?php esc_html_e( 'Cancel', 'vireo-analytics' ); ?>
+						</button>
+						<a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=vireo-analytics' ) ); ?>">
+							<?php esc_html_e( 'Back to Overview', 'vireo-analytics' ); ?>
+						</a>
+					</div>
+				<?php endif; ?>
 			</form>
 
 			<div id="va-import-progress" class="va-import-progress" hidden>
@@ -97,18 +130,27 @@ defined( 'ABSPATH' ) || exit;
 			<div id="va-import-result" class="va-import-result" role="status" aria-live="polite" hidden></div>
 
 			<div class="va-import-footer" id="va-import-footer" hidden>
-				<p>
-					<?php
-					printf(
-						/* translators: %s: name of the analytics plugin being imported from. */
-						esc_html__( 'Import complete. You can deactivate %s whenever you are ready. Vireo Analytics is tracking on its own now.', 'vireo-analytics' ),
-						esc_html( $source_name )
-					);
-					?>
-				</p>
-				<a class="button" href="<?php echo esc_url( admin_url( 'plugins.php' ) ); ?>">
-					<?php esc_html_e( 'Go to Plugins', 'vireo-analytics' ); ?>
-				</a>
+				<?php if ( $plugin_active ) : ?>
+					<p>
+						<?php
+						printf(
+							/* translators: %s: name of the analytics plugin being imported from. */
+							esc_html__( 'You can deactivate %s whenever you are ready. Vireo Analytics is tracking on its own now.', 'vireo-analytics' ),
+							esc_html( $source_name )
+						);
+						?>
+					</p>
+				<?php endif; ?>
+				<div class="va-import-actions">
+					<a class="button button-primary" href="<?php echo esc_url( admin_url( 'admin.php?page=vireo-analytics' ) ); ?>">
+						<?php esc_html_e( 'View your reports', 'vireo-analytics' ); ?>
+					</a>
+					<?php if ( $plugin_active ) : ?>
+						<a class="button" href="<?php echo esc_url( admin_url( 'plugins.php' ) ); ?>">
+							<?php esc_html_e( 'Go to Plugins', 'vireo-analytics' ); ?>
+						</a>
+					<?php endif; ?>
+				</div>
 			</div>
 		</div>
 	<?php endif; ?>

@@ -52,6 +52,22 @@ final class Import_Controller {
 	];
 	public const ONBOARDING_USER_META = 'vireo_onboarding_dismissed';
 
+	/**
+	 * Plugin folders (wp.org slugs) that mean a source is in use on this site.
+	 * Google Analytics has no plugin of its own, so the common ways of adding it
+	 * stand in for it.
+	 */
+	private const SOURCE_PLUGINS = [
+		'ga4'                   => [ 'google-site-kit', 'google-analytics-for-wordpress', 'google-analytics-dashboard-for-wp', 'ga-google-analytics' ],
+		'koko'                  => [ 'koko-analytics' ],
+		'jetpack'               => [ 'jetpack', 'jetpack-stats' ],
+		'statify'               => [ 'statify' ],
+		'wp-statistics'         => [ 'wp-statistics' ],
+		'burst'                 => [ 'burst-statistics' ],
+		'independent-analytics' => [ 'independent-analytics' ],
+		'slimstat'              => [ 'wp-slimstat' ],
+	];
+
 	private static ?self $instance = null;
 
 	/** @var array<string, Importer_Base> */
@@ -125,6 +141,65 @@ final class Import_Controller {
 
 		$page = $map[ $slug ] ?? '';
 		return '' === $page ? '' : add_query_arg( 'page', $page, admin_url( 'admin.php' ) );
+	}
+
+	/**
+	 * Every source, with what this site says about it, ordered for the import
+	 * screen: sources in use here and not yet imported first, then the ones
+	 * already brought in, then the rest.
+	 *
+	 * @return array<int,array{slug:string,name:string,url:string,active:bool,has_data:bool,last:?array}>
+	 */
+	public function sources(): array {
+		$rows = [];
+		foreach ( $this->importers as $slug => $importer ) {
+			$url = $this->page_url_for( $slug );
+			if ( '' === $url ) {
+				continue;
+			}
+			$rows[] = [
+				'slug'     => $slug,
+				'name'     => $importer->name(),
+				'url'      => $url,
+				'active'   => $this->source_active( $slug ),
+				// Google Analytics and Jetpack keep their data off-site, so
+				// there are no local tables to find.
+				'has_data' => ! in_array( $slug, [ 'ga4', 'jetpack' ], true ) && $importer->is_available(),
+				'last'     => Import_History::latest( $slug ),
+			];
+		}
+
+		$rank = static function ( array $row ): int {
+			if ( null !== $row['last'] ) {
+				return 1;
+			}
+			return ( $row['active'] || $row['has_data'] ) ? 0 : 2;
+		};
+		usort( $rows, static fn( array $a, array $b ): int => $rank( $a ) <=> $rank( $b ) );
+
+		return $rows;
+	}
+
+	/** Is a plugin for this source active here (on this site or network wide)? */
+	public function source_active( string $slug ): bool {
+		static $active_dirs = null;
+		if ( null === $active_dirs ) {
+			$active_dirs = [];
+			$active      = array_merge(
+				(array) get_option( 'active_plugins', [] ),
+				is_multisite() ? array_keys( (array) get_site_option( 'active_sitewide_plugins', [] ) ) : []
+			);
+			foreach ( $active as $plugin_file ) {
+				$active_dirs[ dirname( (string) $plugin_file ) ] = true;
+			}
+		}
+
+		foreach ( self::SOURCE_PLUGINS[ $slug ] ?? [] as $dir ) {
+			if ( isset( $active_dirs[ $dir ] ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public function get_koko(): Koko_Importer {
@@ -375,6 +450,7 @@ final class Import_Controller {
 		$has_plus       = $is_available && $importer->has_plus_data();
 		$summary        = $is_available ? $importer->get_summary() : null;
 		$plugin_active  = defined( 'KOKO_ANALYTICS_VERSION' ) || class_exists( '\\KokoAnalytics\\Collector' );
+		$last_run       = Import_History::latest( 'koko' );
 
 		include VIREO_DIR . 'templates/admin/import-koko.php';
 	}
@@ -402,8 +478,10 @@ final class Import_Controller {
 
 		$is_available = $importer->is_available();
 		$record_count = $is_available ? $importer->count_records() : 0;
-		$source_name  = $importer->name();
-		$form_id      = 'va-import-generic-form';
+		$source_name   = $importer->name();
+		$form_id       = 'va-import-generic-form';
+		$last_run      = Import_History::latest( $importer_slug );
+		$plugin_active = $this->source_active( $importer_slug );
 
 		include VIREO_DIR . 'templates/admin/import-generic.php';
 	}
@@ -616,6 +694,24 @@ final class Import_Controller {
 			[ $date_start, $date_end ] = [ $date_end, $date_start ];
 		}
 
+		// Same guard as Google Analytics: a range that overlaps one already
+		// imported counts those days twice, with no way to take it back.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above
+		$confirmed = ! empty( $_POST['confirm_overlap'] );
+		$overlaps  = Import_History::overlapping( 'jetpack', $date_start, $date_end );
+
+		if ( ! empty( $overlaps ) && ! $confirmed ) {
+			self::set_flash(
+				sprintf(
+					/* translators: %s: list of date ranges already imported */
+					__( 'You have already imported Jetpack Stats covering %s. Importing it again adds those numbers on top of the ones already stored, and that cannot be undone. Narrow the dates to what is missing, or tick the box to import anyway.', 'vireo-analytics' ),
+					Import_History::describe( $overlaps )
+				)
+			);
+			wp_safe_redirect( $redirect );
+			exit;
+		}
+
 		// The form no longer echoes the saved key back into the page, so a blank
 		// field means "reuse the one you're holding", not "clear it".
 		if ( '' === $api_key ) {
@@ -686,6 +782,24 @@ final class Import_Controller {
 			$range['end']   = sanitize_text_field( (string) ( $saved['date_end'] ?? '' ) );
 		}
 
+		// An importer that takes everything it finds has no range to narrow, so
+		// a second run is the same history again. The page only offers it
+		// behind a confirmation; refuse it here too, so a stale tab or a
+		// double click can't get round that.
+		if ( 0 === $offset && '' === $range['start'] && '' === $range['end']
+			&& null !== Import_History::latest( $slug ) && empty( $params['confirm_overlap'] ) ) {
+			wp_send_json_error(
+				[
+					'message' => sprintf(
+						/* translators: %s: name of the analytics plugin */
+						__( '%s has already been imported. Running it again would count the same history twice, so it needs confirming first. Reload the page to see what was imported.', 'vireo-analytics' ),
+						$importer->name()
+					),
+				],
+				200
+			);
+		}
+
 		// The offset comes from the browser and the importer's upserts are
 		// additive, so replaying a chunk adds its numbers a second time. That's a
 		// live risk: the client retries on a dropped response, and the response
@@ -754,12 +868,29 @@ final class Import_Controller {
 			// Remembered so a replay resumes where this chunk actually ended,
 			// whatever window size the importer uses.
 			'next_offset' => (int) ( $result['next_offset'] ?? $offset ),
+			'written'     => $importer->written(),
 		];
 		update_option( $ledger_key, $done, false );
 
 		if ( ! empty( $result['done'] ) ) {
+			$written = [ 'first' => '', 'last' => '', 'days' => 0, 'pageviews' => 0 ];
+			foreach ( $done as $chunk ) {
+				$w = (array) ( $chunk['written'] ?? [] );
+				if ( '' !== (string) ( $w['first'] ?? '' ) && ( '' === $written['first'] || $w['first'] < $written['first'] ) ) {
+					$written['first'] = (string) $w['first'];
+				}
+				if ( (string) ( $w['last'] ?? '' ) > $written['last'] ) {
+					$written['last'] = (string) $w['last'];
+				}
+				$written['days']      += (int) ( $w['days'] ?? 0 );
+				$written['pageviews'] += (int) ( $w['pageviews'] ?? 0 );
+			}
+
 			delete_option( $ledger_key );
-			Import_History::record( $slug, $range['start'], $range['end'] );
+			Import_History::record( $slug, $range['start'], $range['end'], $written );
+
+			$latest            = Import_History::latest( $slug );
+			$result['summary'] = null === $latest ? '' : Import_History::summary( $latest );
 		}
 
 		wp_send_json_success( $result );

@@ -16,7 +16,38 @@ final class Settings {
 	public const OPTION_KEY = 'vireo_settings';
 	public const PAGE_SLUG  = 'vireo-analytics-settings';
 
+	/** Default tab: what someone opening Settings for the first time needs. */
+	public const DEFAULT_TAB = 'general';
+
 	private static ?self $instance = null;
+
+	/**
+	 * The screen was one page of twelve sections. These group them, in the
+	 * order someone setting the plugin up would reach for them.
+	 *
+	 * @return array<string,string> Tab id => label.
+	 */
+	public static function tabs(): array {
+		return [
+			'general'      => __( 'General', 'vireo-analytics' ),
+			'tracking'     => __( 'Tracking', 'vireo-analytics' ),
+			'email'        => __( 'Email digest', 'vireo-analytics' ),
+			'integrations' => __( 'Search Console & API', 'vireo-analytics' ),
+			'data'         => __( 'Import & export', 'vireo-analytics' ),
+		];
+	}
+
+	public static function current_tab(): string {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which tab to show; read-only and whitelisted below
+		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( (string) $_GET['tab'] ) ) : '';
+		return isset( self::tabs()[ $tab ] ) ? $tab : self::DEFAULT_TAB;
+	}
+
+	/** Settings screen URL, opened on a tab. */
+	public static function url( string $tab = self::DEFAULT_TAB, array $args = [] ): string {
+		$args = [ 'page' => self::PAGE_SLUG ] + ( self::DEFAULT_TAB === $tab ? [] : [ 'tab' => $tab ] ) + $args;
+		return add_query_arg( $args, admin_url( 'admin.php' ) );
+	}
 
 	public static function instance(): self {
 		if ( null === self::$instance ) {
@@ -54,8 +85,11 @@ final class Settings {
 			return;
 		}
 
-		$css_ver = (int) @filemtime( VIREO_DIR . 'assets/css/settings-page.css' ) ?: VIREO_VERSION;
-		$js_ver  = (int) @filemtime( VIREO_DIR . 'assets/js/settings-page.js' ) ?: VIREO_VERSION;
+		$css_ver  = (int) @filemtime( VIREO_DIR . 'assets/css/settings-page.css' ) ?: VIREO_VERSION;
+		$js_ver   = (int) @filemtime( VIREO_DIR . 'assets/js/settings-page.js' ) ?: VIREO_VERSION;
+		$tabs_ver = (int) @filemtime( VIREO_DIR . 'assets/js/admin-tabs.js' ) ?: VIREO_VERSION;
+
+		wp_enqueue_script( 'va-admin-tabs', VIREO_URL . 'assets/js/admin-tabs.js', [], $tabs_ver, true );
 
 		wp_enqueue_style(
 			'va-settings-page',
@@ -260,7 +294,7 @@ final class Settings {
 			update_user_meta( $user_id, $meta_key, time() );
 		}
 
-		$url = admin_url( 'admin.php?page=' . self::PAGE_SLUG ) . '#va-geo';
+		$url = self::url( 'tracking' ) . '#va-geo';
 		echo '<div class="notice notice-warning"><p><strong>' . esc_html__( 'Vireo Analytics:', 'vireo-analytics' ) . '</strong> '
 			. esc_html__( 'Geo-location database is missing. Countries will show as unknown until you install it.', 'vireo-analytics' )
 			. ' <a href="' . esc_url( $url ) . '">' . esc_html__( 'Setup instructions', 'vireo-analytics' ) . '</a></p></div>';
@@ -278,13 +312,7 @@ final class Settings {
 		// Stamp a nonce so the redirect-back notice read on the settings page is
 		// verifiable (this handler is already nonce-checked above).
 		$result_nonce = wp_create_nonce( 'vireo_test_email_result' );
-		$redirect     = add_query_arg(
-			[
-				'page' => self::PAGE_SLUG,
-				'_vrn' => $result_nonce,
-			],
-			admin_url( 'admin.php' )
-		);
+		$redirect     = self::url( 'email', [ '_vrn' => $result_nonce ] );
 
 		if ( ! class_exists( Email_Reports::class ) ) {
 			wp_safe_redirect( add_query_arg( 'vireo_test_email', 'missing', $redirect ) );
@@ -364,14 +392,13 @@ final class Settings {
 		}
 
 		wp_safe_redirect(
-			add_query_arg(
+			self::url(
+				'tracking',
 				[
-					'page'                => self::PAGE_SLUG,
-					'vireo_purged'        => $removed,
-					'_vrn'                => wp_create_nonce( 'vireo_geodb_result' ),
-				],
-				admin_url( 'admin.php' )
-			)
+					'vireo_purged' => $removed,
+					'_vrn'         => wp_create_nonce( 'vireo_geodb_result' ),
+				]
+			) . '#va-geo'
 		);
 		exit;
 	}
@@ -387,19 +414,16 @@ final class Settings {
 		check_admin_referer( 'vireo_download_geodb' );
 
 		$result_nonce = wp_create_nonce( 'vireo_geodb_result' );
-		$redirect     = add_query_arg(
-			[ 'page' => self::PAGE_SLUG, '_vrn' => $result_nonce ],
-			admin_url( 'admin.php' )
-		);
+		$redirect     = self::url( 'tracking', [ '_vrn' => $result_nonce ] );
 
 		$result = Geo_Lookup::download_dbip();
 		if ( is_wp_error( $result ) ) {
 			set_transient( 'vireo_geodb_error', $result->get_error_message(), 60 );
-			wp_safe_redirect( add_query_arg( 'vireo_geodb', 'fail', $redirect ) );
+			wp_safe_redirect( add_query_arg( 'vireo_geodb', 'fail', $redirect ) . '#va-geo' );
 			exit;
 		}
 
-		wp_safe_redirect( add_query_arg( 'vireo_geodb', 'ok', $redirect ) );
+		wp_safe_redirect( add_query_arg( 'vireo_geodb', 'ok', $redirect ) . '#va-geo' );
 		exit;
 	}
 

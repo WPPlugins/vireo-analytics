@@ -2,6 +2,12 @@
 
 The full history of Vireo Analytics. The plugin's readme lists the most recent versions.
 
+= 0.8.9 =
+* Changed: Settings is split into tabs (General, Tracking, Email digest, Search Console & API, Import & export), and the dashboard into Overview, Search & AI, Page speed, and Issues & campaigns. The tab is kept in the URL, so reloads and shared links open on it.
+* Changed: the import screen starts with the analytics plugins found on this site, each with its own button. Other sources sit below as secondary options.
+* Fixed: after an import finished, the screen still offered "Start Import" next to a warning about running it twice, which read as if the first run had failed. It now says the import is done, with the date range and pageviews brought in, and running the same source again needs a confirmation. Jetpack gets the same overlap check as Google Analytics.
+* Fixed: the import screen's record count was wrong (it showed 180 for 90 days).
+
 = 0.8.8 =
 * Fixed: on a busy day with thousands of distinct pages or referrers, the database could reject the single statement that saved them, and after five tries that stretch of traffic was set aside instead of counted. Rows are now saved in batches of 500, still inside one transaction.
 * Fixed: a database error early in a save could go unnoticed if a later query in the same step succeeded, so the buffer was deleted with some of its rows missing. Every failed query now stops the save and keeps the buffer for another try.
