@@ -15,6 +15,7 @@ defined( 'ABSPATH' ) || exit;
 use VireoAnalytics\Dashboard;
 use VireoAnalytics\Dashboard_Sections;
 use VireoAnalytics\Filters;
+use VireoAnalytics\Year_Review;
 
 $presets = [
 	'today'      => __( 'Today', 'vireo-analytics' ),
@@ -116,8 +117,8 @@ $toggle_compare_url = add_query_arg(
 					sprintf(
 						/* translators: 1: start date, 2: end date */
 						__( '%1$s to %2$s', 'vireo-analytics' ),
-						vireo_display_date( (int) strtotime( $start . ' 00:00:00 UTC' ), 'M j, Y' ),
-						vireo_display_date( (int) strtotime( $end . ' 00:00:00 UTC' ), 'M j, Y' )
+						vireo_format_day( (string) $start, 'M j, Y' ),
+						vireo_format_day( (string) $end, 'M j, Y' )
 					)
 				);
 				?>
@@ -240,10 +241,13 @@ $toggle_compare_url = add_query_arg(
 			// data rendered for everyone anyway, so the padlock guarded nothing and
 			// left free users unable to switch off a view they could already see.
 			?>
-			<a class="va-compare-toggle<?php echo $compare ? ' is-on' : ''; ?>" data-va-tab-carry href="<?php echo esc_url( $toggle_compare_url ); ?>" aria-pressed="<?php echo $compare ? 'true' : 'false'; ?>">
-				<span class="va-compare-check" aria-hidden="true"></span>
-				<span class="va-compare-label"><?php esc_html_e( 'Compare vs prior period', 'vireo-analytics' ); ?></span>
-			</a>
+			<div class="va-controls-end">
+				<a class="va-yir-link" href="<?php echo esc_url( Year_Review::url() ); ?>"><?php esc_html_e( 'Year in review', 'vireo-analytics' ); ?></a>
+				<a class="va-compare-toggle<?php echo $compare ? ' is-on' : ''; ?>" data-va-tab-carry href="<?php echo esc_url( $toggle_compare_url ); ?>" aria-pressed="<?php echo $compare ? 'true' : 'false'; ?>">
+					<span class="va-compare-check" aria-hidden="true"></span>
+					<span class="va-compare-label"><?php esc_html_e( 'Compare vs prior period', 'vireo-analytics' ); ?></span>
+				</a>
+			</div>
 		</div>
 
 		<div class="va-custom-panel" data-va-custom-panel hidden>
@@ -267,6 +271,10 @@ $toggle_compare_url = add_query_arg(
 
 		if ( ! empty( $va_review_days ) ) {
 			include VIREO_DIR . 'templates/dashboard/review-prompt.php';
+		}
+
+		if ( ! empty( $va_yir_notice ) ) {
+			include VIREO_DIR . 'templates/dashboard/year-review-notice.php';
 		}
 
 		// Each tab is rendered into a buffer first, so a tab with nothing to
@@ -296,6 +304,8 @@ $toggle_compare_url = add_query_arg(
 				'fallback' => $insight,
 			]
 		);
+
+		include VIREO_DIR . 'templates/dashboard/highlights.php';
 
 		include VIREO_DIR . 'templates/dashboard/hero-stats.php';
 

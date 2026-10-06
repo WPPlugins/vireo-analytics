@@ -1117,6 +1117,17 @@
 	white-space: nowrap;
 	font-variant-numeric: tabular-nums;
 }
+.va-board-comments {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	font-size: 12px;
+	color: var(--va-muted);
+	font-variant-numeric: tabular-nums;
+}
+.va-board-comments svg {
+	flex: 0 0 auto;
+}
 .va-board-count {
 	font-size: 13px;
 	font-weight: 600;
@@ -1744,7 +1755,8 @@
 
 .va-post-period {
 	display: flex;
-	gap: 32px;
+	flex-wrap: wrap;
+	gap: 8px 32px;
 	padding: 12px 0 0;
 	border-top: 1px solid var(--va-border-soft);
 	margin-top: 16px;
@@ -2262,4 +2274,334 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* ---- Year in review ---------------------------------------------------- */
+
+.va-controls-end {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+}
+.va-yir-link {
+	font-size: 12.5px;
+	color: var(--va-accent);
+	text-decoration: none;
+	font-weight: 500;
+}
+.va-yir-link:hover,
+.va-yir-link:focus {
+	color: var(--va-accent-hover);
+	text-decoration: underline;
+}
+
+.va-yir-notice {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	border: 1px solid var(--va-accent-soft);
+	border-left: 3px solid var(--va-accent);
+	border-radius: var(--va-radius-sm);
+	background: var(--va-bg);
+	padding: 10px 14px;
+	font-size: 13.5px;
+}
+.va-yir-notice p {
+	margin: 0;
+}
+.va-yir-notice a {
+	color: var(--va-accent);
+	font-weight: 600;
+	margin-left: 4px;
+}
+.va-yir-notice-dismiss {
+	background: none;
+	border: 0;
+	cursor: pointer;
+	font-size: 18px;
+	line-height: 1;
+	color: var(--va-muted);
+	padding: 2px 6px;
+}
+.va-yir-notice-dismiss:hover,
+.va-yir-notice-dismiss:focus {
+	color: var(--va-text);
+}
+
+.va-yir-head-row {
+	margin-bottom: 4px;
+}
+.va-yir-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+.va-yir-copied {
+	font-size: 12.5px;
+	color: var(--va-sub);
+}
+
+.va-yir-title,
+.va-yir-stat-label {
+	margin: 0 0 12px;
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.4;
+	color: var(--va-text);
+}
+.va-yir-stat-label {
+	margin-bottom: 6px;
+	color: var(--va-sub);
+	font-weight: 500;
+}
+.va-yir-stat-num {
+	font-size: 30px;
+	font-weight: 650;
+	line-height: 1.15;
+	letter-spacing: -0.01em;
+	font-variant-numeric: tabular-nums;
+}
+.va-yir-stat-sub {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: 6px;
+	font-size: 12.5px;
+	color: var(--va-sub);
+}
+.va-yir-note {
+	margin: 10px 0 0;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--va-sub);
+}
+.va-yir-note-top {
+	margin: 0 0 10px;
+}
+.va-yir-none {
+	margin: 0;
+	font-size: 13px;
+	color: var(--va-sub);
+}
+
+.va-yir-chart {
+	display: grid;
+	grid-template-columns: repeat(12, minmax(0, 1fr));
+	gap: 8px;
+	height: 220px;
+}
+.va-yir-col {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.va-yir-val {
+	height: 18px;
+	font-size: 11px;
+	text-align: center;
+	color: var(--va-sub);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.va-yir-track {
+	flex: 1 1 auto;
+	display: flex;
+	align-items: flex-end;
+	border-bottom: 1px solid var(--va-border);
+}
+.va-yir-barcol {
+	width: 100%;
+	min-height: 2px;
+	display: flex;
+	flex-direction: column;
+	border-radius: 4px 4px 0 0;
+	overflow: hidden;
+}
+.va-yir-col.is-future .va-yir-barcol {
+	min-height: 0;
+}
+.va-yir-bar-own {
+	flex: 1 1 auto;
+	background: var(--va-accent);
+}
+.va-yir-bar-imported {
+	flex: 0 0 auto;
+	background: #a8d1c3;
+}
+.va-yir-month {
+	margin-top: 6px;
+	font-size: 11.5px;
+	text-align: center;
+	color: var(--va-sub);
+}
+.va-yir-col.is-future .va-yir-month {
+	color: var(--va-muted);
+}
+.va-yir-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px;
+	margin-top: 14px;
+	font-size: 12.5px;
+	color: var(--va-sub);
+}
+.va-yir-legend span {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.va-yir-swatch {
+	flex: none;
+	display: inline-block;
+	width: 12px;
+	height: 12px;
+	border-radius: 3px;
+}
+
+.va-yir-origins {
+	margin: 0;
+	padding-left: 18px;
+	list-style: disc;
+	font-size: 13.5px;
+	line-height: 1.6;
+}
+
+.va-yir-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.va-yir-list li {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 7px 0;
+	border-bottom: 1px solid var(--va-border-soft);
+	font-size: 13.5px;
+}
+.va-yir-list li:last-child {
+	border-bottom: 0;
+}
+.va-yir-list-label {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.va-yir-list-label a {
+	color: var(--va-text);
+	text-decoration: none;
+}
+.va-yir-list-label a:hover {
+	color: var(--va-accent);
+	text-decoration: underline;
+}
+.va-yir-list-meta {
+	display: block;
+	font-size: 12px;
+	color: var(--va-muted);
+}
+.va-yir-list-num {
+	flex-shrink: 0;
+	font-variant-numeric: tabular-nums;
+	color: var(--va-sub);
+}
+
+.va-yir-ai {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px;
+}
+
+@media (max-width: 640px) {
+	.va-yir-chart {
+		gap: 3px;
+		height: 180px;
+	}
+	.va-yir-val {
+		font-size: 9.5px;
+	}
+	.va-yir-month {
+		font-size: 10.5px;
+	}
+	.va-yir-stat-num {
+		font-size: 26px;
+	}
+}
+
+@media print {
+	#adminmenumain,
+	#wpadminbar,
+	#wpfooter,
+	#screen-meta-links,
+	.notice,
+	.va-yir-controls,
+	.va-yir-head-row {
+		display: none !important;
+	}
+	html.wp-toolbar {
+		padding-top: 0;
+	}
+	body,
+	#wpwrap {
+		background: #fff;
+	}
+	#wpcontent,
+	#wpbody-content {
+		margin-left: 0 !important;
+		padding: 0 !important;
+	}
+	.va-wrap {
+		background: #fff;
+	}
+	.va-root {
+		padding: 0;
+		max-width: none;
+	}
+	.va-yir .va-card {
+		box-shadow: none;
+		break-inside: avoid;
+	}
+	.va-yir .va-row-3 {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	.va-yir-bar-own,
+	.va-yir-bar-imported,
+	.va-yir-swatch,
+	.va-chip {
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+	}
+}
+
+/* ---- Weekly highlights ------------------------------------------------- */
+
+.va-highlights-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 10px;
+	margin-bottom: 10px;
+}
+.va-highlights-head .va-yir-title {
+	margin: 0;
+}
+.va-highlights-range {
+	font-size: 12.5px;
+	color: var(--va-sub);
+}
+.va-highlights-list {
+	margin: 0;
+	padding-left: 18px;
+	list-style: disc;
+	font-size: 14px;
+	line-height: 1.55;
+}
+.va-highlights-list li {
+	margin: 0 0 4px;
+}
+.va-highlights-list li:last-child {
+	margin-bottom: 0;
 }

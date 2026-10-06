@@ -157,6 +157,21 @@ final class Collector {
 	}
 
 	/**
+	 * A request path as it should be stored and compared: percent-decoded,
+	 * control characters removed, then sanitize_text_field().
+	 *
+	 * Decoding has to come first. sanitize_text_field() removes percent-encoded
+	 * octets, so run on an encoded path it turns /caf%C3%A9/ into /caf/, and
+	 * the 404 tracker and the importers then file the same page under two
+	 * different keys. Both call this so they agree.
+	 */
+	public static function decode_path( string $raw ): string {
+		$path = rawurldecode( $raw );
+		$path = (string) preg_replace( '/[\x00-\x1F\x7F]/', '', $path );
+		return sanitize_text_field( $path );
+	}
+
+	/**
 	 * Trim text to a byte budget without leaving a broken character behind.
 	 *
 	 * This used to be a plain substr(), which cuts at a byte offset and will
@@ -233,6 +248,9 @@ final class Collector {
 			(string) ( $event['visitor_hash'] ?? '' ),
 			self::clip( $name, 100 ),
 			self::clip( (string) ( $event['value'] ?? '' ), 100 ),
+			// Origin of the headless front end that sent it, '' for this site.
+			// Trailing, like every field added since the first shape.
+			self::clip( (string) ( $event['site'] ?? '' ), 300 ),
 		];
 
 		return self::append_line( $line );
@@ -255,6 +273,10 @@ final class Collector {
 			// runs later on cron and can't ask again. Appended last so older
 			// buffer files still parse.
 			(string) ( $pageview['country'] ?? '' ),
+			// Origin of the headless front end that sent it, '' for this site's
+			// own pages. Free has at most one; the value is per hit so an add-on
+			// can keep several front ends apart without a schema change.
+			self::clip( (string) ( $pageview['site'] ?? '' ), 300 ),
 		];
 
 		return self::append_line( $line );
@@ -264,7 +286,7 @@ final class Collector {
 	 * Append one Core Web Vitals sample.
 	 *
 	 * Line shape:
-	 *   [ 'v', ts, path, lcp_ms, cls_thousandths, inp_ms ]
+	 *   [ 'v', ts, path, lcp_ms, cls_thousandths, inp_ms, site ]
 	 *
 	 * CLS travels as thousandths so the whole record stays integers; a float
 	 * in a serialized line is the kind of thing that reads back differently on
@@ -286,6 +308,7 @@ final class Collector {
 				(int) ( $vitals['lcp'] ?? 0 ),
 				(int) ( $vitals['cls'] ?? 0 ),
 				(int) ( $vitals['inp'] ?? 0 ),
+				self::clip( (string) ( $vitals['site'] ?? '' ), 300 ),
 			]
 		);
 	}

@@ -126,7 +126,7 @@ final class Script_Loader {
 	 * ~380ms request and a ~5ms one. Hosts that refuse to execute PHP inside
 	 * wp-content fail the install check, and those sites stay on admin-ajax.
 	 */
-	private static function collect_url(): string {
+	public static function collect_url(): string {
 		if ( class_exists( Endpoint_Installer::class ) && Endpoint_Installer::is_usable() ) {
 			return Endpoint_Installer::url();
 		}

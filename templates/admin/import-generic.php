@@ -66,6 +66,9 @@ defined( 'ABSPATH' ) || exit;
 							esc_html__( 'Copies your history from %s into Vireo Analytics. The source data is read only and is never modified.', 'vireo-analytics' ),
 							esc_html( $source_name )
 						);
+						if ( '' !== $carries ) {
+							echo ' ' . esc_html( $carries );
+						}
 						?>
 					</p>
 					<p>

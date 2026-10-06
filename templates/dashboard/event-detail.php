@@ -67,8 +67,8 @@ foreach ( $daily as $row ) {
 					sprintf(
 						/* translators: 1: start, 2: end */
 						__( '%1$s to %2$s', 'vireo-analytics' ),
-						vireo_display_date( (int) strtotime( $start . ' 00:00:00 UTC' ), 'M j, Y' ),
-						vireo_display_date( (int) strtotime( $end . ' 00:00:00 UTC' ), 'M j, Y' )
+						vireo_format_day( (string) $start, 'M j, Y' ),
+						vireo_format_day( (string) $end, 'M j, Y' )
 					)
 				);
 				?>

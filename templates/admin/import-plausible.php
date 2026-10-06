@@ -88,7 +88,7 @@ $label_list    = static function ( array $reports ) use ( $report_labels ): stri
 		<?php endif; ?>
 
 		<p class="va-import-info">
-			<?php esc_html_e( 'Brings across daily pageviews and visitors, your pages, referrers, countries and device types from a Plausible export. Browsers and operating systems are not imported: Plausible exports them separately from device type, and Vireo Analytics stores the three together, so for imported days they show as Unknown.', 'vireo-analytics' ); ?>
+			<?php esc_html_e( 'Brings across daily pageviews and visitors, your pages, referrers, countries, device types, and goals and custom events from a Plausible export. Outbound link clicks, file downloads and form submissions become the same events Vireo Analytics records itself, and 404 events are listed under missing pages. Browsers and operating systems are not imported: Plausible exports them separately from device type, and Vireo Analytics stores the three together, so for imported days they show as Unknown.', 'vireo-analytics' ); ?>
 		</p>
 
 		<details class="va-import-help">

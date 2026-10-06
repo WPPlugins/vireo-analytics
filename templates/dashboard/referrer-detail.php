@@ -32,8 +32,8 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 					sprintf(
 						/* translators: 1: start date, 2: end date */
 						__( 'Traffic from this referrer · %1$s to %2$s', 'vireo-analytics' ),
-						vireo_display_date( (int) strtotime( $start . ' 00:00:00 UTC' ), 'M j, Y' ),
-						vireo_display_date( (int) strtotime( $end . ' 00:00:00 UTC' ), 'M j, Y' )
+						vireo_format_day( (string) $start, 'M j, Y' ),
+						vireo_format_day( (string) $end, 'M j, Y' )
 					)
 				);
 				?>
@@ -70,8 +70,8 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 						printf(
 							/* translators: 1: start date, 2: end date */
 							esc_html__( 'Daily traffic · %1$s &ndash; %2$s', 'vireo-analytics' ),
-							esc_html( vireo_display_date( (int) strtotime( $start . ' 00:00:00 UTC' ), 'M j' ) ),
-							esc_html( vireo_display_date( (int) strtotime( $end . ' 00:00:00 UTC' ), 'M j, Y' ) )
+							esc_html( vireo_format_day( (string) $start, 'M j' ) ),
+							esc_html( vireo_format_day( (string) $end, 'M j, Y' ) )
 						);
 						?>
 					</h2>

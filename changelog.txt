@@ -2,6 +2,26 @@
 
 The full history of Vireo Analytics. The plugin's readme lists the most recent versions.
 
+= 0.9.1 =
+* Added: headless WordPress. Enter the address of the Astro, Next.js or other front end that shows your posts under Settings, Tracking, and its pages send pageviews here and are matched to the posts they show. The front end adds one script tag, which also counts Astro view transitions and other client-side page changes. Pageviews sent from any other site are refused.
+* Added: a Popular posts block, shortcode and classic widget that list your most viewed posts over the last 7, 30 or 90 days or all time, with optional featured images and view counts. Counts are Vireo's own bot-filtered numbers, and private, draft and password-protected posts are never listed.
+* Added: a Post views block and [vireo_views] shortcode that show how many times a post has been viewed.
+* Added: comment counts next to views in the posts list, Top pages and each post's stats, with comments per 1,000 views once a page has enough traffic.
+* Added: Year in review. A screen for any calendar year with data: pageviews and visitors, the change on last year when there's a full record to compare, busiest month and day, pageviews by month, top pages, posts published that year, how people arrived, top countries, Google searches and AI crawlers. Months brought in from another tool are marked as imported and credited to it. Copy a plain-text summary or print it.
+* Added: weekly highlights. The Overview and the weekly email list up to three things worth knowing about the last seven days, such as your best week so far, a post passing 1,000 views or a site sending visitors for the first time. A quiet week shows none.
+* Added: imports bring across more of what each plugin kept: referrers per post, browsers and devices, missing pages, outbound clicks, downloads and custom events from WP Statistics, Burst Statistics, Independent Analytics, SlimStat and Plausible where those plugins recorded them, and filtered bots from WP Statistics and SlimStat. The Google Analytics import adds referrers per page, outbound clicks, downloads and your own events.
+* Changed: the weekly email opens with "Your week on" your site's name.
+* Changed: Jetpack Stats imports record pageviews only. Jetpack has no visitor counts, and copying views into visitors invented a number.
+* Changed: the Koko Analytics importer no longer offers countries and devices, which it could never read.
+* Fixed: importing from Independent Analytics filed every post under "/singular" and every missing page under "/404". Pages now land at their real addresses.
+* Fixed: importing from SlimStat counted downloads, crawlers and feed readers as pageviews.
+* Fixed: dates in chart titles, the dashboard widget and the email showed the day before on sites west of UTC.
+* Security: a pageview could name a draft, private or scheduled post and put its title on the dashboard. Only posts a visitor could see are accepted now, and titles of non-public posts already recorded show as their address instead.
+* Fixed: imported page paths, referrers and event names are cleaned the same way as the ones Vireo records itself.
+* Fixed: missing-page tracking stored addresses with accented or other non-Latin characters cut short, so /café/ was recorded as /caf/.
+* Fixed: a change too small to show as a whole percent appeared as a red 0% on the Overview and the dashboard widget.
+* Fixed: the import history line shows every date in your site's date format.
+
 = 0.9.0 =
 * Added: import your history from Plausible Analytics. Upload the export zip from Plausible's site settings, and Vireo brings across your daily visitors and pageviews, pages, referrers, countries and device types.
 * Added: groundwork for MainWP. A MainWP dashboard can now read a site's visitors, pageviews, top pages and referrers over MainWP's own signed connection, for an upcoming Vireo Analytics for MainWP add-on. Site owners can switch it off with the `vireo_mainwp_enabled` filter.

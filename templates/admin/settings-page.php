@@ -244,6 +244,45 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 		</div>
 
 		<div class="va-tab-panel"<?php $va_panel( 'tracking' ); ?>>
+			<h2 class="va-section-title" id="va-headless"><?php esc_html_e( 'Headless front end', 'vireo-analytics' ); ?></h2>
+			<p class="description"><?php esc_html_e( 'If this WordPress site is only the editor and another site (Astro, Next.js, anything else) shows the pages to readers, enter that site\'s address. Its pages can then send pageviews here, and each one is matched to the WordPress post it shows.', 'vireo-analytics' ); ?></p>
+			<?php
+			$va_headless_origin   = (string) ( $settings['headless_origin'] ?? '' );
+			$va_headless_endpoint = \VireoAnalytics\Script_Loader::collect_url();
+			$va_headless_tracker  = VIREO_URL . 'assets/js/tracker.js';
+			?>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><label for="va_headless_origin"><?php esc_html_e( 'Front-end site address', 'vireo-analytics' ); ?></label></th>
+					<td>
+						<input type="url" id="va_headless_origin" name="vireo_settings[headless_origin]" class="regular-text code" value="<?php echo esc_attr( $va_headless_origin ); ?>" placeholder="https://www.example.com" spellcheck="false">
+						<p class="description"><?php esc_html_e( 'The address readers see in their browser, including https://. One site; pageviews sent from any other address are refused. Leave empty if this WordPress site serves its own pages.', 'vireo-analytics' ); ?></p>
+					</td>
+				</tr>
+				<?php if ( '' !== $va_headless_origin ) : ?>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Add to the front end', 'vireo-analytics' ); ?></th>
+					<td>
+						<p class="description" style="margin-top:0;"><?php esc_html_e( 'Paste this before </body> on every page. Pages that know their WordPress post can add <meta name="vireo:post-id" content="123">; for a site that changes pages without reloading, add data-spa="history" to the tag.', 'vireo-analytics' ); ?></p>
+						<pre class="va-code-block"><code><?php echo esc_html( \VireoAnalytics\Headless::snippet( $va_headless_endpoint, $va_headless_tracker ) ); ?></code></pre>
+						<p class="description">
+							<?php
+							/* translators: %s: the URL beacons are sent to. */
+							echo esc_html( sprintf( __( 'Pageviews are sent to %s. Pages are matched to posts by their path, so a front end that keeps the WordPress permalink structure needs nothing else; the vireo_headless_post_id filter maps anything that differs.', 'vireo-analytics' ), $va_headless_endpoint ) );
+							?>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'What this cannot see', 'vireo-analytics' ); ?></th>
+					<td>
+						<p class="description" style="margin-top:0;"><?php esc_html_e( 'Crawlers and AI bots are counted when they request a page from this WordPress site. Requests they make to the front end never reach it, so the crawler figures on the dashboard cover WordPress only; your front-end host\'s logs have the rest.', 'vireo-analytics' ); ?></p>
+						<p class="description"><?php esc_html_e( 'Connect Search Console for the front-end address, since that is the site Google indexes. Core Web Vitals are not collected from the front end in this version.', 'vireo-analytics' ); ?></p>
+					</td>
+				</tr>
+				<?php endif; ?>
+			</table>
+
 			<h2 class="va-section-title"><?php esc_html_e( 'Exclusions', 'vireo-analytics' ); ?></h2>
 			<p class="description"><?php esc_html_e( 'Skip pageviews from known bots, your own IPs, or internal paths. Bot UAs are filtered automatically; these rules run on top.', 'vireo-analytics' ); ?></p>
 			<table class="form-table" role="presentation">

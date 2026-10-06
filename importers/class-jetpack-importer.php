@@ -250,11 +250,6 @@ final class Jetpack_Importer extends Importer_Base {
 	/**
 	 * Fetch postviews for the given window and upsert them into post_stats +
 	 * a site_stats rollup. Returns number of post_stats rows written.
-	 *
-	 * Jetpack's legacy response does not expose unique-visitor counts per
-	 * post, only view counts. We use the view count for both columns so the
-	 * data doesn't look empty downstream — this is an accepted lossy mapping
-	 * that the admin copy warns about.
 	 */
 	private function ingest_postviews( array $saved, DateTimeImmutable $end, int $days ): int {
 		$response = $this->call_jetpack( $saved, 'postviews', $end, $days );
@@ -262,50 +257,63 @@ final class Jetpack_Importer extends Importer_Base {
 			return 0;
 		}
 
-		$post_rows     = [];
-		$site_totals   = []; // date => total pageviews for that date
+		$mapped = self::postview_rows( $response, fn( int $post_id, $pv ): string => $this->path_for_post( $post_id, $pv ) );
+		$this->upsert_post_stats_bulk( $mapped['posts'] );
+		foreach ( $mapped['site'] as $date => $total ) {
+			$this->upsert_site_stats( (string) $date, 0, $total );
+		}
 
+		return count( $mapped['posts'] );
+	}
+
+	/**
+	 * Post rows and daily totals from a postviews response.
+	 *
+	 * The csv.php API returns view counts and nothing else, so visitors are 0. They
+	 * used to be filled with the view count, which put a number on the
+	 * visitors chart that Jetpack never recorded.
+	 *
+	 * @param array<int, object>                       $response
+	 * @param callable(int, object): string            $path_for Resolves a post view to its path.
+	 * @return array{posts: array<int, array{date:string,post_id:int,path:string,visitors:int,pageviews:int}>, site: array<string,int>}
+	 */
+	public static function postview_rows( array $response, callable $path_for ): array {
+		$posts = [];
+		$site  = [];
 		foreach ( $response as $day ) {
-			$date       = isset( $day->date ) ? (string) $day->date : '';
-			$postviews  = $day->postviews ?? null;
+			$date      = isset( $day->date ) ? (string) $day->date : '';
+			$postviews = $day->postviews ?? null;
 			if ( $date === '' || ! is_array( $postviews ) || $postviews === [] ) {
 				continue;
 			}
 
-			$day_total = 0;
 			foreach ( $postviews as $pv ) {
 				$post_id = (int) ( $pv->post_id ?? 0 );
-				$views   = (int) ( $pv->views   ?? 0 );
+				$views   = (int) ( $pv->views ?? 0 );
 				if ( $views <= 0 ) {
 					continue;
 				}
 
-				$path = $this->path_for_post( $post_id, $pv );
+				$path = $path_for( $post_id, $pv );
 				if ( $path === '' ) {
 					continue;
 				}
 
-				$post_rows[] = [
+				$posts[]       = [
 					'date'      => $date,
 					'post_id'   => $post_id,
 					'path'      => $path,
-					'visitors'  => $views,
+					'visitors'  => 0,
 					'pageviews' => $views,
 				];
-				$day_total  += $views;
-			}
-
-			if ( $day_total > 0 ) {
-				$site_totals[ $date ] = ( $site_totals[ $date ] ?? 0 ) + $day_total;
+				$site[ $date ] = ( $site[ $date ] ?? 0 ) + $views;
 			}
 		}
 
-		$this->upsert_post_stats_bulk( $post_rows );
-		foreach ( $site_totals as $date => $total ) {
-			$this->upsert_site_stats( $date, $total, $total );
-		}
-
-		return count( $post_rows );
+		return [
+			'posts' => $posts,
+			'site'  => $site,
+		];
 	}
 
 	/**
@@ -318,6 +326,16 @@ final class Jetpack_Importer extends Importer_Base {
 			return 0;
 		}
 
+		$rows = self::referrer_rows( $response );
+		$this->upsert_referrer_stats_bulk( $rows );
+		return count( $rows );
+	}
+
+	/**
+	 * @param array<int, object> $response
+	 * @return array<int, array{date:string,host:string,visitors:int,pageviews:int}>
+	 */
+	public static function referrer_rows( array $response ): array {
 		$rows = [];
 		foreach ( $response as $day ) {
 			$date      = isset( $day->date ) ? (string) $day->date : '';
@@ -327,7 +345,7 @@ final class Jetpack_Importer extends Importer_Base {
 			}
 
 			foreach ( $referrers as $ref ) {
-				$host  = $this->host_of_referrer( $ref );
+				$host  = self::host_of_referrer( $ref );
 				$views = (int) ( $ref->views ?? ( $ref->total ?? 0 ) );
 				if ( $host === '' || $views <= 0 ) {
 					continue;
@@ -336,14 +354,12 @@ final class Jetpack_Importer extends Importer_Base {
 				$rows[] = [
 					'date'      => $date,
 					'host'      => $host,
-					'visitors'  => $views,
+					'visitors'  => 0,
 					'pageviews' => $views,
 				];
 			}
 		}
-
-		$this->upsert_referrer_stats_bulk( $rows );
-		return count( $rows );
+		return $rows;
 	}
 
 	// -------------------------------------------------------------------------
@@ -484,7 +500,7 @@ final class Jetpack_Importer extends Importer_Base {
 	 *
 	 * @param mixed $ref
 	 */
-	private function host_of_referrer( $ref ): string {
+	private static function host_of_referrer( $ref ): string {
 		if ( ! is_object( $ref ) ) {
 			return '';
 		}

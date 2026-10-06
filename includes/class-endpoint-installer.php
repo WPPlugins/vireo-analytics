@@ -40,6 +40,7 @@ final class Endpoint_Installer {
 		'vireo_bot_ua_pattern',
 		'vireo_geo_country_headers',
 		'vireo_beacon_rate_limit_file_shards',
+		'vireo_headless_allowed_origins',
 	];
 
 	/**

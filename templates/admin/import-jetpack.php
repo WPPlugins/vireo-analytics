@@ -46,6 +46,7 @@ $end_val   = '' !== $saved['date_end'] ? $saved['date_end'] : $default_end;
 	<div class="va-import-card">
 		<p class="va-import-info">
 			<?php esc_html_e( 'Pulls daily pageviews and referrers from the Jetpack / WordPress.com stats API. Country and device data isn\'t available in this API — Vireo Analytics will start tracking those from installation onward.', 'vireo-analytics' ); ?>
+			<?php esc_html_e( 'Jetpack Stats has no visitor counts, so imported days show pageviews only.', 'vireo-analytics' ); ?>
 		</p>
 
 		<form id="va-import-jetpack-form" class="va-import-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">

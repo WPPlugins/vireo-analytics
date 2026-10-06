@@ -58,8 +58,9 @@ final class Statify_Importer extends Importer_Base {
 			];
 		}
 
-		$table = $wpdb->prefix . 'statify';
-		$limit = max( 1, min( 30, $limit ) );
+		$table     = $wpdb->prefix . 'statify';
+		$limit     = max( 1, min( 30, $limit ) );
+		$site_host = (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import source
 		$dates = (array) $wpdb->get_col(
@@ -119,10 +120,11 @@ final class Statify_Importer extends Importer_Base {
 			}
 
 			// Referrers, external only. Statify already excludes internal ones.
+			// Each row also has the page it led to, so referrers per post too.
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import source
 			$referrers = (array) $wpdb->get_results(
 				$wpdb->prepare(
-					'SELECT referrer, COUNT(*) AS views FROM %i WHERE created = %s AND referrer <> %s GROUP BY referrer',
+					'SELECT referrer, target, COUNT(*) AS views FROM %i WHERE created = %s AND referrer <> %s GROUP BY referrer, target',
 					$table,
 					$date,
 					''
@@ -130,22 +132,13 @@ final class Statify_Importer extends Importer_Base {
 				ARRAY_A
 			);
 
-			$ref_rows = [];
-			foreach ( $referrers as $row ) {
-				$host = (string) wp_parse_url( (string) $row['referrer'], PHP_URL_HOST );
-				if ( '' === $host ) {
-					continue;
-				}
-				$ref_rows[] = [
-					'date'      => $date,
-					'host'      => $host,
-					'pageviews' => (int) $row['views'],
-					'visitors'  => 0,
-				];
+			$post_ids = [];
+			foreach ( $rows as $r ) {
+				$post_ids[ $r['path'] ] = $r['post_id'];
 			}
-			if ( $ref_rows ) {
-				$this->upsert_referrer_stats_bulk( $ref_rows );
-			}
+			$refs = self::referrer_rows( $date, $referrers, $post_ids, $site_host );
+			$this->upsert_referrer_stats_bulk( $refs['site'] );
+			$this->upsert_post_referrer_stats_bulk( $refs['posts'] );
 
 			$this->assert_no_db_error();
 		}
@@ -159,6 +152,45 @@ final class Statify_Importer extends Importer_Base {
 			'next_offset' => $next,
 			/* translators: 1: days imported, 2: total days. */
 			'label'       => sprintf( _n( 'Imported %1$d of %2$d day from Statify.', 'Imported %1$d of %2$d days from Statify.', $total, 'vireo-analytics' ), $next, $total ),
+		];
+	}
+
+	public function carries(): string {
+		return __( 'Brings across daily pageviews, your pages, referrers and which posts each referrer sent readers to. Statify does not identify visitors, so imported days have no visitor counts.', 'vireo-analytics' );
+	}
+
+	/**
+	 * Visitors stay 0: Statify has no visitor to count.
+	 *
+	 * @param array<int, array{referrer:string, target:string, views:int|string}> $raw
+	 * @param array<string,int>                                                   $post_ids Path => post id, from the day's pages.
+	 * @return array{site: array<int,array<string,mixed>>, posts: array<int,array<string,mixed>>}
+	 */
+	public static function referrer_rows( string $date, array $raw, array $post_ids, string $self_host ): array {
+		$site  = [];
+		$posts = [];
+		foreach ( $raw as $r ) {
+			$host = self::referrer_host( (string) $r['referrer'], $self_host );
+			if ( '' === $host ) {
+				continue;
+			}
+			$site[]  = [
+				'date'      => $date,
+				'host'      => $host,
+				'pageviews' => (int) $r['views'],
+				'visitors'  => 0,
+			];
+			$posts[] = [
+				'date'      => $date,
+				'post_id'   => (int) ( $post_ids[ (string) $r['target'] ] ?? 0 ),
+				'host'      => $host,
+				'pageviews' => (int) $r['views'],
+				'visitors'  => 0,
+			];
+		}
+		return [
+			'site'  => self::merge_rows( $site, [ 'host' ], [ 'pageviews' ] ),
+			'posts' => self::merge_rows( $posts, [ 'post_id', 'host' ], [ 'pageviews' ] ),
 		];
 	}
 }

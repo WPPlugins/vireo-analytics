@@ -13,9 +13,12 @@
  *   wp_koko_analytics_referrer_stats  (date, id, unique_hits, hits)     <- note: Koko's column names
  *   wp_koko_analytics_referrer_labels (id, value)                        <- 'value' = the URL/host
  *
- * Optional (koko-analytics-plus):
- *   wp_kap_geo_stats     (date, country_code, visitors, pageviews)
- *   wp_kap_device_stats  (date, browser, os, device_type, visitors, pageviews)
+ * Countries, devices and events are not imported. Koko keeps them in its paid
+ * Pro add-on, in koko_analytics_{country,browser,os,device}_stats and its
+ * event tables (names from Koko's own bin/db-reset). Pro's source isn't
+ * public, so their columns are unverified, and this importer used to read
+ * wp_kap_* tables that no Koko build creates. Map them once a real Pro schema
+ * has been checked.
  *
  * Chunking: we walk the distinct dates that have site_stats rows in 30-day
  * windows, newest first, so the user sees recent numbers populate immediately.
@@ -42,19 +45,6 @@ final class Koko_Importer extends Importer_Base {
 	public function is_available(): bool {
 		global $wpdb;
 		return self::table_has_rows( $wpdb->prefix . 'koko_analytics_site_stats' );
-	}
-
-	/**
-	 * Does the koko-analytics-plus geo/device data exist alongside core Koko?
-	 */
-	public function has_plus_data(): bool {
-		global $wpdb;
-		$table = $wpdb->prefix . 'kap_geo_stats';
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- existence probe; cache not useful
-		$found = $wpdb->get_var(
-			$wpdb->prepare( 'SHOW TABLES LIKE %s', $table )
-		);
-		return (string) $found === $table;
 	}
 
 	/**
@@ -100,9 +90,6 @@ final class Koko_Importer extends Importer_Base {
 	/**
 	 * Import one CHUNK_DAYS window. Caller treats this as a day-offset counter.
 	 * We translate it to actual dates against the min/max range in source data.
-	 *
-	 * $params:
-	 *   include_plus (bool) — also pull geo + device stats from wp_kap_*.
 	 */
 	public function import_chunk( array $params, int $offset, int $limit ): array {
 		$total = $this->count_records();
@@ -144,11 +131,6 @@ final class Koko_Importer extends Importer_Base {
 		$processed += $this->import_site_stats_range( $start_str, $end_str );
 		$processed += $this->import_post_stats_range( $start_str, $end_str );
 		$processed += $this->import_referrer_stats_range( $start_str, $end_str );
-
-		if ( ! empty( $params['include_plus'] ) && $this->has_plus_data() ) {
-			$processed += $this->import_plus_geo_range( $start_str, $end_str );
-			$processed += $this->import_plus_device_range( $start_str, $end_str );
-		}
 
 		$next_offset   = $offset + self::CHUNK_DAYS;
 		$total_span    = (int) $bounds['min_date']->diff( $bounds['max_date'] )->days + 1;
@@ -274,64 +256,6 @@ final class Koko_Importer extends Importer_Base {
 
 		$this->upsert_referrer_stats_bulk( $normalized );
 		return count( $normalized );
-	}
-
-	private function import_plus_geo_range( string $start, string $end ): int {
-		global $wpdb;
-		$src = $wpdb->prefix . 'kap_geo_stats';
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator output
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT date, country_code, visitors, pageviews FROM %i WHERE date BETWEEN %s AND %s',
-				$src,
-				$start,
-				$end
-			),
-			ARRAY_A
-		);
-
-		$count = 0;
-		foreach ( (array) $rows as $r ) {
-			$this->upsert_geo_stats(
-				(string) $r['date'],
-				(string) $r['country_code'],
-				(int) $r['visitors'],
-				(int) $r['pageviews']
-			);
-			++$count;
-		}
-		return $count;
-	}
-
-	private function import_plus_device_range( string $start, string $end ): int {
-		global $wpdb;
-		$src = $wpdb->prefix . 'kap_device_stats';
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator output
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT date, browser, os, device_type, visitors, pageviews FROM %i WHERE date BETWEEN %s AND %s',
-				$src,
-				$start,
-				$end
-			),
-			ARRAY_A
-		);
-
-		$count = 0;
-		foreach ( (array) $rows as $r ) {
-			$this->upsert_device_stats(
-				(string) $r['date'],
-				(string) $r['browser'],
-				(string) $r['os'],
-				(string) $r['device_type'],
-				(int) $r['visitors'],
-				(int) $r['pageviews']
-			);
-			++$count;
-		}
-		return $count;
 	}
 
 	// -------------------------------------------------------------------------

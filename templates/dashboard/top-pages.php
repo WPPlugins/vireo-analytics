@@ -2,7 +2,8 @@
 /**
  * Leaderboard — top pages.
  *
- * Locals: $pages (array of rows from Dashboard::get_top_pages).
+ * Locals: $pages (array of rows from Dashboard::get_top_pages),
+ *         $va_page_comments (post_id => approved comments in the range).
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -10,6 +11,7 @@ defined( 'ABSPATH' ) || exit;
 
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside a render method; locals are method-scoped at runtime, not true globals.
 use VireoAnalytics\Dashboard;
+use VireoAnalytics\Comment_Stats;
 ?>
 <div class="va-card va-board">
 	<h2 class="va-card-title"><?php esc_html_e( 'Top pages', 'vireo-analytics' ); ?></h2>
@@ -36,12 +38,21 @@ use VireoAnalytics\Dashboard;
 					)
 					: '';
 
-				// Deleted-post fallback. When post_id > 0 but the post no longer
-				// exists, get_the_title() returns '' and Dashboard::get_top_pages
-				// substitutes the path into $title — making the row indistinguishable
-				// from a live post whose slug happens to match the path. Detect
-				// that state and render the path in muted style with a tag.
-				$is_unpublished = ( $post_id > 0 && ( '' === $url || $title === $path ) && ! get_post( $post_id ) );
+				// Deleted or non-public post fallback. When post_id > 0 but the post
+				// is gone, or is a draft, private, scheduled or of a type without
+				// a public URL, Dashboard::get_top_pages leaves the title empty and
+				// the path stands in for it, making the row indistinguishable from
+				// a live post whose slug happens to match the path. Detect that
+				// state and render the path in muted style with a tag.
+				$is_unpublished = ( $post_id > 0 && ( '' === $url || $title === $path ) && ! is_post_publicly_viewable( $post_id ) );
+
+				$comment_count = $post_id > 0 ? (int) ( $va_page_comments[ $post_id ] ?? 0 ) : 0;
+				$comment_title = '';
+				if ( $comment_count > 0 ) {
+					$comment_rate  = Comment_Stats::rate( $comment_count, $count );
+					$comment_title = Comment_Stats::comments_label( $comment_count )
+						. ( null !== $comment_rate ? ' · ' . Comment_Stats::rate_label( $comment_rate ) : '' );
+				}
 			?>
 				<li class="va-board-row<?php echo $is_unpublished ? ' va-board-row-unpublished' : ''; ?>">
 					<span class="va-board-lead">
@@ -71,6 +82,13 @@ use VireoAnalytics\Dashboard;
 						</span>
 					</span>
 					<span class="va-board-tail">
+						<?php if ( $comment_count > 0 ) : ?>
+							<span class="va-board-comments" title="<?php echo esc_attr( $comment_title ); ?>">
+								<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7l-3.5 3v-3h-1a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+								<span class="screen-reader-text"><?php echo esc_html( $comment_title ); ?></span>
+								<span aria-hidden="true"><?php echo esc_html( number_format_i18n( $comment_count ) ); ?></span>
+							</span>
+						<?php endif; ?>
 						<?php if ( '' !== $chip ) : ?><?php echo wp_kses_post( $chip ); ?><?php endif; ?>
 						<span class="va-board-count" title="<?php echo esc_attr( number_format_i18n( $count ) ); ?>"><?php echo esc_html( Dashboard::abbrev( $count ) ); ?></span>
 					</span>

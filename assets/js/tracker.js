@@ -18,14 +18,35 @@
  *
  * The endpoint action name (`vireo_collect`) is routed through admin-ajax;
  * the server hook registrations are keyed on it.
+ *
+ * Headless front ends (Astro, Next.js) load this same file from another
+ * origin. There is no inline config from WordPress, so the script tag carries
+ * `data-endpoint` instead, the path is read from location at send time, and
+ * the post ID, when the page knows it, from `<meta name="vireo:post-id">`.
+ * Client-side navigations count once each: `astro:page-load` after an Astro
+ * view transition, and with `data-spa="history"` a pushState or popstate.
  */
 ( function () {
 	'use strict';
 
 	var cfg = window.vireoTracker || null;
+	var script = document.currentScript || null;
+	if ( ! cfg && script && script.getAttribute( 'data-endpoint' ) ) {
+		cfg = {
+			url: script.getAttribute( 'data-endpoint' ),
+			spa: script.getAttribute( 'data-spa' ) || ''
+		};
+		if ( script.getAttribute( 'data-post-id' ) ) {
+			cfg.postId = script.getAttribute( 'data-post-id' );
+		}
+	}
 	if ( ! cfg || ! cfg.url ) {
 		return;
 	}
+
+	// No path from the server means the page itself has to say where it is,
+	// and that can change under a client-side router.
+	var dynamic = ! cfg.path;
 
 	// Do Not Track / Global Privacy Control. The server declines to emit this
 	// script for opted-out visitors, but a page cached for someone else still
@@ -120,16 +141,84 @@
 		} catch ( e ) {}
 	}
 
-	function pageview() {
+	function currentPath() {
+		return dynamic ? ( location.pathname || '/' ) : cfg.path;
+	}
+
+	// The post the front-end page says it is. Read at send time because a
+	// client-side navigation swaps the <head> along with the page.
+	function currentPostId() {
+		if ( ! dynamic ) {
+			return cfg.postId || '';
+		}
+		var meta = document.querySelector( 'meta[name="vireo:post-id"]' );
+		if ( meta && meta.getAttribute( 'content' ) ) {
+			return meta.getAttribute( 'content' );
+		}
+		return cfg.postId || '';
+	}
+
+	// A click from one front-end page to another is not a referral. The
+	// WordPress side only knows its own host, so the front end has to drop its
+	// own here or it would top its own referrers list.
+	function currentReferrer( navigated ) {
+		if ( navigated ) {
+			return '';
+		}
+		var ref = document.referrer || '';
+		if ( dynamic && ref ) {
+			try {
+				if ( new URL( ref ).host === location.host ) {
+					return '';
+				}
+			} catch ( e ) {}
+		}
+		return ref;
+	}
+
+	var lastPath = null;
+	var lastPostId = null;
+
+	function pageview( navigated ) {
+		var path = currentPath();
+		var declared = currentPostId();
+		var postId = declared;
+		// After a client-side navigation a post ID equal to the previous page's
+		// is more likely a <head> the router has not swapped yet than two pages
+		// for one post. Leave it out; the server resolves the path on its own.
+		if ( navigated && postId && postId === lastPostId ) {
+			postId = '';
+		}
+		lastPath = path;
+		lastPostId = declared;
+
 		var b = new URLSearchParams();
 		b.set( 'action', 'vireo_collect' );
 		b.set( 'kind', 'pageview' );
-		b.set( 'path', cfg.path );
-		if ( cfg.postId ) {
-			b.set( 'post_id', cfg.postId );
+		b.set( 'path', path );
+		if ( postId ) {
+			b.set( 'post_id', postId );
 		}
-		b.set( 'referrer', document.referrer || '' );
+		b.set( 'referrer', currentReferrer( navigated ) );
 		send( b.toString() );
+	}
+
+	// One pageview per address. Both the Astro event and a history change can
+	// announce the same navigation, and the initial load announces itself
+	// twice (load, then astro:page-load).
+	function navigatedTo() {
+		if ( ! dynamic ) {
+			return;
+		}
+		if ( null === lastPath ) {
+			// Nothing counted yet, so this is the first load announcing itself.
+			firePv();
+			return;
+		}
+		if ( ( location.pathname || '/' ) === lastPath ) {
+			return;
+		}
+		pageview( true );
 	}
 
 	function event( name, value ) {
@@ -152,7 +241,9 @@
 		if ( 'event' === kind ) {
 			event( a, b );
 		} else if ( 'pageview' === kind ) {
-			pageview();
+			// A front end with its own router calls this after it has
+			// rendered the new page; counted as a navigation.
+			pageview( dynamic && null !== lastPath );
 		}
 	};
 	var queue = ( window.vireo && window.vireo.q ) || [];
@@ -184,6 +275,28 @@
 		}, { once: false } );
 	}
 	window.addEventListener( 'load', firePv, { once: true } );
+
+	if ( dynamic ) {
+		// Astro's <ClientRouter /> fires this after every swap, and once on the
+		// initial load, which navigatedTo() recognises as already counted.
+		document.addEventListener( 'astro:page-load', navigatedTo );
+
+		if ( 'history' === cfg.spa ) {
+			// Routers that drive history directly (Next.js, SvelteKit, a hand
+			// rolled one). pushState runs before the new page renders, so the
+			// read of the path and <head> waits a tick; popstate covers back
+			// and forward.
+			var pushState = history.pushState;
+			history.pushState = function () {
+				var result = pushState.apply( this, arguments );
+				setTimeout( navigatedTo, 50 );
+				return result;
+			};
+			window.addEventListener( 'popstate', function () {
+				setTimeout( navigatedTo, 50 );
+			} );
+		}
+	}
 
 	// ---- Auto-event listeners ----
 	var flags = window.vireoAutoEvents || null;

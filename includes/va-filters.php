@@ -680,6 +680,10 @@ function vireo_get_settings(): array {
 		'auto_event_mailto'        => false,
 		'auto_event_tel'           => false,
 		'auto_event_outbound'      => false,
+
+		// Headless front end: the one other origin allowed to send beacons,
+		// as scheme://host[:port]. Empty means none.
+		'headless_origin'          => '',
 	];
 
 	$settings = get_option( 'vireo_settings', [] );

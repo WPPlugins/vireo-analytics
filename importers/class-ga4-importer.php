@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || exit;
  * The other importers read another WordPress plugin's tables. Nobody leaves
  * Statify under duress; they leave GA4. So this one talks to the Data API
  * directly and pulls the same shapes the rest of the plugin stores: daily
- * totals, pages, referrers, countries, devices.
+ * totals, pages, referrers, referrers per page, countries, devices, and events.
  *
  * Authentication is a service account rather than OAuth, which means no
  * redirect flow, no client secret round-trip, and nothing to re-authorise
@@ -163,7 +163,7 @@ final class GA4_Importer extends Importer_Base {
 		$from = $chunk_start->format( 'Y-m-d' );
 		$to   = $chunk_end->format( 'Y-m-d' );
 
-		foreach ( [ 'site', 'pages', 'referrers', 'countries', 'devices' ] as $report ) {
+		foreach ( [ 'site', 'pages', 'referrers', 'countries', 'devices', 'post_referrers', 'outbound', 'downloads', 'events' ] as $report ) {
 			$result = $this->import_report( $report, $saved['property_id'], $token, $from, $to );
 			if ( is_wp_error( $result ) ) {
 				return $this->envelope_error( $result->get_error_message() );
@@ -196,7 +196,7 @@ final class GA4_Importer extends Importer_Base {
 	private function import_report( string $report, string $property, string $token, string $from, string $to ) {
 		$shape = $this->report_shape( $report );
 
-		$rows = $this->run_report( $property, $token, $from, $to, $shape['dimensions'], $shape['metrics'] );
+		$rows = $this->run_report( $property, $token, $from, $to, $shape['dimensions'], $shape['metrics'], $shape['filter'] ?? null );
 		if ( is_wp_error( $rows ) ) {
 			return $rows;
 		}
@@ -278,13 +278,43 @@ final class GA4_Importer extends Importer_Base {
 					);
 				}
 				break;
+
+			case 'post_referrers':
+				$bulk     = [];
+				$post_ids = [];
+				foreach ( $rows as $row ) {
+					$date = $this->normalize_date( $row['dimensions'][0] ?? '' );
+					$path = $this->normalize_path( (string) ( $row['dimensions'][1] ?? '' ) );
+					$host = $this->normalize_host( (string) ( $row['dimensions'][2] ?? '' ) );
+					if ( '' === $date || '' === $path || '' === $host ) {
+						continue;
+					}
+					if ( ! isset( $post_ids[ $path ] ) ) {
+						$post_ids[ $path ] = (int) url_to_postid( home_url( $path ) );
+					}
+					$bulk[] = [
+						'date'      => $date,
+						'post_id'   => $post_ids[ $path ],
+						'host'      => $host,
+						'pageviews' => (int) ( $row['metrics'][0] ?? 0 ),
+						'visitors'  => (int) ( $row['metrics'][1] ?? 0 ),
+					];
+				}
+				$this->upsert_post_referrer_stats_bulk( self::merge_rows( $bulk, [ 'date', 'post_id', 'host' ], [ 'pageviews', 'visitors' ] ) );
+				break;
+
+			case 'outbound':
+			case 'downloads':
+			case 'events':
+				$this->upsert_event_stats_bulk( self::event_rows( $report, $rows ) );
+				break;
 		}
 
 		return true;
 	}
 
 	/**
-	 * @return array{dimensions:string[],metrics:string[]}
+	 * @return array{dimensions:string[],metrics:string[],filter?:array<string,mixed>}
 	 */
 	private function report_shape( string $report ): array {
 		$metrics = [ 'screenPageViews', 'totalUsers' ];
@@ -310,6 +340,33 @@ final class GA4_Importer extends Importer_Base {
 					'dimensions' => [ 'date', 'browser', 'operatingSystem', 'deviceCategory' ],
 					'metrics'    => $metrics,
 				];
+			case 'post_referrers':
+				return [
+					'dimensions' => [ 'date', 'pagePath', 'pageReferrer' ],
+					'metrics'    => $metrics,
+				];
+			case 'outbound':
+				return [
+					'dimensions' => [ 'date', 'linkDomain' ],
+					'metrics'    => [ 'eventCount', 'totalUsers' ],
+					'filter'     => self::and_filter(
+						[
+							'eventName' => 'click',
+							'outbound'  => 'true',
+						]
+					),
+				];
+			case 'downloads':
+				return [
+					'dimensions' => [ 'date', 'fileName' ],
+					'metrics'    => [ 'eventCount', 'totalUsers' ],
+					'filter'     => self::and_filter( [ 'eventName' => 'file_download' ] ),
+				];
+			case 'events':
+				return [
+					'dimensions' => [ 'date', 'eventName' ],
+					'metrics'    => [ 'eventCount', 'totalUsers' ],
+				];
 			default:
 				return [
 					'dimensions' => [ 'date' ],
@@ -326,7 +383,7 @@ final class GA4_Importer extends Importer_Base {
 	 * @param string[] $metrics
 	 * @return array<int,array{dimensions:string[],metrics:string[]}>|\WP_Error
 	 */
-	private function run_report( string $property, string $token, string $from, string $to, array $dimensions, array $metrics ) {
+	private function run_report( string $property, string $token, string $from, string $to, array $dimensions, array $metrics, ?array $filter = null ) {
 		$collected = [];
 		$offset    = 0;
 
@@ -339,6 +396,9 @@ final class GA4_Importer extends Importer_Base {
 				'offset'         => $offset,
 				'keepEmptyRows'  => false,
 			];
+			if ( null !== $filter ) {
+				$body['dimensionFilter'] = $filter;
+			}
 
 			$response = wp_remote_post(
 				sprintf( self::DATA_URL, rawurlencode( $property ) ),
@@ -515,5 +575,78 @@ final class GA4_Importer extends Importer_Base {
 			'label'       => __( 'Import stopped', 'vireo-analytics' ),
 			'error'       => $message,
 		];
+	}
+
+	/**
+	 * Events GA4 records on its own, with or without enhanced measurement.
+	 * Outbound clicks, downloads and form submissions are mapped to the
+	 * tracker's own names below; the rest describe sessions, scrolling,
+	 * video and site search rather than anything the site fired, and Vireo
+	 * either counts them another way or has no report for them.
+	 */
+	private const AUTOMATIC_EVENTS = [ 'page_view', 'session_start', 'first_visit', 'user_engagement', 'scroll', 'click', 'file_download', 'form_start', 'view_search_results', 'video_start', 'video_progress', 'video_complete' ];
+
+	/**
+	 * @param array<string,string> $equals Dimension => exact value, all of which must match.
+	 * @return array<string,mixed>
+	 */
+	private static function and_filter( array $equals ): array {
+		$expressions = [];
+		foreach ( $equals as $dimension => $value ) {
+			$expressions[] = [
+				'filter' => [
+					'fieldName'    => $dimension,
+					'stringFilter' => [
+						'matchType' => 'EXACT',
+						'value'     => $value,
+					],
+				],
+			];
+		}
+		return [ 'andGroup' => [ 'expressions' => $expressions ] ];
+	}
+
+	/**
+	 * Event rows from the outbound, downloads and events reports. Each row is
+	 * [date, dimension] with metrics [eventCount, totalUsers].
+	 *
+	 * @param array<int,array{dimensions:string[],metrics:string[]}> $rows
+	 * @return array<int, array{date:string,name:string,value:string,count:int,unique_count:int}>
+	 */
+	public static function event_rows( string $report, array $rows ): array {
+		$out = [];
+		foreach ( $rows as $row ) {
+			$raw  = (string) ( $row['dimensions'][0] ?? '' );
+			$date = 1 === preg_match( '/^(\d{4})(\d{2})(\d{2})$/', $raw, $m ) ? "{$m[1]}-{$m[2]}-{$m[3]}" : '';
+			$dim  = trim( (string) ( $row['dimensions'][1] ?? '' ) );
+			if ( '' === $date || '' === $dim || '(not set)' === $dim ) {
+				continue;
+			}
+
+			if ( 'outbound' === $report ) {
+				$name  = 'outbound';
+				$value = strtolower( $dim );
+			} elseif ( 'downloads' === $report ) {
+				$name  = 'download';
+				$value = self::download_name( $dim );
+			} elseif ( 'form_submit' === $dim ) {
+				$name  = 'form_submit';
+				$value = '';
+			} elseif ( in_array( $dim, self::AUTOMATIC_EVENTS, true ) ) {
+				continue;
+			} else {
+				$name  = $dim;
+				$value = '';
+			}
+
+			$out[] = [
+				'date'         => $date,
+				'name'         => $name,
+				'value'        => $value,
+				'count'        => (int) ( $row['metrics'][0] ?? 0 ),
+				'unique_count' => (int) ( $row['metrics'][1] ?? 0 ),
+			];
+		}
+		return self::merge_rows( $out, [ 'date', 'name', 'value' ], [ 'count', 'unique_count' ] );
 	}
 }

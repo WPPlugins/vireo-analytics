@@ -39,7 +39,7 @@ $property_val = $saved['property_id'] ?? '';
 
 	<div class="va-import-card">
 		<p class="va-import-info">
-			<?php esc_html_e( 'Brings across daily pageviews and visitors, your pages, referrers, countries and devices. Everything is stored in your own database, the same as traffic recorded from here on.', 'vireo-analytics' ); ?>
+			<?php esc_html_e( 'Brings across daily pageviews and visitors, your pages, referrers, which pages each referrer sent readers to, countries, devices, outbound clicks, downloads, form submissions and your own custom events. Everything is stored in your own database, the same as traffic recorded from here on.', 'vireo-analytics' ); ?>
 		</p>
 
 		<details class="va-import-help">

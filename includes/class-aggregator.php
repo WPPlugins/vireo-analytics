@@ -113,7 +113,7 @@ final class Aggregator {
 	private array $load_delta = [];
 
 	/** @var array<int, bool> Post IDs already checked this run. */
-	private array $post_exists = [];
+	private array $post_is_public = [];
 
 	/** Why the last flush failed, kept so the stall record can say. */
 	private string $last_write_error = '';
@@ -582,6 +582,7 @@ final class Aggregator {
 					'lcp'  => $lcp,
 					'cls'  => $cls,
 					'inp'  => $inp,
+					'site' => (string) ( $payload[5] ?? '' ),
 				]
 			);
 		}
@@ -807,17 +808,28 @@ final class Aggregator {
 		// Country the host resolved at request time. Absent on records written
 		// before this field existed, and on hosts that don't provide one.
 		$country         = isset( $payload[9] ) ? (string) $payload[9] : '';
-
-		// The post ID comes from the visitor's browser, so a client can send any
-		// number. One that matches no post would be listed as its own page; keep
-		// the path and drop the ID instead.
-		if ( $post_id > 0 && ! $this->post_exists( $post_id ) ) {
-			$post_id = 0;
-		}
+		// Origin of the headless front end that sent the hit, '' for this
+		// site's own pages. Absent on records written before it existed.
+		$site            = isset( $payload[10] ) ? (string) $payload[10] : '';
 
 		$date          = vireo_bucket_date( $ts );
 		$path          = self::canonicalize_path( $raw_path );
 		$referrer_host = self::canonicalize_referrer( $raw_referrer );
+
+		if ( '' !== $site ) {
+			// A front-end page knows its own path and maybe its post ID, and
+			// the path is what WordPress can vouch for. Resolved here, where the
+			// rewrite rules are loaded, rather than at the beacon.
+			$post_id = Headless::resolve_post_id( $path, $post_id, $site );
+		} elseif ( $post_id > 0 && ! $this->post_is_public( $post_id ) ) {
+			// The post ID comes from the visitor's browser, so a client can send
+			// any number. One that matches no post would be listed as its own
+			// page, and one that matches a draft, a private or scheduled post or
+			// a reusable block would put that post's title on the dashboard, in
+			// the weekly email and in the MainWP payload. Keep the path and drop
+			// the ID instead.
+			$post_id = 0;
+		}
 
 		// Countries the owner has marked as junk. Filtered here rather than at
 		// the beacon because the country is only certain once it is known: the
@@ -881,6 +893,7 @@ final class Aggregator {
 					'ua'           => $ua,
 					'visitor_hash' => $visitor_hash,
 					'new_visitor'  => $new_visitor,
+					'site'         => $site,
 				]
 			);
 		}
@@ -906,12 +919,17 @@ final class Aggregator {
 	//      a fallback for legacy buffer lines without a hash.
 	// -----------------------------------------------------------------------
 
-	private function post_exists( int $post_id ): bool {
-		if ( ! isset( $this->post_exists[ $post_id ] ) ) {
-			$this->post_exists[ $post_id ] = null !== get_post( $post_id );
+	/**
+	 * Whether a post is one a visitor could have seen: published (a password
+	 * is fine) and of a type with a public URL. Anything else is not a page
+	 * someone viewed, whatever the beacon claims.
+	 */
+	private function post_is_public( int $post_id ): bool {
+		if ( ! isset( $this->post_is_public[ $post_id ] ) ) {
+			$this->post_is_public[ $post_id ] = is_post_publicly_viewable( $post_id );
 		}
 
-		return $this->post_exists[ $post_id ];
+		return $this->post_is_public[ $post_id ];
 	}
 
 	/**
@@ -1346,7 +1364,7 @@ final class Aggregator {
 		$this->vitals_rollup        = [];
 		$this->load                 = [];
 		$this->load_delta           = [];
-		$this->post_exists          = [];
+		$this->post_is_public       = [];
 
 		do_action( 'vireo_reset_rollups' );
 	}

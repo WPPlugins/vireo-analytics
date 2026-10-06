@@ -1206,12 +1206,57 @@
 		});
 	}
 
+	// Delegated from the document, because a range change swaps the Overview's
+	// nodes and the notice comes back with them until it has been dismissed.
+	function initYearReview() {
+		document.addEventListener('click', function (ev) {
+			const dismiss = ev.target.closest('[data-va-yir-dismiss]');
+			if (dismiss) {
+				const notice = dismiss.closest('[data-va-yir-notice]');
+				if (!notice) return;
+				const year = notice.getAttribute('data-year');
+				notice.remove();
+				postAdminAjax('vireo_dismiss_year_review', window.vireoDash.yearReviewNonce, { year: year })
+					.catch(function () { /* best-effort; it can come back on the next load. */ });
+				return;
+			}
+
+			if (ev.target.closest('[data-va-yir-print]')) {
+				window.print();
+				return;
+			}
+
+			const copy = ev.target.closest('[data-va-yir-copy]');
+			if (!copy) return;
+			const box = document.querySelector('[data-va-yir-text]');
+			const status = document.querySelector('[data-va-yir-copied]');
+			if (!box) return;
+
+			function done(ok) {
+				if (status) status.textContent = ok ? __('Copied', 'vireo-analytics') : __('Select the text and copy it yourself', 'vireo-analytics');
+			}
+
+			if (navigator.clipboard && window.isSecureContext) {
+				navigator.clipboard.writeText(box.value).then(function () { done(true); }, function () { done(false); });
+				return;
+			}
+			// Plain-http admin screens have no Clipboard API.
+			box.removeAttribute('aria-hidden');
+			box.select();
+			let ok = false;
+			try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+			box.setAttribute('aria-hidden', 'true');
+			done(ok);
+		});
+	}
+
 	if (document.readyState === 'loading') {
-		document.addEventListener('DOMContentLoaded', function () { init(); initBotExplainer(); initReviewPrompt(); });
+		document.addEventListener('DOMContentLoaded', function () { init(); initBotExplainer(); initReviewPrompt(); initYearReview(); });
 	} else {
 		init();
 		initBotExplainer();
 		initReviewPrompt();
+		initYearReview();
 	}
 
 	window.VireoAnalytics = window.VireoAnalytics || {};

@@ -5,7 +5,6 @@
  * Expected in scope:
  *   $importer       Koko_Importer
  *   $is_available   bool    Source tables exist?
- *   $has_plus       bool    koko-analytics-plus tables exist?
  *   $summary        ?array  { days, pageviews, visitors, min_date, max_date }
  *   $plugin_active  bool    Koko Analytics plugin currently active?
  *   $last_run       ?array  Latest Import_History entry for Koko.
@@ -54,16 +53,11 @@ use VireoAnalytics\Import_Controller;
 					<?php endif; ?>
 				</div>
 
-				<?php if ( $has_plus ) : ?>
-					<p class="va-import-info" data-va-import-before>
-						<?php esc_html_e( 'Koko Analytics Plus data detected — geo + device stats will also be imported.', 'vireo-analytics' ); ?>
-					</p>
-				<?php endif; ?>
-
 				<div class="va-import-warnings" data-va-import-before>
 					<p>
 						<strong><?php esc_html_e( 'What this does:', 'vireo-analytics' ); ?></strong>
 						<?php esc_html_e( 'Copies Koko\'s daily rollups into Vireo Analytics\'s tables. Koko\'s data is not modified.', 'vireo-analytics' ); ?>
+						<?php esc_html_e( 'Pageviews, visitors, pages and referrers come across. Countries, devices and events from Koko Analytics Pro are not imported.', 'vireo-analytics' ); ?>
 					</p>
 					<p>
 						<strong><?php esc_html_e( 'Run it once.', 'vireo-analytics' ); ?></strong>
@@ -79,12 +73,6 @@ use VireoAnalytics\Import_Controller;
 					<details class="va-import-again">
 						<summary><?php esc_html_e( 'Import again anyway', 'vireo-analytics' ); ?></summary>
 						<p><?php esc_html_e( 'Only if Vireo Analytics no longer holds the history from Koko Analytics, for example after its data was reset. Otherwise every day imported above is counted twice, and there is no way to take it back out.', 'vireo-analytics' ); ?></p>
-						<?php if ( $has_plus ) : ?>
-							<label class="va-import-checkbox">
-								<input type="checkbox" name="include_plus" value="1" checked />
-								<?php esc_html_e( 'Also import Koko Analytics Plus (geo + device) data', 'vireo-analytics' ); ?>
-							</label>
-						<?php endif; ?>
 						<label class="va-import-checkbox">
 							<input type="checkbox" name="confirm_overlap" value="1" data-va-import-confirm />
 							<?php esc_html_e( 'I understand this adds the same history a second time.', 'vireo-analytics' ); ?>
@@ -99,13 +87,6 @@ use VireoAnalytics\Import_Controller;
 						</div>
 					</details>
 				<?php else : ?>
-					<?php if ( $has_plus ) : ?>
-						<label class="va-import-checkbox">
-							<input type="checkbox" name="include_plus" value="1" checked />
-							<?php esc_html_e( 'Also import Koko Analytics Plus (geo + device) data', 'vireo-analytics' ); ?>
-						</label>
-					<?php endif; ?>
-
 					<div class="va-import-actions">
 						<button type="submit" class="button button-primary" id="va-import-start">
 							<?php esc_html_e( 'Start import', 'vireo-analytics' ); ?>

@@ -17,6 +17,9 @@ final class Post_Columns {
 	/** @var array<int,int>|null post_id => pageviews (30d) */
 	private ?array $pageview_cache = null;
 
+	/** @var array<int,int> post_id => approved comments (30d) */
+	private array $comment_cache = [];
+
 	public static function instance(): self {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -38,6 +41,14 @@ final class Post_Columns {
 		// Translate `orderby=va_pageviews` into a SQL ORDER BY against the
 		// 30-day totals cached in wp_la_post_stats.
 		add_filter( 'posts_clauses', [ $this, 'apply_pageviews_order' ], 10, 2 );
+
+		add_action( 'admin_enqueue_scripts', [ $this, 'column_styles' ] );
+	}
+
+	public function column_styles( string $hook ): void {
+		if ( 'edit.php' === $hook ) {
+			wp_add_inline_style( 'list-tables', '.column-va_views .va-col-sub{display:block;color:#646970;font-size:12px;line-height:1.5}' );
+		}
 	}
 
 	/**
@@ -116,6 +127,18 @@ final class Post_Columns {
 		}
 		$views = $this->get_views( $post_id );
 		echo esc_html( number_format_i18n( $views ) );
+
+		// WordPress's own column counts comments for all time; this one is
+		// the same 30 days as the views, so the two can be compared.
+		$comments = $this->comment_cache[ $post_id ] ?? 0;
+		if ( $comments > 0 ) {
+			$sub  = Comment_Stats::comments_label( $comments );
+			$rate = Comment_Stats::rate( $comments, $views );
+			if ( null !== $rate ) {
+				$sub .= ' · ' . Comment_Stats::rate_label( $rate );
+			}
+			echo '<span class="va-col-sub">' . esc_html( $sub ) . '</span>';
+		}
 	}
 
 	private function get_views( int $post_id ): int {
@@ -164,5 +187,7 @@ final class Post_Columns {
 		foreach ( (array) $rows as $row ) {
 			$this->pageview_cache[ (int) $row->post_id ] = (int) $row->total;
 		}
+
+		$this->comment_cache = Comment_Stats::counts( $post_ids, $start, vireo_bucket_date() );
 	}
 }

@@ -228,6 +228,8 @@ final class Settings {
 				'auto_event_mailto'        => ! empty( $input['auto_event_mailto'] ),
 				'auto_event_tel'           => ! empty( $input['auto_event_tel'] ),
 				'auto_event_outbound'      => ! empty( $input['auto_event_outbound'] ),
+
+				'headless_origin'          => $this->sanitize_headless_origin( $input, (string) ( $current['headless_origin'] ?? '' ) ),
 			]
 		);
 
@@ -522,6 +524,39 @@ final class Settings {
 				'pattern' => $matched_pattern,
 			]
 		);
+	}
+
+	/**
+	 * The one front-end origin allowed to send beacons from another site.
+	 *
+	 * Reduced to scheme://host[:port]. Something that is not an origin at all
+	 * keeps the previous value and says so, rather than silently storing
+	 * nothing while the field looks saved.
+	 *
+	 * @param array<string,mixed> $input
+	 */
+	private function sanitize_headless_origin( array $input, string $previous ): string {
+		if ( ! array_key_exists( 'headless_origin', $input ) ) {
+			return $previous;
+		}
+
+		$raw = trim( sanitize_text_field( wp_unslash( (string) $input['headless_origin'] ) ) );
+		if ( '' === $raw ) {
+			return '';
+		}
+
+		$origin = Headless::normalize_origin( $raw );
+		if ( '' === $origin ) {
+			add_settings_error(
+				self::OPTION_KEY,
+				'vireo_headless_origin',
+				__( 'The front-end address was not saved. Enter the full address of the site, starting with http:// or https://, for example https://www.example.com.', 'vireo-analytics' ),
+				'error'
+			);
+			return $previous;
+		}
+
+		return $origin;
 	}
 
 	/**

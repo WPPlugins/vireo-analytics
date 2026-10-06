@@ -74,9 +74,10 @@ final class Burst_Importer extends Importer_Base {
 			];
 		}
 
-		$table = $wpdb->prefix . 'burst_statistics';
-		$limit = max( 1, min( 30, $limit ) );
-		$tz    = $this->tz_offset();
+		$table    = $wpdb->prefix . 'burst_statistics';
+		$limit    = max( 1, min( 30, $limit ) );
+		$tz       = $this->tz_offset();
+		$sessions = self::column_exists( $wpdb->prefix . 'burst_sessions', 'browser_id' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import source
 		$dates = (array) $wpdb->get_col(
@@ -157,6 +158,11 @@ final class Burst_Importer extends Importer_Base {
 				$this->upsert_post_stats_bulk( $rows );
 			}
 
+			$this->import_missing_pages( $date, $tz );
+			if ( $sessions ) {
+				$this->import_breakdowns( $date, $tz );
+			}
+
 			$this->assert_no_db_error();
 		}
 
@@ -170,5 +176,142 @@ final class Burst_Importer extends Importer_Base {
 			/* translators: 1: days imported, 2: total days. */
 			'label'       => sprintf( _n( 'Imported %1$d of %2$d day from Burst Statistics.', 'Imported %1$d of %2$d days from Burst Statistics.', $total, 'vireo-analytics' ), $next, $total ),
 		];
+	}
+
+	public function carries(): string {
+		return __( 'Brings across daily pageviews and visitors, your pages, referrers, which posts each referrer sent readers to, countries, browsers, operating systems, devices and missing pages.', 'vireo-analytics' );
+	}
+
+	/**
+	 * Burst records a 404 as an ordinary hit with page_type '404'. It leaves
+	 * them out of its own reports; Vireo counts the view and also lists the
+	 * path under missing pages, so they stay in the totals above and are
+	 * copied here as well. The referrer belongs to the session rather than
+	 * the hit, so it can't be attached to the missing page honestly.
+	 */
+	private function import_missing_pages( string $date, int $tz ): void {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import source
+		$raw = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT page_url, COUNT(*) AS hits FROM %i
+				 WHERE DATE(FROM_UNIXTIME(time + %d)) = %s AND page_type = %s GROUP BY page_url',
+				$wpdb->prefix . 'burst_statistics',
+				$tz,
+				$date,
+				'404'
+			),
+			ARRAY_A
+		);
+		$this->upsert_404_stats_bulk( self::missing_rows( $date, $raw ) );
+	}
+
+	/**
+	 * @param array<int, array{page_url:string, hits:int|string}> $raw
+	 * @return array<int, array{date:string,path:string,referrer:string,internal_ref:string,hits:int}>
+	 */
+	public static function missing_rows( string $date, array $raw ): array {
+		$out = [];
+		foreach ( $raw as $r ) {
+			$path = (string) $r['page_url'];
+			if ( 0 === strpos( $path, 'http' ) ) {
+				$path = (string) wp_parse_url( $path, PHP_URL_PATH );
+			}
+			if ( '' === $path || '/' !== $path[0] ) {
+				continue;
+			}
+			$out[] = [
+				'date'         => $date,
+				'path'         => $path,
+				'referrer'     => '',
+				'internal_ref' => '',
+				'hits'         => (int) $r['hits'],
+			];
+		}
+		return self::merge_rows( $out, [ 'date', 'path' ], [ 'hits' ] );
+	}
+
+	/**
+	 * Referrers, countries and devices. Burst keeps all three on the session
+	 * (since 2.0; older installs upgrade on Burst's next load), so each hit is
+	 * joined to its session for the country and device, and each session that
+	 * arrived from elsewhere counts once for its referrer, on its landing page.
+	 */
+	private function import_breakdowns( string $date, int $tz ): void {
+		global $wpdb;
+		$hits      = $wpdb->prefix . 'burst_statistics';
+		$sessions  = $wpdb->prefix . 'burst_sessions';
+		$self_host = (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import source
+		$landings = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT s.referrer, s.uid_id,
+				        (SELECT st.page_id FROM %i st WHERE st.session_id = s.ID ORDER BY st.ID ASC LIMIT 1) AS page_id
+				 FROM %i s
+				 WHERE DATE(FROM_UNIXTIME(s.start_time + %d)) = %s AND s.referrer IS NOT NULL AND s.referrer <> %s',
+				$hits,
+				$sessions,
+				$tz,
+				$date,
+				''
+			),
+			ARRAY_A
+		);
+		$refs     = self::landing_referrer_rows( $date, $landings, $self_host );
+		$this->upsert_referrer_stats_bulk( $refs['site'] );
+		$this->upsert_post_referrer_stats_bulk( $refs['posts'] );
+
+		if ( self::column_exists( $wpdb->prefix . 'burst_locations', 'country_code' ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import source
+			$geo = (array) $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT l.country_code, COUNT(*) AS pageviews, COUNT(DISTINCT st.uid_id) AS visitors
+					 FROM %i st
+					 INNER JOIN %i s ON s.ID = st.session_id
+					 INNER JOIN %i l ON l.city_code = s.city_code
+					 WHERE DATE(FROM_UNIXTIME(st.time + %d)) = %s
+					 GROUP BY l.country_code',
+					$hits,
+					$sessions,
+					$wpdb->prefix . 'burst_locations',
+					$tz,
+					$date
+				),
+				ARRAY_A
+			);
+			foreach ( $geo as $r ) {
+				$code = strtoupper( (string) $r['country_code'] );
+				if ( 1 === preg_match( '/^[A-Z]{2}$/', $code ) ) {
+					$this->upsert_geo_stats( $date, $code, (int) $r['visitors'], (int) $r['pageviews'] );
+				}
+			}
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import source
+		$tech = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT b.name AS browser, p.name AS os, d.name AS device,
+				        COUNT(*) AS pageviews, COUNT(DISTINCT st.uid_id) AS visitors
+				 FROM %i st
+				 INNER JOIN %i s ON s.ID = st.session_id
+				 LEFT JOIN %i b ON b.ID = s.browser_id
+				 LEFT JOIN %i p ON p.ID = s.platform_id
+				 LEFT JOIN %i d ON d.ID = s.device_id
+				 WHERE DATE(FROM_UNIXTIME(st.time + %d)) = %s
+				 GROUP BY s.browser_id, s.platform_id, s.device_id',
+				$hits,
+				$sessions,
+				$wpdb->prefix . 'burst_browsers',
+				$wpdb->prefix . 'burst_platforms',
+				$wpdb->prefix . 'burst_devices',
+				$tz,
+				$date
+			),
+			ARRAY_A
+		);
+		foreach ( self::tech_rows( $date, $tech ) as $r ) {
+			$this->upsert_device_stats( $date, $r['browser'], $r['os'], $r['device_type'], $r['visitors'], $r['pageviews'] );
+		}
 	}
 }

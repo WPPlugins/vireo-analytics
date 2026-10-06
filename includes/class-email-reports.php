@@ -105,9 +105,7 @@ final class Email_Reports {
 
 		$data = $this->gather_week_data();
 
-		$start_ts     = strtotime( $data['period']['start'] . ' 12:00:00 UTC' );
-		$end_ts       = strtotime( $data['period']['end'] . ' 12:00:00 UTC' );
-		$period_label = wp_date( 'M j', $start_ts ?: time() ) . ' – ' . wp_date( 'M j, Y', $end_ts ?: time() );
+		$period_label = vireo_format_day( (string) $data['period']['start'], 'M j' ) . ' – ' . vireo_format_day( (string) $data['period']['end'], 'M j, Y' );
 
 		$site_name     = get_bloginfo( 'name' );
 		$site_url      = home_url();
@@ -220,7 +218,7 @@ final class Email_Reports {
 		$top_pages_out = [];
 		foreach ( $top_pages as $row ) {
 			$post_id = (int) $row['post_id'];
-			$title   = $post_id ? get_the_title( $post_id ) : '';
+			$title   = Dashboard::public_post( $post_id )['title'];
 			$top_pages_out[] = [
 				'path'      => (string) $row['path'],
 				'title'     => Dashboard::page_label( wp_strip_all_tags( $title ), (string) $row['path'] ),
@@ -293,6 +291,7 @@ final class Email_Reports {
 				'prior_pageviews' => (int) ( $prev['pageviews'] ?? 0 ),
 			],
 			'insight'       => $this->insight_line( $start, $end ),
+			'highlights'    => Highlights::for_week( $start, $end ),
 			'top_pages'     => $top_pages_out,
 			'top_referrers' => $top_refs_out,
 			'top_countries' => $top_countries_out,

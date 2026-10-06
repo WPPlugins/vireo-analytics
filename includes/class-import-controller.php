@@ -547,12 +547,11 @@ final class Import_Controller {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), 403 );
 		}
-		$importer       = $this->get_koko();
-		$is_available   = $importer->is_available();
-		$has_plus       = $is_available && $importer->has_plus_data();
-		$summary        = $is_available ? $importer->get_summary() : null;
-		$plugin_active  = defined( 'KOKO_ANALYTICS_VERSION' ) || class_exists( '\\KokoAnalytics\\Collector' );
-		$last_run       = Import_History::latest( 'koko' );
+		$importer      = $this->get_koko();
+		$is_available  = $importer->is_available();
+		$summary       = $is_available ? $importer->get_summary() : null;
+		$plugin_active = defined( 'KOKO_ANALYTICS_VERSION' ) || class_exists( '\\KokoAnalytics\\Collector' );
+		$last_run      = Import_History::latest( 'koko' );
 
 		$own_since = Import_History::own_data_start();
 
@@ -583,6 +582,7 @@ final class Import_Controller {
 		$is_available = $importer->is_available();
 		$record_count = $is_available ? $importer->count_records() : 0;
 		$source_name   = $importer->name();
+		$carries       = $importer->carries();
 		$form_id       = 'va-import-generic-form';
 		$last_run      = Import_History::latest( $importer_slug );
 		$plugin_active = $this->source_active( $importer_slug );

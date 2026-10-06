@@ -108,10 +108,15 @@ final class NotFound_Tracker {
 			return;
 		}
 
-		$path = isset( $_SERVER['REQUEST_URI'] )
-			? sanitize_text_field( wp_unslash( (string) $_SERVER['REQUEST_URI'] ) )
-			: '';
-		$path = (string) wp_parse_url( $path, PHP_URL_PATH );
+		// Take the path from the URI before decoding it, so a decoded '?' or
+		// '#' inside a segment cannot move the boundary; then decode and
+		// sanitise it with the helper the importers use, so an imported row for
+		// the same page merges with this one. sanitize_text_field() on the
+		// encoded form stripped the percent-encoded octets and stored
+		// /caf%C3%A9/ as /caf/.
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( (string) $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitised two lines down, after the path is split off
+		$uri  = (string) preg_replace( '/[\x00-\x1F\x7F]/', '', $uri );
+		$path = Collector::decode_path( (string) wp_parse_url( $uri, PHP_URL_PATH ) );
 		if ( '' === $path ) {
 			return;
 		}
@@ -202,9 +207,11 @@ final class NotFound_Tracker {
 	private function record( string $path, string $referrer, string $internal_ref = '' ): void {
 		global $wpdb;
 
-		$path         = substr( $path, 0, 255 );
-		$referrer     = substr( $referrer, 0, 255 );
-		$internal_ref = substr( $internal_ref, 0, 255 );
+		// Cut at the column width without splitting a multibyte character; a
+		// byte cut leaves invalid UTF-8 and a hash the importer cannot match.
+		$path         = Collector::clip( $path, 255 );
+		$referrer     = Collector::clip( $referrer, 255 );
+		$internal_ref = Collector::clip( $internal_ref, 255 );
 		// UTC bucket — matches wp_la_site_stats and our other daily tables.
 		$date  = vireo_bucket_date();
 		$table = self::table_name();

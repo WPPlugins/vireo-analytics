@@ -25,6 +25,10 @@ $pv_pct       = $prior_pv > 0 ? (int) round( ( $pageviews - $prior_pv ) / $prior
 // no prior week to compare against.
 $insight = trim( (string) ( $data['insight'] ?? '' ) );
 
+// The week's notable facts, from Highlights. Absent from Pro's own payload and
+// empty on a quiet week, and then the block is left out.
+$highlights = is_array( $data['highlights'] ?? null ) ? array_slice( $data['highlights'], 0, 3 ) : [];
+
 $top_pages     = is_array( $data['top_pages'] ?? null ) ? $data['top_pages'] : [];
 $top_refs      = is_array( $data['top_referrers'] ?? null ) ? $data['top_referrers'] : [];
 $top_countries = is_array( $data['top_countries'] ?? null ) ? $data['top_countries'] : [];
@@ -36,7 +40,7 @@ $country_name_fn = [ '\\VireoAnalytics\\Email_Reports', 'country_name' ];
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?php echo esc_html( $site_name ); ?> — Weekly Report</title>
+<title>Your week on <?php echo esc_html( $site_name ); ?></title>
 </head>
 <body style="margin:0;padding:0;background-color:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:#0f172a;">
 
@@ -59,13 +63,12 @@ $country_name_fn = [ '\\VireoAnalytics\\Email_Reports', 'country_name' ];
 						<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
 							<tr>
 								<td>
-									<div style="font-size:12px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#64748b;">Weekly Report</div>
-									<div style="margin-top:4px;font-size:20px;font-weight:700;color:#0f172a;"><?php echo esc_html( $site_name ); ?></div>
+									<div style="font-size:20px;font-weight:700;color:#0f172a;">Your week on <?php echo esc_html( $site_name ); ?></div>
 									<div style="margin-top:2px;font-size:14px;color:#64748b;"><?php echo esc_html( $period_label ); ?></div>
 								</td>
 								<td align="right" valign="top" style="padding-top:4px;">
 									<?php if ( 0 !== $visitors_pct ) : ?>
-										<span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;<?php echo $visitors_pct > 0 ? 'background:#ecfdf5;color:#047857;' : 'background:#fef2f2;color:#b91c1c;'; ?>">
+										<span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;<?php echo $visitors_pct > 0 ? 'background:#ecfdf5;color:#047857;' : 'background:#fef2f2;color:#b91c1c;'; ?>">
 											<?php echo $visitors_pct > 0 ? '+' : ''; ?><?php echo esc_html( (string) $visitors_pct ); ?>% WoW
 										</span>
 									<?php endif; ?>
@@ -79,6 +82,18 @@ $country_name_fn = [ '\\VireoAnalytics\\Email_Reports', 'country_name' ];
 				<tr>
 					<td style="padding:20px 32px 0;">
 						<div style="font-size:16px;line-height:1.5;font-weight:600;color:#0f172a;"><?php echo esc_html( $insight ); ?></div>
+					</td>
+				</tr>
+				<?php endif; ?>
+
+				<?php if ( ! empty( $highlights ) ) : ?>
+				<tr>
+					<td style="padding:12px 32px 0;" data-va-highlights>
+						<ul style="margin:0;padding:0 0 0 18px;font-size:14px;line-height:1.5;color:#334155;">
+							<?php foreach ( $highlights as $highlight ) : ?>
+								<li style="margin:0 0 4px;"><?php echo esc_html( (string) ( $highlight['text'] ?? '' ) ); ?></li>
+							<?php endforeach; ?>
+						</ul>
 					</td>
 				</tr>
 				<?php endif; ?>

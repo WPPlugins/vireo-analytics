@@ -134,8 +134,23 @@ function vireo_uninstall(): void {
 	delete_option( 'vireo_dash_cache_gen' );
 	delete_option( 'vireo_retention_last_run' );
 	delete_option( 'vireo_uploads_basedir' );
+	delete_option( 'vireo_popular_gen' );
+	delete_option( 'widget_vireo_popular_posts' );
+
+	// Popular posts lists and view counts, one transient per query.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- uninstall sweep, no caching layer to use
+	$wpdb->query(
+		$wpdb->prepare(
+			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s",
+			$wpdb->esc_like( '_transient_vireo_pop_' ) . '%',
+			$wpdb->esc_like( '_transient_timeout_vireo_pop_' ) . '%',
+			$wpdb->esc_like( '_transient_vireo_views_' ) . '%',
+			$wpdb->esc_like( '_transient_timeout_vireo_views_' ) . '%'
+		)
+	);
 
 	delete_metadata( 'user', 0, 'vireo_review_prompt', '', true );
+	delete_metadata( 'user', 0, 'va_year_review_dismissed', '', true );
 
 	// Cached Google access tokens are keyed by a hash of the key and scope, so
 	// they cannot be named individually. They expire within the hour, but an

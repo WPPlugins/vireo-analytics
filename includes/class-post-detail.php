@@ -46,7 +46,10 @@ final class Post_Detail {
 		$post_id = isset( $_GET['post_id'] ) ? absint( $_GET['post_id'] ) : 0;
 		$post    = $post_id > 0 ? get_post( $post_id ) : null;
 
-		if ( ! $post instanceof \WP_Post ) {
+		// Any dashboard viewer can type any ID into the URL. A post nobody
+		// could read on the site, and this viewer could not open in the
+		// editor either, is not theirs to see here, title and traffic included.
+		if ( ! $post instanceof \WP_Post || ! self::can_view( $post, $post_id ) ) {
 			echo '<div class="wrap va-wrap"><div class="va-root"><p>' .
 				esc_html__( 'Post not found.', 'vireo-analytics' ) . '</p></div></div>';
 			return;
@@ -60,6 +63,9 @@ final class Post_Detail {
 		$daily      = $this->get_daily_series( $post_id, $start, $end );
 		$period     = $this->get_period_totals( $post_id, $start, $end );
 		$referrers  = $this->get_top_referrers( $post_id, $start, $end, 10 );
+
+		$va_comments     = Comment_Stats::counts( [ $post_id ], $start, $end )[ $post_id ] ?? 0;
+		$va_comment_rate = Comment_Stats::rate( $va_comments, (int) $period['pageviews'] );
 
 		// When the per-post referrer table is empty for this post's history
 		// AND the table was installed later than the post's first-seen date,
@@ -87,6 +93,15 @@ final class Post_Detail {
 			: [];
 
 		include VIREO_DIR . 'templates/dashboard/post-detail.php';
+	}
+
+	/**
+	 * May the current viewer see this post's stats screen? Yes when the post
+	 * is publicly viewable (published, of a public type; a password is fine)
+	 * or when the viewer could open it in the editor.
+	 */
+	public static function can_view( \WP_Post $post, int $post_id ): bool {
+		return is_post_publicly_viewable( $post ) || current_user_can( 'read_post', $post_id );
 	}
 
 	/**

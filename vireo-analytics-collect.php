@@ -18,6 +18,30 @@ if ( ! function_exists( 'vireo_collect_request' ) ) :
  * Main entry point. Bound to the admin-ajax action by vireo-analytics.php.
  */
 function vireo_collect_request(): void {
+	// Where did this come from? A beacon from the site's own pages carries no
+	// Origin header, or one naming this host, and is handled as it always was.
+	// One from the configured headless front end gets CORS headers and its
+	// origin travels with the hit. Any other origin is refused: a stranger's
+	// page has no business recording pageviews here.
+	$vireo_request = \VireoAnalytics\Headless::classify_request(
+		$_SERVER,
+		\VireoAnalytics\Headless::allowed_origins(),
+		\VireoAnalytics\Headless::own_hosts( $_SERVER )
+	);
+	if ( 'refused' === $vireo_request['kind'] ) {
+		vireo_respond( 403 );
+		return;
+	}
+	\VireoAnalytics\Headless::set_response_origin( $vireo_request['origin'] );
+
+	// CORS preflight. The beacon is a form-encoded POST and never triggers
+	// one, but a front end that adds a header will, and an unanswered
+	// preflight loses every pageview after it.
+	if ( 'OPTIONS' === vireo_request_method() ) {
+		vireo_respond( 204 );
+		return;
+	}
+
 	// DoS guard: reject oversized request bodies before any parsing.
 	// A legitimate beacon is well under 1 KB; 4 KB is 4x headroom.
 	$content_length = isset( $_SERVER['CONTENT_LENGTH'] )
@@ -205,6 +229,8 @@ function vireo_collect_request(): void {
 			// Ask the host before we ask MaxMind. Cloudflare and friends already
 			// know the country and tell us for free.
 			'country'         => \VireoAnalytics\Geo_Lookup::country_from_headers( $_SERVER ),
+			// Which front end sent it; '' for this site's own pages.
+			'site'            => \VireoAnalytics\Headless::response_origin(),
 		]
 	);
 
@@ -249,6 +275,7 @@ function vireo_collect_event( array $params, string $ua, string $ip ): void {
 			'name'         => $name,
 			'value'        => $value,
 			'visitor_hash' => $visitor_hash,
+			'site'         => \VireoAnalytics\Headless::response_origin(),
 		]
 	);
 
@@ -330,6 +357,7 @@ function vireo_collect_vitals( array $params, string $path ): void {
 			'lcp'  => $lcp,
 			'cls'  => $cls,
 			'inp'  => $inp,
+			'site' => \VireoAnalytics\Headless::response_origin(),
 		]
 	);
 
@@ -353,6 +381,13 @@ function vireo_collect_visitor_hash( string $ip, string $ua ): string {
 	return \VireoAnalytics\Salt_Manager::hash_with_salt( $ip, $ua, (string) $bundle['current'] );
 }
 
+/** The HTTP method of the request in flight, upper-cased. */
+function vireo_request_method(): string {
+	return isset( $_SERVER['REQUEST_METHOD'] )
+		? strtoupper( sanitize_text_field( wp_unslash( (string) $_SERVER['REQUEST_METHOD'] ) ) )
+		: '';
+}
+
 /**
  * Emit response headers + status and terminate. Never writes a body.
  */
@@ -361,6 +396,7 @@ function vireo_respond( int $status ): void {
 	nocache_headers();
 	header( 'X-Robots-Tag: noindex, nofollow' );
 	header( 'Tk: N' ); // W3C Do Not Track signal.
+	\VireoAnalytics\Headless::send_cors_headers( 'OPTIONS' === vireo_request_method() );
 	// Deliberately not wp_die(). Outside an ajax request it falls through to
 	// the default handler, which renders the full "WordPress > Error" page,
 	// inline CSS and all, on every single beacon response. That is several KB
@@ -376,6 +412,7 @@ function vireo_respond_pixel(): void {
 	nocache_headers();
 	header( 'X-Robots-Tag: noindex, nofollow' );
 	header( 'Tk: N' );
+	\VireoAnalytics\Headless::send_cors_headers();
 	header( 'Content-Type: image/gif' );
 	echo base64_decode( 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- fixed binary GIF literal.
 	exit;

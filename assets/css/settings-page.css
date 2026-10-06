@@ -307,6 +307,18 @@
 	color: #2b7a64;
 	font-weight: 700;
 }
+/* The source's name links to its import screen. Core's admin blue and
+   underline sat oddly beside the green tick; match the plugin's links. */
+.va-settings .va-import-sources a:not(.button) {
+	color: #2b7a64;
+	font-weight: 500;
+	text-decoration: none;
+}
+.va-settings .va-import-sources a:not(.button):hover,
+.va-settings .va-import-sources a:not(.button):focus {
+	color: #205e4c;
+	text-decoration: underline;
+}
 
 .va-settings .va-settings-help {
 	margin: 32px 0 0;

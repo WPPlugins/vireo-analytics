@@ -148,10 +148,19 @@ final class Dashboard_Widget {
 			echo '<span class="va-dw-delta va-dw-flat">—</span>';
 			return;
 		}
-		$delta = ( ( $current - $prior ) / $prior ) * 100;
+		echo self::delta_html( $current, $prior ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in delta_html()
+	}
+
+	/**
+	 * The change as shown, to one decimal. Colour and sign follow the rounded
+	 * figure, so a change that rounds to nothing reads "0.0%" and flat rather
+	 * than a red "-0.0%".
+	 */
+	private static function delta_html( int $current, int $prior ): string {
+		$delta = round( ( ( $current - $prior ) / $prior ) * 100, 1 );
 		$cls   = $delta > 0 ? 'va-dw-up' : ( $delta < 0 ? 'va-dw-down' : 'va-dw-flat' );
 		$sign  = $delta > 0 ? '+' : '';
-		echo '<span class="va-dw-delta ' . esc_attr( $cls ) . '">' . esc_html( $sign . number_format_i18n( $delta, 1 ) . '%' ) . '</span>';
+		return '<span class="va-dw-delta ' . esc_attr( $cls ) . '">' . esc_html( $sign . number_format_i18n( abs( $delta ) < 0.05 ? 0 : $delta, 1 ) . '%' ) . '</span>';
 	}
 
 	private function render_period( string $label, array $current, array $prior ): void {
@@ -159,10 +168,7 @@ final class Dashboard_Widget {
 		echo '<span class="va-dw-period-label">' . esc_html( $label ) . '</span>';
 		echo '<span class="va-dw-period-value">' . esc_html( number_format_i18n( $current['pageviews'] ) ) . '</span>';
 		if ( $prior['pageviews'] > 0 ) {
-			$delta = ( ( $current['pageviews'] - $prior['pageviews'] ) / $prior['pageviews'] ) * 100;
-			$cls   = $delta > 0 ? 'va-dw-up' : ( $delta < 0 ? 'va-dw-down' : 'va-dw-flat' );
-			$sign  = $delta > 0 ? '+' : '';
-			echo '<span class="va-dw-delta ' . esc_attr( $cls ) . '">' . esc_html( $sign . number_format_i18n( $delta, 1 ) . '%' ) . '</span>';
+			echo self::delta_html( (int) $current['pageviews'], (int) $prior['pageviews'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in delta_html()
 		}
 		echo '</div>';
 	}
@@ -312,13 +318,11 @@ final class Dashboard_Widget {
 	}
 
 	private function fmt_full_date( string $ymd ): string {
-		$ts = strtotime( $ymd . ' 00:00:00 UTC' );
-		return $ts ? wp_date( 'l, M j', $ts ) : $ymd;
+		return vireo_format_day( $ymd, 'l, M j' );
 	}
 
 	private function fmt_short_date( string $ymd ): string {
-		$ts = strtotime( $ymd . ' 00:00:00 UTC' );
-		return $ts ? wp_date( 'M j', $ts ) : $ymd;
+		return vireo_format_day( $ymd, 'M j' );
 	}
 
 	/**
@@ -419,7 +423,7 @@ final class Dashboard_Widget {
 			? [
 				'pageviews' => (int) $best_row->pageviews,
 				'visitors'  => (int) $best_row->visitors,
-				'date'      => wp_date( 'M j, Y', strtotime( $best_row->date ) ),
+				'date'      => vireo_format_day( (string) $best_row->date, 'M j, Y' ),
 			]
 			: [ 'pageviews' => 0, 'visitors' => 0, 'date' => '—' ];
 

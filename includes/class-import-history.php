@@ -131,7 +131,12 @@ final class Import_History {
 	 * @param array{at:int,start:string,end:string,first:string,last:string,days:int,pageviews:int} $run
 	 */
 	public static function summary( array $run ): string {
-		$on = wp_date( (string) get_option( 'date_format', 'F j, Y' ), $run['at'] );
+		$format = (string) get_option( 'date_format', 'F j, Y' );
+		// Every date in the sentence in the site's own format. The range used
+		// to print as 2025-06-29 beside "April 1, 2026".
+		$day = static fn( string $ymd ): string => vireo_format_day( $ymd, $format );
+
+		$on = wp_date( $format, $run['at'] );
 		$at = wp_date( (string) get_option( 'time_format', 'g:i a' ), $run['at'] );
 
 		if ( $run['days'] > 0 && '' !== $run['first'] ) {
@@ -146,8 +151,8 @@ final class Import_History {
 				$on,
 				$at,
 				number_format_i18n( $run['days'] ),
-				$run['first'],
-				$run['last'],
+				$day( $run['first'] ),
+				$day( $run['last'] ),
 				number_format_i18n( $run['pageviews'] )
 			);
 		}
@@ -158,8 +163,8 @@ final class Import_History {
 				__( 'Imported on %1$s at %2$s, covering %3$s to %4$s.', 'vireo-analytics' ),
 				$on,
 				$at,
-				$run['start'],
-				$run['end']
+				$day( $run['start'] ),
+				$day( $run['end'] )
 			);
 		}
 
@@ -171,10 +176,11 @@ final class Import_History {
 	 * One sentence naming what already covers this range.
 	 */
 	public static function describe( array $hits ): string {
-		$parts = [];
+		$parts  = [];
+		$format = (string) get_option( 'date_format', 'F j, Y' );
 		foreach ( array_slice( $hits, 0, 3 ) as $hit ) {
 			$parts[] = ( '' !== $hit['start'] && '' !== $hit['end'] )
-				? sprintf( '%s to %s', $hit['start'], $hit['end'] )
+				? sprintf( '%s to %s', vireo_format_day( $hit['start'], $format ), vireo_format_day( $hit['end'], $format ) )
 				: __( 'everything available', 'vireo-analytics' );
 		}
 
@@ -216,6 +222,30 @@ final class Import_History {
 	 * @param array<int,array{start:string,end:string,first:string,last:string,own_from:string}> $runs  Import history entries.
 	 */
 	public static function first_own_day( array $dates, array $runs ): ?string {
+		$covered = self::covered_ranges( $runs );
+
+		sort( $dates, SORT_STRING );
+		foreach ( $dates as $date ) {
+			foreach ( $covered as $range ) {
+				if ( $date >= $range['from'] && $date <= $range['to'] ) {
+					continue 2;
+				}
+			}
+			return $date;
+		}
+
+		return null;
+	}
+
+	/**
+	 * The days each run accounts for, placed the way first_own_day() describes.
+	 * The year in review uses the same placement to say which months were
+	 * imported, so the two can never disagree about whose day it was.
+	 *
+	 * @param array<int,array{start:string,end:string,first:string,last:string,own_from:string,source?:string}> $runs Import history entries.
+	 * @return array<int,array{from:string,to:string,source:string}>
+	 */
+	public static function covered_ranges( array $runs ): array {
 		$covered = [];
 		foreach ( $runs as $run ) {
 			$from = '' !== $run['first'] ? $run['first'] : $run['start'];
@@ -224,21 +254,15 @@ final class Import_History {
 				$to = min( $to, self::day_before( $run['own_from'] ) );
 			}
 			if ( '' !== $from && '' !== $to ) {
-				$covered[] = [ $from, $to ];
+				$covered[] = [
+					'from'   => $from,
+					'to'     => $to,
+					'source' => (string) ( $run['source'] ?? '' ),
+				];
 			}
 		}
 
-		sort( $dates, SORT_STRING );
-		foreach ( $dates as $date ) {
-			foreach ( $covered as $range ) {
-				if ( $date >= $range[0] && $date <= $range[1] ) {
-					continue 2;
-				}
-			}
-			return $date;
-		}
-
-		return null;
+		return $covered;
 	}
 
 	public static function day_before( string $date ): string {

@@ -57,11 +57,12 @@ final class Plausible_Importer extends Importer_Base {
 
 	/** Plausible report => the Vireo rollup it fills. */
 	private const MAPPED = [
-		'visitors'  => 'site',
-		'pages'     => 'pages',
-		'sources'   => 'referrers',
-		'locations' => 'countries',
-		'devices'   => 'devices',
+		'visitors'      => 'site',
+		'pages'         => 'pages',
+		'sources'       => 'referrers',
+		'locations'     => 'countries',
+		'devices'       => 'devices',
+		'custom_events' => 'events',
 	];
 
 	/**
@@ -71,11 +72,12 @@ final class Plausible_Importer extends Importer_Base {
 	 * visitors report has to have it.
 	 */
 	private const REQUIRED = [
-		'visitors'  => [ 'date', 'visitors', 'pageviews' ],
-		'pages'     => [ 'date', 'page', 'visitors' ],
-		'sources'   => [ 'date', 'source', 'visitors' ],
-		'locations' => [ 'date', 'country', 'visitors' ],
-		'devices'   => [ 'date', 'device', 'visitors' ],
+		'visitors'      => [ 'date', 'visitors', 'pageviews' ],
+		'pages'         => [ 'date', 'page', 'visitors' ],
+		'sources'       => [ 'date', 'source', 'visitors' ],
+		'locations'     => [ 'date', 'country', 'visitors' ],
+		'devices'       => [ 'date', 'device', 'visitors' ],
+		'custom_events' => [ 'date', 'name', 'visitors', 'events' ],
 	];
 
 	/**
@@ -426,6 +428,37 @@ final class Plausible_Importer extends Importer_Base {
 			}
 		}
 
+		$bulk = [];
+		foreach ( (array) ( $data['events'] ?? [] ) as $date => $keys ) {
+			foreach ( $keys as $key => $counts ) {
+				[ $name, $value ] = (array) json_decode( (string) $key, true ) + [ '', '' ];
+				$bulk[]           = [
+					'date'         => (string) $date,
+					'name'         => $name,
+					'value'        => $value,
+					'count'        => (int) $counts[0],
+					'unique_count' => (int) $counts[1],
+				];
+			}
+		}
+		$this->upsert_event_stats_bulk( $bulk );
+		$written += count( $bulk );
+
+		$bulk = [];
+		foreach ( (array) ( $data['missing'] ?? [] ) as $date => $paths ) {
+			foreach ( $paths as $path => $counts ) {
+				$bulk[] = [
+					'date'         => (string) $date,
+					'path'         => (string) $path,
+					'referrer'     => '',
+					'internal_ref' => '',
+					'hits'         => (int) $counts[0],
+				];
+			}
+		}
+		$this->upsert_404_stats_bulk( $bulk );
+		$written += count( $bulk );
+
 		return $written;
 	}
 
@@ -590,11 +623,12 @@ final class Plausible_Importer extends Importer_Base {
 
 		$kind      = self::MAPPED[ $report ];
 		$dimension = [
-			'visitors'  => '',
-			'pages'     => 'page',
-			'sources'   => 'referrer',
-			'locations' => 'country',
-			'devices'   => 'device',
+			'visitors'      => '',
+			'pages'         => 'page',
+			'sources'       => 'referrer',
+			'locations'     => 'country',
+			'devices'       => 'device',
+			'custom_events' => 'name',
 		][ $report ];
 
 		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition
@@ -613,28 +647,45 @@ final class Plausible_Importer extends Importer_Base {
 				continue;
 			}
 
-			$pageviews = isset( $cols['pageviews'] ) ? max( 0, (int) ( $row[ $cols['pageviews'] ] ?? 0 ) ) : 0;
+			// An event row's count is its `events` column, held where the other
+			// reports hold pageviews.
+			$count     = 'events' === $kind ? 'events' : 'pageviews';
+			$pageviews = isset( $cols[ $count ] ) ? max( 0, (int) ( $row[ $cols[ $count ] ] ?? 0 ) ) : 0;
 			$visitors  = max( 0, (int) ( $row[ $cols['visitors'] ] ?? 0 ) );
 			if ( 0 === $pageviews && 0 === $visitors ) {
 				continue;
 			}
 
 			$raw = '' === $dimension ? '' : (string) ( $row[ $cols[ $dimension ] ] ?? '' );
-			$key = self::normalize_key( $kind, $raw, $acc['self_host'] );
+			if ( 'events' === $kind ) {
+				$event = self::event_key(
+					$raw,
+					(string) ( isset( $cols['link_url'] ) ? ( $row[ $cols['link_url'] ] ?? '' ) : '' ),
+					(string) ( isset( $cols['path'] ) ? ( $row[ $cols['path'] ] ?? '' ) : '' ),
+					$acc['self_host']
+				);
+				if ( null === $event ) {
+					continue;
+				}
+				[ $row_kind, $key ] = $event;
+			} else {
+				$row_kind = $kind;
+				$key      = self::normalize_key( $kind, $raw, $acc['self_host'] );
+			}
 			if ( null === $key ) {
 				continue;
 			}
 
-			if ( isset( $acc['data'][ $kind ][ $date ][ $key ] ) ) {
-				$acc['data'][ $kind ][ $date ][ $key ][0] += $pageviews;
-				$acc['data'][ $kind ][ $date ][ $key ][1] += $visitors;
+			if ( isset( $acc['data'][ $row_kind ][ $date ][ $key ] ) ) {
+				$acc['data'][ $row_kind ][ $date ][ $key ][0] += $pageviews;
+				$acc['data'][ $row_kind ][ $date ][ $key ][1] += $visitors;
 				continue;
 			}
 
 			if ( ++$acc['rows'] > self::MAX_ROWS ) {
 				self::fail( __( 'That export is too large to import in one go. Choose a shorter date range and import it in parts.', 'vireo-analytics' ) );
 			}
-			$acc['data'][ $kind ][ $date ][ $key ] = [ $pageviews, $visitors ];
+			$acc['data'][ $row_kind ][ $date ][ $key ] = [ $pageviews, $visitors ];
 		}
 
 		return $report;
@@ -755,6 +806,53 @@ final class Plausible_Importer extends Importer_Base {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Where a Plausible event goes, as [kind, key], or null to drop it.
+	 *
+	 * Plausible's own events become the tracker's: an outbound click is
+	 * `outbound` by host, a file download is `download` by file name, and a
+	 * form submission is `form_submit`. Its 404 event, which carries the
+	 * missing path, goes to missing pages. Engagement is how long a page was
+	 * read, not an event anyone fired, so it is left out. Every other name is
+	 * a goal or custom event of the site's own and keeps its name.
+	 *
+	 * Visitors are summed where several of Plausible's rows land on one key,
+	 * such as two links to the same host, so a reader who clicked both is
+	 * counted twice there.
+	 *
+	 * @return array{0:string, 1:string}|null
+	 */
+	public static function event_key( string $name, string $link_url, string $path, string $self_host ): ?array {
+		$name = trim( $name );
+		switch ( $name ) {
+			case '':
+			case 'pageview':
+			case 'engagement':
+				return null;
+			case 'Outbound Link: Click':
+				$host = self::outbound_host( $link_url, $self_host );
+				return '' === $host ? null : [ 'events', self::pair( 'outbound', $host ) ];
+			case 'File Download':
+				$file = self::download_name( $link_url );
+				return '' === $file ? null : [ 'events', self::pair( 'download', $file ) ];
+			case 'Form: Submission':
+			case 'WP Form Completions':
+				return [ 'events', self::pair( 'form_submit', '' ) ];
+			case '404':
+				$path = preg_replace( '/[?#].*$/s', '', trim( $path ) );
+				if ( '' === $path ) {
+					return null;
+				}
+				return [ 'missing', '/' === $path[0] ? $path : '/' . $path ];
+		}
+		return [ 'events', self::pair( \VireoAnalytics\Collector::clip( $name, 100 ), '' ) ];
+	}
+
+	/** An event's name and value as one key. Staged as JSON, so no separator can collide with a name. */
+	private static function pair( string $name, string $value ): string {
+		return (string) wp_json_encode( [ $name, $value ] );
 	}
 
 	private static function host_of( string $raw ): string {

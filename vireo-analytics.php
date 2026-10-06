@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Vireo Analytics
  * Description: Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking.
- * Version: 0.9.0
+ * Version: 0.9.1
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: RebelCode
@@ -17,7 +17,7 @@ declare( strict_types=1 );
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'VIREO_VERSION', '0.9.0' );
+define( 'VIREO_VERSION', '0.9.1' );
 
 /**
  * Schema version, deliberately separate from the plugin version.
@@ -136,6 +136,12 @@ function vireo_init(): void {
 		'class-network',
 		'class-feedback',
 		'class-mainwp',
+		'class-year-review',
+		'class-highlights',
+		'class-headless',
+		'class-popular-posts',
+		'class-popular-posts-widget',
+		'class-comment-stats',
 	];
 
 	static $missing_logged = [];
@@ -200,6 +206,12 @@ function vireo_init(): void {
 		'VireoAnalytics\\Network',
 		'VireoAnalytics\\Feedback',
 		'VireoAnalytics\\MainWP',
+		'VireoAnalytics\\Year_Review',
+		'VireoAnalytics\\Highlights',
+		'VireoAnalytics\\Headless',
+		'VireoAnalytics\\Popular_Posts',
+		'VireoAnalytics\\Popular_Posts_Widget',
+		'VireoAnalytics\\Comment_Stats',
 	];
 	static $class_logged = [];
 	foreach ( $required_classes as $cls ) {
@@ -258,6 +270,10 @@ function vireo_init(): void {
 	VireoAnalytics\Feedback::boot();
 	// Aggregates for a MainWP dashboard, over MainWP Child's signed channel.
 	VireoAnalytics\MainWP::boot();
+	// Popular posts block, shortcode and widget, and the view count display.
+	VireoAnalytics\Popular_Posts::boot();
+
+	VireoAnalytics\Year_Review::boot();
 
 	// Salt_Manager registers the daily rotation cron handler. Same reasoning —
 	// the hook callback must be bound on every request.

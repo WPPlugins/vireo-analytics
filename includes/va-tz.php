@@ -26,6 +26,25 @@ if ( ! function_exists( 'vireo_display_date' ) ) {
 	}
 }
 
+if ( ! function_exists( 'vireo_format_day' ) ) {
+	/**
+	 * Format a site day ("Y-m-d") for display.
+	 *
+	 * A range end is a day, not an instant. Converting it to UTC midnight and
+	 * formatting that in site time printed the day before everywhere west of
+	 * UTC. This anchors the day at noon in the site's own timezone, which is
+	 * inside the same day in every zone and on every DST changeover.
+	 */
+	function vireo_format_day( string $ymd, string $format = 'M j, Y' ): string {
+		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $ymd ) ) {
+			return $ymd;
+		}
+		$tz  = wp_timezone();
+		$day = \DateTimeImmutable::createFromFormat( '!Y-m-d H:i', $ymd . ' 12:00', $tz );
+		return $day ? wp_date( $format, $day->getTimestamp(), $tz ) : $ymd;
+	}
+}
+
 if ( ! function_exists( 'vireo_utc_date' ) ) {
 	/**
 	 * UTC "Y-m-d" bucket key for the given epoch (default: now). All daily

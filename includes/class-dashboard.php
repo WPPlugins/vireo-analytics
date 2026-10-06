@@ -287,6 +287,7 @@ final class Dashboard {
 				'ajaxUrl'           => admin_url( 'admin-ajax.php' ),
 				'botExplainerNonce' => wp_create_nonce( self::BOT_EXPLAINER_NONCE ),
 				'sectionOrderNonce' => wp_create_nonce( self::SECTION_ORDER_NONCE ),
+				'yearReviewNonce'   => Year_Review::dismiss_nonce(),
 			]
 		);
 
@@ -372,6 +373,11 @@ final class Dashboard {
 			return;
 		}
 
+		if ( 'year' === $view ) {
+			Year_Review::render();
+			return;
+		}
+
 		[ $start, $end, $preset ] = $this->resolve_range_from_request();
 		$compare                  = $this->compare_enabled();
 		$filters                  = class_exists( Filters::class ) ? Filters::from_request() : null;
@@ -397,6 +403,9 @@ final class Dashboard {
 			[ $dps, $dpe ]   = self::compare_range( $start, $end );
 			$direct['prior'] = $this->get_direct_totals( $dps, $dpe );
 		}
+
+		// Comments on the same pages over the same days, from WordPress itself.
+		$va_page_comments = Comment_Stats::counts( array_column( $pages, 'post_id' ), $start, $end );
 
 		// Group headers count the whole range, not just the ten rows listed.
 		$referrer_totals = $this->get_referrer_bucket_totals( $start, $end, $filters );
@@ -425,6 +434,20 @@ final class Dashboard {
 		// The one-sentence lede above the hero. Always non-empty, so a fresh or
 		// quiet site opens with a point, not a wall of numbers.
 		$insight = Insights::line( $hero, $drivers, $compare );
+
+		// The last seven full days, the week the email reports, shown only on the
+		// default view: under any other range or filter it would answer a
+		// question nobody on that screen asked.
+		$va_highlights      = [];
+		$va_highlights_week = [];
+		if ( 'last_30' === $preset && ! ( $filters instanceof Filters && $filters->is_active() ) ) {
+			$va_today           = vireo_bucket_date();
+			$va_highlights_week = [
+				gmdate( 'Y-m-d', (int) strtotime( $va_today . ' -7 days UTC' ) ),
+				gmdate( 'Y-m-d', (int) strtotime( $va_today . ' -1 day UTC' ) ),
+			];
+			$va_highlights      = Highlights::for_week( $va_highlights_week[0], $va_highlights_week[1] );
+		}
 
 		// The "why your numbers look lower than other tools" note, until dismissed.
 		$va_bot_explainer_dismissed = (bool) get_user_meta( get_current_user_id(), self::BOT_EXPLAINER_META, true );
@@ -487,6 +510,9 @@ final class Dashboard {
 
 		// The one-time review request. Also counts this visit as a day of use.
 		$va_review_days = Feedback::prompt_days();
+
+		// "Your <year> in review is ready", in December and January, until dismissed.
+		$va_yir_notice = Year_Review::notice_for_user( get_current_user_id() );
 
 		include VIREO_DIR . 'templates/admin/dashboard-page.php';
 	}
@@ -645,8 +671,8 @@ final class Dashboard {
 			/* translators: %s: a date-range label such as "last 7 days" or "this month". */
 			return sprintf( __( 'Traffic overview · %s', 'vireo-analytics' ), $labels[ $preset ] );
 		}
-		$s = vireo_display_date( (int) strtotime( $start . ' 00:00:00 UTC' ), 'M j' );
-		$e = vireo_display_date( (int) strtotime( $end . ' 00:00:00 UTC' ), 'M j, Y' );
+		$s = vireo_format_day( (string) $start, 'M j' );
+		$e = vireo_format_day( (string) $end, 'M j, Y' );
 		/* translators: 1: start date (short format), 2: end date (short format, with year). */
 		return sprintf( __( 'Traffic overview · %1$s – %2$s', 'vireo-analytics' ), $s, $e );
 	}
@@ -1042,9 +1068,7 @@ final class Dashboard {
 			$title   = '';
 			$url     = '';
 			if ( $post_id > 0 ) {
-				$title = (string) get_the_title( $post_id );
-				$perma = get_permalink( $post_id );
-				$url   = is_string( $perma ) ? $perma : '';
+				[ 'title' => $title, 'url' => $url ] = self::public_post( $post_id );
 			}
 			if ( '' === $title ) {
 				$title = $path !== '' ? $path : __( '(no path)', 'vireo-analytics' );
@@ -1773,7 +1797,10 @@ final class Dashboard {
 		// Percentage if we have a prior baseline; otherwise show raw signed count.
 		if ( null !== $prior && $prior > 0 ) {
 			$pct = (int) round( ( $delta / $prior ) * 100 );
-			if ( 0 === $pct && 0 === $delta ) {
+			// A change too small to show as a whole percent is no change on
+			// this chip. Reading "up" off the rounded figure while still drawing
+			// it turned 3 views out of 1,400, either way, into a red "0%".
+			if ( 0 === $pct ) {
 				return '';
 			}
 			$text = ( $pct > 0 ? '+' : '' ) . $pct . '%';
@@ -1823,6 +1850,28 @@ final class Dashboard {
 	 * page as "Home" rather than "/". Top pages, "What changed" and the weekly
 	 * email all use it, so one page has one name.
 	 */
+	/**
+	 * Title and permalink for a stored post ID, when the post is one a visitor
+	 * could see.
+	 *
+	 * Stored IDs came from the visitor's browser, and before 0.9.1 any existing
+	 * post was accepted, so a row can point at a draft, a private or scheduled
+	 * post, or a reusable block. Those come back empty, and every renderer then
+	 * shows the path with no link, the same as for a deleted post.
+	 *
+	 * @return array{title:string,url:string}
+	 */
+	public static function public_post( int $post_id ): array {
+		if ( $post_id <= 0 || ! is_post_publicly_viewable( $post_id ) ) {
+			return [ 'title' => '', 'url' => '' ];
+		}
+		$link = get_permalink( $post_id );
+		return [
+			'title' => (string) get_the_title( $post_id ),
+			'url'   => is_string( $link ) ? $link : '',
+		];
+	}
+
 	public static function page_label( string $title, string $path ): string {
 		if ( '/' === $path && ( '' === $title || '/' === $title ) ) {
 			return __( 'Home', 'vireo-analytics' );

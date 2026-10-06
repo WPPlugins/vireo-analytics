@@ -5,6 +5,7 @@
  * Expected locals (set by Post_Detail::render):
  *   $va_post, $va_post_url, $va_post_title, $va_back_url, $va_page_title
  *   $lifetime, $daily, $period, $start, $end, $preset
+ *   $va_comments, $va_comment_rate
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -57,7 +58,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 						printf(
 							/* translators: %s: first-seen date */
 							esc_html__( 'since %s', 'vireo-analytics' ),
-							esc_html( vireo_display_date( (int) strtotime( $first_seen . ' 00:00:00 UTC' ), 'M j, Y' ) )
+							esc_html( vireo_format_day( (string) $first_seen, 'M j, Y' ) )
 						);
 						?>
 					</div>
@@ -87,7 +88,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 				</div>
 				<?php if ( $best_day ) : ?>
 					<div class="va-hero-sub">
-						<?php echo esc_html( vireo_display_date( (int) strtotime( (string) $best_day['date'] . ' 00:00:00 UTC' ), 'M j, Y' ) ); ?>
+						<?php echo esc_html( vireo_format_day( (string) $best_day['date'], 'M j, Y' ) ); ?>
 					</div>
 				<?php else : ?>
 					<div class="va-hero-sub"><?php esc_html_e( 'no traffic yet', 'vireo-analytics' ); ?></div>
@@ -104,8 +105,8 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 						printf(
 							/* translators: 1: start date, 2: end date */
 							esc_html__( 'Daily traffic · %1$s &ndash; %2$s', 'vireo-analytics' ),
-							esc_html( vireo_display_date( (int) strtotime( $start . ' 00:00:00 UTC' ), 'M j' ) ),
-							esc_html( vireo_display_date( (int) strtotime( $end . ' 00:00:00 UTC' ), 'M j, Y' ) )
+							esc_html( vireo_format_day( (string) $start, 'M j' ) ),
+							esc_html( vireo_format_day( (string) $end, 'M j, Y' ) )
 						);
 						?>
 					</h2>
@@ -140,6 +141,16 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 						<strong><?php echo esc_html( number_format_i18n( $period_vis ) ); ?></strong>
 						<?php esc_html_e( 'visitors in range', 'vireo-analytics' ); ?>
 					</span>
+					<span>
+						<strong><?php echo esc_html( number_format_i18n( (int) $va_comments ) ); ?></strong>
+						<?php echo esc_html( _n( 'comment in range', 'comments in range', (int) $va_comments, 'vireo-analytics' ) ); ?>
+					</span>
+					<?php if ( null !== $va_comment_rate ) : ?>
+						<span>
+							<strong><?php echo esc_html( number_format_i18n( (float) $va_comment_rate, 1 ) ); ?></strong>
+							<?php esc_html_e( 'comments per 1,000 views', 'vireo-analytics' ); ?>
+						</span>
+					<?php endif; ?>
 				</div>
 			</div>
 		</div>
@@ -169,14 +180,13 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 				</div>
 			<?php else :
 				if ( ! empty( $va_ref_info['first_seen'] ) ) :
-					$first_ts = (int) strtotime( $va_ref_info['first_seen'] . ' 00:00:00 UTC' );
 			?>
 				<p class="va-board-note">
 					<?php
 					printf(
 						/* translators: %s: date when per-post referrer tracking began */
 						esc_html__( 'Referrer data for this post starts from %s.', 'vireo-analytics' ),
-						esc_html( vireo_display_date( $first_ts, 'M j, Y' ) )
+						esc_html( vireo_format_day( (string) $va_ref_info['first_seen'], 'M j, Y' ) )
 					);
 					?>
 				</p>

@@ -215,7 +215,7 @@ final class Drivers {
 		$out = [];
 		foreach ( (array) $rows as $r ) {
 			$post_id = (int) $r['post_id'];
-			$title   = $post_id > 0 ? get_the_title( $post_id ) : '';
+			$title   = Dashboard::public_post( $post_id )['title'];
 			$path    = (string) $r['path'];
 			$out[]   = [
 				'label' => Dashboard::page_label( $title, $path ),
