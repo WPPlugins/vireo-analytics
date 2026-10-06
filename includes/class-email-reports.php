@@ -223,7 +223,7 @@ final class Email_Reports {
 			$title   = $post_id ? get_the_title( $post_id ) : '';
 			$top_pages_out[] = [
 				'path'      => (string) $row['path'],
-				'title'     => '' !== $title ? wp_strip_all_tags( $title ) : (string) $row['path'],
+				'title'     => Dashboard::page_label( wp_strip_all_tags( $title ), (string) $row['path'] ),
 				'pageviews' => (int) $row['pageviews'],
 				'visitors'  => (int) $row['visitors'],
 			];
@@ -292,10 +292,30 @@ final class Email_Reports {
 				'prior_visitors'  => (int) ( $prev['visitors'] ?? 0 ),
 				'prior_pageviews' => (int) ( $prev['pageviews'] ?? 0 ),
 			],
+			'insight'       => $this->insight_line( $start, $end ),
 			'top_pages'     => $top_pages_out,
 			'top_referrers' => $top_refs_out,
 			'top_countries' => $top_countries_out,
 		];
+	}
+
+	/**
+	 * The sentence the Overview opens with, for this week against the last.
+	 * Empty when there is no prior week: the composer then falls back to copy
+	 * about data still arriving, which is noise in an inbox.
+	 */
+	private function insight_line( string $start, string $end ): string {
+		$dashboard = Dashboard::instance();
+		$hero      = $dashboard->get_hero_stats( $start, $end, true );
+
+		if ( (int) ( $hero['prior']['pageviews'] ?? 0 ) <= 0 ) {
+			return '';
+		}
+
+		$drivers           = ( new Drivers( $dashboard ) )->get( $start, $end, true );
+		[ $head, $detail ] = Insights::lede( Insights::line( $hero, $drivers, true ), $drivers );
+
+		return trim( $head . ' ' . $detail );
 	}
 
 	/**

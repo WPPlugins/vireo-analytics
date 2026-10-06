@@ -29,9 +29,14 @@ if ( $va_ai_total < 1 && $va_crawled < 1 ) {
 			<span class="va-ai-num"><?php echo esc_html( number_format_i18n( $va_ai_total ) ); ?></span>
 			<span class="va-ai-label"><?php esc_html_e( 'readers they sent back', 'vireo-analytics' ); ?></span>
 		</div>
-		<?php if ( null !== $va_ai_rate ) : ?>
+		<?php
+		if ( null !== $va_ai_rate ) :
+			// "361.8" is false precision on a number that size; a decimal only
+			// earns its place below ten, where 2.4 and 2 are different stories.
+			$va_ai_rate_shown = round( (float) $va_ai_rate, 1 );
+			?>
 			<div class="va-ai-stat va-ai-rate">
-				<span class="va-ai-num"><?php echo esc_html( number_format_i18n( (float) $va_ai_rate, 1 ) ); ?></span>
+				<span class="va-ai-num"><?php echo esc_html( number_format_i18n( $va_ai_rate_shown, $va_ai_rate_shown >= 10 ? 0 : 1 ) ); ?></span>
 				<span class="va-ai-label"><?php esc_html_e( 'pages taken per reader returned', 'vireo-analytics' ); ?></span>
 			</div>
 		<?php endif; ?>

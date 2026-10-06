@@ -25,7 +25,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 					<?php esc_html_e( '&larr; Overview', 'vireo-analytics' ); ?>
 				</a>
 			</div>
-			<h1 class="va-page-title"><?php echo esc_html( $va_host ); ?></h1>
+			<h1 class="va-page-title"><?php echo esc_html( vireo_referrer_label( $va_host ) ); ?></h1>
 			<div class="va-page-sub">
 				<?php
 				echo esc_html(
@@ -110,9 +110,8 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 						$path    = (string) $row['path'];
 						$url     = (string) $row['url'];
 						$post_id = (int) $row['post_id'];
-						if ( $path === '/' && ( $title === '/' || '' === $title ) ) {
-							$title = __( 'Home', 'vireo-analytics' );
-						}
+						$title   = \VireoAnalytics\Dashboard::page_label( $title, $path );
+
 						$count     = (int) $row['pageviews'];
 						$stats_url = $post_id > 0
 							? add_query_arg(

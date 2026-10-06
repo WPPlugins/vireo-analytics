@@ -168,8 +168,9 @@ final class Collector {
 	 *
 	 * Anything still malformed after the cut is dropped rather than passed on,
 	 * because the alternative is one bad byte costing every record behind it.
+	 * The importers cut paths and hosts with it for the same reason.
 	 */
-	private static function clip( string $value, int $bytes ): string {
+	public static function clip( string $value, int $bytes ): string {
 		if ( '' === $value ) {
 			return '';
 		}

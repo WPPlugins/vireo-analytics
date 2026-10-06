@@ -9,6 +9,7 @@
  *   $summary        ?array  { days, pageviews, visitors, min_date, max_date }
  *   $plugin_active  bool    Koko Analytics plugin currently active?
  *   $last_run       ?array  Latest Import_History entry for Koko.
+ *   $own_since      ?string First day Vireo recorded itself, or null.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -72,6 +73,8 @@ use VireoAnalytics\Import_Controller;
 			<?php endif; ?>
 
 			<form id="va-import-koko-form" class="va-import-form" data-va-import-before>
+				<?php include VIREO_DIR . 'templates/admin/import-own-data.php'; ?>
+
 				<?php if ( null !== $last_run ) : ?>
 					<details class="va-import-again">
 						<summary><?php esc_html_e( 'Import again anyway', 'vireo-analytics' ); ?></summary>

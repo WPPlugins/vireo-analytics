@@ -28,6 +28,7 @@ use VireoAnalytics\Importers\Burst_Importer;
 use VireoAnalytics\Importers\Independent_Analytics_Importer;
 use VireoAnalytics\Importers\SlimStat_Importer;
 use VireoAnalytics\Importers\GA4_Importer;
+use VireoAnalytics\Importers\Plausible_Importer;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -36,6 +37,14 @@ final class Import_Controller {
 	public const PAGE_KOKO            = 'vireo-analytics-import-koko';
 	public const PAGE_JETPACK         = 'vireo-analytics-import-jetpack';
 	public const PAGE_GA4             = 'vireo-analytics-import-ga4';
+	public const PAGE_PLAUSIBLE       = 'vireo-analytics-import-plausible';
+
+	/**
+	 * Importers whose data lives off the site (an API, an uploaded export), so
+	 * is_available() says whether they can run, not whether there is anything
+	 * to import. They are always offered and never trigger the first-run banner.
+	 */
+	public const EXTERNAL_SOURCES = [ 'ga4', 'plausible' ];
 
 	/**
 	 * Importers that need no source-specific screen. They all satisfy the
@@ -66,6 +75,7 @@ final class Import_Controller {
 		'burst'                 => [ 'burst-statistics' ],
 		'independent-analytics' => [ 'independent-analytics' ],
 		'slimstat'              => [ 'wp-slimstat' ],
+		'plausible'             => [ 'plausible-analytics' ],
 	];
 
 	private static ?self $instance = null;
@@ -87,6 +97,7 @@ final class Import_Controller {
 		add_action( 'admin_post_vireo_start_jetpack_import', [ $this, 'handle_start_jetpack' ] );
 		add_action( 'admin_post_vireo_start_ga4_import', [ $this, 'handle_start_ga4' ] );
 		add_action( 'admin_post_vireo_forget_ga4_key', [ $this, 'handle_forget_ga4' ] );
+		add_action( 'admin_post_vireo_start_plausible_import', [ $this, 'handle_start_plausible' ] );
 		add_action( 'wp_ajax_vireo_import_chunk', [ $this, 'ajax_import_chunk' ] );
 		add_action( 'wp_ajax_vireo_import_dismiss_onboarding', [ $this, 'ajax_dismiss_onboarding' ] );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_assets' ] );
@@ -104,6 +115,7 @@ final class Import_Controller {
 		require_once $base . 'class-independent-analytics-importer.php';
 		require_once $base . 'class-slimstat-importer.php';
 		require_once $base . 'class-ga4-importer.php';
+		require_once $base . 'class-plausible-importer.php';
 
 		$this->importers['koko']          = new Koko_Importer();
 		$this->importers['jetpack']       = new Jetpack_Importer();
@@ -113,6 +125,7 @@ final class Import_Controller {
 		$this->importers['independent-analytics'] = new Independent_Analytics_Importer();
 		$this->importers['slimstat']              = new SlimStat_Importer();
 		$this->importers['ga4']                   = new GA4_Importer();
+		$this->importers['plausible']             = new Plausible_Importer();
 	}
 
 	public function get( string $slug ): ?Importer_Base {
@@ -134,9 +147,10 @@ final class Import_Controller {
 	 */
 	public function page_url_for( string $slug ): string {
 		$map = [
-			'koko'    => self::PAGE_KOKO,
-			'jetpack' => self::PAGE_JETPACK,
-			'ga4'     => self::PAGE_GA4,
+			'koko'      => self::PAGE_KOKO,
+			'jetpack'   => self::PAGE_JETPACK,
+			'ga4'       => self::PAGE_GA4,
+			'plausible' => self::PAGE_PLAUSIBLE,
 		] + array_flip( self::GENERIC_PAGES );
 
 		$page = $map[ $slug ] ?? '';
@@ -162,9 +176,9 @@ final class Import_Controller {
 				'name'     => $importer->name(),
 				'url'      => $url,
 				'active'   => $this->source_active( $slug ),
-				// Google Analytics and Jetpack keep their data off-site, so
-				// there are no local tables to find.
-				'has_data' => ! in_array( $slug, [ 'ga4', 'jetpack' ], true ) && $importer->is_available(),
+				// Google Analytics, Jetpack and Plausible keep their data
+				// off-site, so there are no local tables to find.
+				'has_data' => ! in_array( $slug, array_merge( self::EXTERNAL_SOURCES, [ 'jetpack' ] ), true ) && $importer->is_available(),
 				'last'     => Import_History::latest( $slug ),
 			];
 		}
@@ -214,12 +228,17 @@ final class Import_Controller {
 		return $this->importers['ga4'];
 	}
 
+	public function get_plausible(): Plausible_Importer {
+		return $this->importers['plausible'];
+	}
+
 	public function register_pages(): void {
 		// Empty parent => not visible in the sidebar; still reachable by slug.
 		$pages = [
 			[ self::PAGE_KOKO, __( 'Import from Koko Analytics', 'vireo-analytics' ), 'render_koko_page' ],
 			[ self::PAGE_JETPACK, __( 'Import from Jetpack Stats', 'vireo-analytics' ), 'render_jetpack_page' ],
 			[ self::PAGE_GA4, __( 'Import from Google Analytics', 'vireo-analytics' ), 'render_ga4_page' ],
+			[ self::PAGE_PLAUSIBLE, __( 'Import from Plausible Analytics', 'vireo-analytics' ), 'render_plausible_page' ],
 		];
 
 		foreach ( self::GENERIC_PAGES as $generic_slug => $importer_slug ) {
@@ -264,6 +283,7 @@ final class Import_Controller {
 			'admin_page_' . self::PAGE_KOKO,
 			'admin_page_' . self::PAGE_JETPACK,
 			'admin_page_' . self::PAGE_GA4,
+			'admin_page_' . self::PAGE_PLAUSIBLE,
 		];
 		foreach ( array_keys( self::GENERIC_PAGES ) as $generic_slug ) {
 			$import_hooks[] = 'admin_page_' . $generic_slug;
@@ -343,6 +363,7 @@ final class Import_Controller {
 						'formId'    => 'va-import-koko-form',
 						'footerId'  => 'va-import-footer',
 						'autoStart' => false,
+						'run'       => Importer_Base::new_run(),
 					]
 				),
 			];
@@ -358,6 +379,7 @@ final class Import_Controller {
 							'formId'    => 'va-import-generic-form',
 							'footerId'  => 'va-import-footer',
 							'autoStart' => false,
+							'run'       => Importer_Base::new_run(),
 						]
 					),
 				];
@@ -365,13 +387,7 @@ final class Import_Controller {
 		}
 
 		if ( 'admin_page_' . self::PAGE_JETPACK === $hook ) {
-			// The redirect from handle_start_jetpack() (itself nonce-checked)
-			// stamps `_vrn`; honor the auto-start flag only when it verifies.
-			$running_nonce = isset( $_GET['_vrn'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['_vrn'] ) ) : '';
-			$running       = '' !== $running_nonce
-				&& false !== wp_verify_nonce( $running_nonce, 'vireo_import_running' )
-				// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified on the line above
-				&& isset( $_GET['running'] ) && '1' === sanitize_key( (string) $_GET['running'] );
+			$run = $this->running_run();
 			return [
 				'jetpack' => array_merge(
 					$base,
@@ -379,18 +395,31 @@ final class Import_Controller {
 						'slug'         => 'jetpack',
 						'formId'       => 'va-import-jetpack-form',
 						'serverSubmit' => true,
-						'autoStart'    => $running,
+						'autoStart'    => '' !== $run,
+						'run'          => $run,
+					]
+				),
+			];
+		}
+
+		if ( 'admin_page_' . self::PAGE_PLAUSIBLE === $hook ) {
+			$run = $this->running_run();
+			return [
+				'plausible' => array_merge(
+					$base,
+					[
+						'slug'         => 'plausible',
+						'formId'       => 'va-import-plausible-form',
+						'serverSubmit' => true,
+						'autoStart'    => '' !== $run,
+						'run'          => $run,
 					]
 				),
 			];
 		}
 
 		if ( 'admin_page_' . self::PAGE_GA4 === $hook ) {
-			$running_nonce = isset( $_GET['_vrn'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['_vrn'] ) ) : '';
-			$running       = '' !== $running_nonce
-				&& false !== wp_verify_nonce( $running_nonce, 'vireo_import_running' )
-				// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified on the line above
-				&& isset( $_GET['running'] ) && '1' === sanitize_key( (string) $_GET['running'] );
+			$run = $this->running_run();
 			return [
 				'ga4' => array_merge(
 					$base,
@@ -398,13 +427,43 @@ final class Import_Controller {
 						'slug'         => 'ga4',
 						'formId'       => 'va-import-ga4-form',
 						'serverSubmit' => true,
-						'autoStart'    => $running,
+						'autoStart'    => '' !== $run,
+						'run'          => $run,
 					]
 				),
 			];
 		}
 
 		return null;
+	}
+
+	/**
+	 * The run a start handler redirected here to begin, or '' when this page
+	 * load isn't that redirect. The nonce is bound to the run, so a crafted
+	 * link can't start a run, and an old URL can't restart a different one.
+	 */
+	private function running_run(): string {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- the nonce is verified below, against this run
+		$run   = Importer_Base::valid_run( isset( $_GET['run'] ) ? sanitize_key( wp_unslash( (string) $_GET['run'] ) ) : '' );
+		$nonce = isset( $_GET['_vrn'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['_vrn'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		if ( '' === $run || '' === $nonce || false === wp_verify_nonce( $nonce, 'vireo_import_running_' . $run ) ) {
+			return '';
+		}
+		return $run;
+	}
+
+	/**
+	 * Where a start handler sends the browser to begin the run.
+	 */
+	private static function running_url( string $redirect, string $run ): string {
+		return add_query_arg(
+			[
+				'run'  => $run,
+				'_vrn' => wp_create_nonce( 'vireo_import_running_' . $run ),
+			],
+			$redirect
+		);
 	}
 
 	/** Where an importer's flash message waits for the current user. */
@@ -422,6 +481,49 @@ final class Import_Controller {
 	private static function set_flash( string $message ): void {
 		if ( '' !== $message ) {
 			set_transient( self::flash_key(), $message, 60 );
+		}
+	}
+
+	/**
+	 * The Google Analytics and Jetpack forms post to admin-post.php and the run
+	 * starts after a redirect, so their "include Vireo's own days" choice is
+	 * held here for the first chunk to pick up.
+	 */
+	private static function remember_include_own( string $slug, string $run ): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- callers check the nonce first
+		if ( ! empty( $_POST['include_own_days'] ) ) {
+			set_transient( Importer_Base::run_option( 'vireo_import_own_', $slug, $run ), 1, HOUR_IN_SECONDS );
+		}
+	}
+
+	private static function take_include_own( string $slug, string $run ): bool {
+		$key  = Importer_Base::run_option( 'vireo_import_own_', $slug, $run );
+		$flag = (bool) get_transient( $key );
+		delete_transient( $key );
+		return $flag;
+	}
+
+	/**
+	 * Drop the ledger and cutoff of runs of this importer that started over a
+	 * day ago. A run that finishes removes its own; these are the ones that
+	 * failed or were closed partway.
+	 */
+	private static function sweep_run_state( string $slug ): void {
+		global $wpdb;
+		$prefixes = [ 'vireo_import_done_', 'vireo_import_cutoff_' ];
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- option names by prefix; no API for that
+		$names = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+				$wpdb->esc_like( $prefixes[0] . $slug . '_' ) . '%',
+				$wpdb->esc_like( $prefixes[1] . $slug . '_' ) . '%'
+			)
+		);
+		foreach ( (array) $names as $name ) {
+			$started = Importer_Base::run_started( substr( (string) $name, -19 ) );
+			if ( $started > 0 && $started < time() - DAY_IN_SECONDS ) {
+				delete_option( (string) $name );
+			}
 		}
 	}
 
@@ -451,6 +553,8 @@ final class Import_Controller {
 		$summary        = $is_available ? $importer->get_summary() : null;
 		$plugin_active  = defined( 'KOKO_ANALYTICS_VERSION' ) || class_exists( '\\KokoAnalytics\\Collector' );
 		$last_run       = Import_History::latest( 'koko' );
+
+		$own_since = Import_History::own_data_start();
 
 		include VIREO_DIR . 'templates/admin/import-koko.php';
 	}
@@ -483,6 +587,8 @@ final class Import_Controller {
 		$last_run      = Import_History::latest( $importer_slug );
 		$plugin_active = $this->source_active( $importer_slug );
 
+		$own_since = Import_History::own_data_start();
+
 		include VIREO_DIR . 'templates/admin/import-generic.php';
 	}
 
@@ -505,6 +611,9 @@ final class Import_Controller {
 		// cannot put words in this notice.
 		$vireo_import_error = self::take_flash();
 
+		$own_since = Import_History::own_data_start();
+		$running   = '' !== $this->running_run();
+
 		include VIREO_DIR . 'templates/admin/import-jetpack.php';
 	}
 
@@ -526,7 +635,43 @@ final class Import_Controller {
 		// cannot put words in this notice.
 		$vireo_import_error = self::take_flash();
 
+		$own_since = Import_History::own_data_start();
+
 		include VIREO_DIR . 'templates/admin/import-ga4.php';
+	}
+
+	public function render_plausible_page(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), 403 );
+		}
+
+		$importer = $this->get_plausible();
+		$run      = $this->running_run();
+
+		// A stage left behind by a closed tab, a cancel or a failure is
+		// dropped once it has sat idle for an hour, so the export doesn't stay
+		// in the database. Not sooner: this is a plain GET, and dropping a
+		// stage here on sight let any link to this screen cancel a running
+		// import. The next upload replaces it in any case.
+		$importer->abort_stale();
+
+		$staged = null;
+		if ( '' !== $run ) {
+			$importer->set_run( $run );
+			$staged = $importer->get_saved_params();
+		}
+		$can_read_zip    = $importer->can_read_zip();
+		$max_upload_size = (int) wp_max_upload_size();
+		$own_since       = Import_History::own_data_start();
+		$last_run        = Import_History::latest( 'plausible' );
+		$source_name     = $importer->name();
+		$plugin_active   = $this->source_active( 'plausible' );
+
+		// Read from a short-lived transient, not the URL, so a crafted link
+		// cannot put words in this notice.
+		$vireo_import_error = self::take_flash();
+
+		include VIREO_DIR . 'templates/admin/import-plausible.php';
 	}
 
 	/**
@@ -558,6 +703,8 @@ final class Import_Controller {
 			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), 403 );
 		}
 		check_admin_referer( 'vireo_start_ga4_import' );
+		$run = Importer_Base::new_run();
+		self::remember_include_own( 'ga4', $run );
 
 		$redirect = add_query_arg( [ 'page' => self::PAGE_GA4 ], admin_url( 'admin.php' ) );
 
@@ -629,16 +776,112 @@ final class Import_Controller {
 			]
 		);
 
-		wp_safe_redirect(
-			add_query_arg(
-				[
-					'running' => '1',
-					'_vrn'    => wp_create_nonce( 'vireo_import_running' ),
-				],
-				$redirect
-			)
-		);
+		wp_safe_redirect( self::running_url( $redirect, $run ) );
 		exit;
+	}
+
+	// -------------------------------------------------------------------------
+	// Form handler (Plausible upload)
+	// -------------------------------------------------------------------------
+
+	public function handle_start_plausible(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), 403 );
+		}
+		check_admin_referer( 'vireo_start_plausible_import' );
+		$run = Importer_Base::new_run();
+		self::remember_include_own( 'plausible', $run );
+
+		$redirect = add_query_arg( [ 'page' => self::PAGE_PLAUSIBLE ], admin_url( 'admin.php' ) );
+
+		$date_start = isset( $_POST['date_start'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['date_start'] ) ) : '';
+		$date_end   = isset( $_POST['date_end'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['date_end'] ) ) : '';
+
+		foreach ( [ $date_start, $date_end ] as $date ) {
+			if ( '' !== $date && 1 !== preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ) {
+				self::set_flash( __( 'Dates must be in YYYY-MM-DD format.', 'vireo-analytics' ) );
+				wp_safe_redirect( $redirect );
+				exit;
+			}
+		}
+		if ( '' !== $date_start && '' !== $date_end && $date_end < $date_start ) {
+			self::set_flash( __( 'Choose a start date on or before the end date.', 'vireo-analytics' ) );
+			wp_safe_redirect( $redirect );
+			exit;
+		}
+
+		$files = self::uploaded_files( 'plausible_export' );
+		if ( empty( $files ) ) {
+			self::set_flash( __( 'Choose the export file from Plausible to begin.', 'vireo-analytics' ) );
+			wp_safe_redirect( $redirect );
+			exit;
+		}
+
+		$importer = $this->get_plausible();
+		$importer->set_run( $run );
+		$summary = $importer->stage_uploads( $files, $date_start, $date_end );
+
+		if ( is_wp_error( $summary ) ) {
+			self::set_flash( $summary->get_error_message() );
+			wp_safe_redirect( $redirect );
+			exit;
+		}
+
+		// Same guard as Google Analytics: imported figures add to what is
+		// stored, so ask before bringing in days that are already there.
+		$confirmed = ! empty( $_POST['confirm_overlap'] );
+		$overlaps  = Import_History::overlapping( 'plausible', $summary['date_start'], $summary['date_end'] );
+
+		if ( ! empty( $overlaps ) && ! $confirmed ) {
+			$importer->clear_params();
+			self::set_flash(
+				sprintf(
+					/* translators: %s: list of date ranges already imported */
+					__( 'You have already imported Plausible data covering %s. Importing it again adds those numbers on top of the ones already stored, and that cannot be undone. Narrow the dates to what is missing, or tick the box to import anyway.', 'vireo-analytics' ),
+					Import_History::describe( $overlaps )
+				)
+			);
+			wp_safe_redirect( add_query_arg( 'overlap', '1', $redirect ) );
+			exit;
+		}
+
+		wp_safe_redirect( self::running_url( $redirect, $run ) );
+		exit;
+	}
+
+	/**
+	 * Files posted under one field name, as a flat list. Anything PHP did not
+	 * receive as an upload this request is dropped, so tmp_name can never point
+	 * at a path the browser chose.
+	 *
+	 * @return array<int, array{name:string, tmp_name:string, error:int, size:int}>
+	 */
+	private static function uploaded_files( string $field ): array {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce checked by the caller; tmp_name is verified with is_uploaded_file() below and name is only used for its extension
+		$raw = isset( $_FILES[ $field ] ) && is_array( $_FILES[ $field ] ) ? $_FILES[ $field ] : [];
+		if ( empty( $raw['tmp_name'] ) ) {
+			return [];
+		}
+
+		$out = [];
+		foreach ( (array) $raw['tmp_name'] as $i => $tmp_name ) {
+			$error = (int) ( ( (array) $raw['error'] )[ $i ] ?? UPLOAD_ERR_NO_FILE );
+			if ( UPLOAD_ERR_NO_FILE === $error ) {
+				continue;
+			}
+			$tmp_name = (string) $tmp_name;
+			if ( UPLOAD_ERR_OK === $error && ! is_uploaded_file( $tmp_name ) ) {
+				continue;
+			}
+			$out[] = [
+				'name'     => sanitize_file_name( (string) ( ( (array) $raw['name'] )[ $i ] ?? '' ) ),
+				'tmp_name' => $tmp_name,
+				'error'    => $error,
+				'size'     => (int) ( ( (array) $raw['size'] )[ $i ] ?? 0 ),
+			];
+		}
+
+		return $out;
 	}
 
 	// -------------------------------------------------------------------------
@@ -650,6 +893,8 @@ final class Import_Controller {
 			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), 403 );
 		}
 		check_admin_referer( 'vireo_start_jetpack_import' );
+		$run = Importer_Base::new_run();
+		self::remember_include_own( 'jetpack', $run );
 
 		$api_key    = isset( $_POST['api_key'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['api_key'] ) ) : '';
 		$blog_uri   = isset( $_POST['blog_uri'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['blog_uri'] ) ) : '';
@@ -727,18 +972,10 @@ final class Import_Controller {
 			]
 		);
 
-		// Send the user back to the page; the JS driver detects the running
-		// flag and starts polling. Stamp a nonce so the redirect-back read is
+		// Send the user back to the page; the JS driver sees the run and starts
+		// polling. The nonce is bound to the run, so the redirect-back read is
 		// verifiable (the redirect originates from this nonce-checked handler).
-		wp_safe_redirect(
-			add_query_arg(
-				[
-					'running' => '1',
-					'_vrn'    => wp_create_nonce( 'vireo_import_running' ),
-				],
-				$redirect
-			)
-		);
+		wp_safe_redirect( self::running_url( $redirect, $run ) );
 		exit;
 	}
 
@@ -757,6 +994,12 @@ final class Import_Controller {
 		if ( ! $importer ) {
 			wp_send_json_error( [ 'message' => 'unknown_importer' ], 400 );
 		}
+
+		$run = Importer_Base::valid_run( isset( $_POST['run'] ) ? sanitize_key( (string) wp_unslash( $_POST['run'] ) ) : '' );
+		if ( '' === $run ) {
+			wp_send_json_error( [ 'message' => __( 'This import screen is out of date. Reload it and start the import again.', 'vireo-analytics' ) ], 200 );
+		}
+		$importer->set_run( $run );
 
 		$offset        = isset( $_POST['offset'] ) ? max( 0, (int) $_POST['offset'] ) : 0;
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON blob; values are validated per-key by the importer
@@ -805,13 +1048,14 @@ final class Import_Controller {
 		// live risk: the client retries on a dropped response, and the response
 		// can drop *after* the writes committed. Keep a server-side ledger of
 		// offsets already imported for this run and refuse to apply one twice.
-		$ledger_key = 'vireo_import_done_' . $slug;
+		$ledger_key = Importer_Base::run_option( 'vireo_import_done_', $slug, $run );
 		$done       = get_option( $ledger_key, [] );
 		$done       = is_array( $done ) ? $done : [];
 
 		// Offset 0 means a fresh run: forget what a previous run imported.
 		if ( 0 === $offset ) {
 			$done = [];
+			self::sweep_run_state( $slug );
 		}
 
 		if ( isset( $done[ (string) $offset ] ) ) {
@@ -836,6 +1080,26 @@ final class Import_Controller {
 			);
 		}
 
+		// Days Vireo Analytics tracked itself already hold a count, and an
+		// import adds to it, so a day both plugins recorded would be counted
+		// twice. Stop the run the day before Vireo's own data begins unless
+		// the person chose to include those days. Worked out once, when the
+		// run starts: its own writes would move the answer if it were redone
+		// for every chunk.
+		$cutoff_key = Importer_Base::run_option( 'vireo_import_cutoff_', $slug, $run );
+		$run_state  = get_option( $cutoff_key, null );
+		if ( 0 === $offset || ! is_array( $run_state ) ) {
+			$include   = ! empty( $params['include_own_days'] ) || self::take_include_own( $slug, $run );
+			$own_from  = (string) Import_History::own_data_start();
+			$run_state = [
+				'own_from' => $own_from,
+				'cutoff'   => $include ? '' : $own_from,
+			];
+			update_option( $cutoff_key, $run_state, false );
+		}
+		$cutoff = (string) ( $run_state['cutoff'] ?? '' );
+		$importer->set_cutoff( $cutoff );
+
 		try {
 			$result = $importer->import_chunk( $params, $offset, 100 );
 		} catch ( \Throwable $e ) {
@@ -847,6 +1111,9 @@ final class Import_Controller {
 			// server-side with nothing to clean it up.
 			if ( 'jetpack' === $slug ) {
 				$this->get_jetpack()->clear_params();
+			}
+			if ( 'plausible' === $slug ) {
+				$this->get_plausible()->abort();
 			}
 			wp_send_json_error( [ 'message' => $e->getMessage() ], 200 );
 		}
@@ -873,7 +1140,13 @@ final class Import_Controller {
 		update_option( $ledger_key, $done, false );
 
 		if ( ! empty( $result['done'] ) ) {
-			$written = [ 'first' => '', 'last' => '', 'days' => 0, 'pageviews' => 0 ];
+			$written = [
+				'first'     => '',
+				'last'      => '',
+				'days'      => 0,
+				'pageviews' => 0,
+				'own_from'  => (string) ( $run_state['own_from'] ?? '' ),
+			];
 			foreach ( $done as $chunk ) {
 				$w = (array) ( $chunk['written'] ?? [] );
 				if ( '' !== (string) ( $w['first'] ?? '' ) && ( '' === $written['first'] || $w['first'] < $written['first'] ) ) {
@@ -887,6 +1160,8 @@ final class Import_Controller {
 			}
 
 			delete_option( $ledger_key );
+			delete_option( $cutoff_key );
+
 			Import_History::record( $slug, $range['start'], $range['end'], $written );
 
 			$latest            = Import_History::latest( $slug );
@@ -947,8 +1222,8 @@ final class Import_Controller {
 		// site with nothing to import still pays only the cheap table checks.
 		$cached = false;
 		foreach ( $this->importers as $slug => $importer ) {
-			if ( 'ga4' === $slug ) {
-				continue; // Lives in Google's API; nothing local to detect.
+			if ( in_array( $slug, self::EXTERNAL_SOURCES, true ) ) {
+				continue; // Nothing local to detect.
 			}
 			if ( $importer->is_available() ) {
 				$cached = true;
@@ -970,7 +1245,7 @@ final class Import_Controller {
 		// of guessing. Koko keeps its day count because the copy uses it.
 		$sources = [];
 		foreach ( $this->importers as $slug => $importer ) {
-			if ( 'ga4' === $slug || ! $importer->is_available() ) {
+			if ( in_array( $slug, self::EXTERNAL_SOURCES, true ) || ! $importer->is_available() ) {
 				continue;
 			}
 			$url = $this->page_url_for( $slug );

@@ -41,12 +41,7 @@ final class Koko_Importer extends Importer_Base {
 
 	public function is_available(): bool {
 		global $wpdb;
-		$table = $wpdb->prefix . 'koko_analytics_site_stats';
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- existence probe; cache not useful
-		$found = $wpdb->get_var(
-			$wpdb->prepare( 'SHOW TABLES LIKE %s', $table )
-		);
-		return (string) $found === $table;
+		return self::table_has_rows( $wpdb->prefix . 'koko_analytics_site_stats' );
 	}
 
 	/**

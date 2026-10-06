@@ -26,9 +26,7 @@ final class WP_Statistics_Importer extends Importer_Base {
 
 	public function is_available(): bool {
 		global $wpdb;
-		$table = $wpdb->prefix . 'statistics_pages';
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- existence probe
-		return (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) === $table;
+		return self::table_has_rows( $wpdb->prefix . 'statistics_pages' );
 	}
 
 	public function count_records(): int {
@@ -206,7 +204,7 @@ final class WP_Statistics_Importer extends Importer_Base {
 			'total'       => $total,
 			'next_offset' => $next,
 			/* translators: 1: days imported, 2: total days. */
-			'label'       => sprintf( __( 'Imported %1$d of %2$d days from WP Statistics.', 'vireo-analytics' ), $next, $total ),
+			'label'       => sprintf( _n( 'Imported %1$d of %2$d day from WP Statistics.', 'Imported %1$d of %2$d days from WP Statistics.', $total, 'vireo-analytics' ), $next, $total ),
 		];
 	}
 }

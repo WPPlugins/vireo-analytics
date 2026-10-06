@@ -19,6 +19,9 @@ final class Script_Loader {
 
 	private static ?self $instance = null;
 
+	/** @var bool Whether the noscript pixel is already on the page, from either route. */
+	private bool $pixel_printed = false;
+
 	public static function instance(): self {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -59,6 +62,11 @@ final class Script_Loader {
 		// whenever scripts are enabled. Safe under full-page caching, because
 		// the pixel URL carries the same path the cached HTML was built for.
 		add_action( 'wp_footer', [ $this, 'render_noscript_pixel' ], 99 );
+
+		// Some themes, page builders and landing-page templates never call
+		// wp_footer(), so footer scripts never print and nothing is counted.
+		// They can call do_action( 'vireo_print_tracking_script' ) instead.
+		add_action( 'vireo_print_tracking_script', [ $this, 'print_tracker' ] );
 
 		// Crawlers are counted here rather than at the beacon. Almost none of
 		// them run JavaScript, so a filter that only sees beacon traffic sees
@@ -126,11 +134,37 @@ final class Script_Loader {
 	}
 
 	/**
+	 * Print the tracker where the action is called, for templates without
+	 * wp_footer().
+	 *
+	 * Printed scripts are marked done, so a wp_footer() later on the same page
+	 * skips them, and one that already ran leaves nothing to print here.
+	 * Without wp_head() the enqueue never ran, so it runs now, behind the same
+	 * gates, including the `vireo_load_tracking_script` filter.
+	 */
+	public function print_tracker(): void {
+		if ( ! did_action( 'wp_enqueue_scripts' ) ) {
+			$this->enqueue_tracker();
+		}
+
+		$handles = array_filter(
+			[ self::SCRIPT_HANDLE, 'va-vitals' ],
+			static fn( string $handle ): bool => wp_script_is( $handle, 'enqueued' )
+		);
+		if ( ! $handles ) {
+			return;
+		}
+
+		wp_print_scripts( array_values( $handles ) );
+		$this->render_noscript_pixel();
+	}
+
+	/**
 	 * Emit a 1x1 pixel inside <noscript> so a pageview still lands when
 	 * JavaScript is unavailable, blocked, or stripped in transit.
 	 */
 	public function render_noscript_pixel(): void {
-		if ( ! $this->should_track() ) {
+		if ( $this->pixel_printed || ! $this->should_track() ) {
 			return;
 		}
 
@@ -169,6 +203,7 @@ final class Script_Loader {
 			'<noscript><img src="%s" alt="" width="1" height="1" style="position:absolute;left:-9999px;top:-9999px" /></noscript>',
 			esc_url( $src )
 		);
+		$this->pixel_printed = true;
 	}
 
 	private function exclude_from_optimizers(): void {

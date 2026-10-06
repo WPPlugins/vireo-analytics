@@ -185,6 +185,31 @@
 	outline-offset: 1px;
 }
 
+/* Role checkboxes in the brand colour, filled with a white tick: the same
+   on WordPress 7, which fills checked boxes, and on 6.x, which does not.
+   Administrator is locked on. Core draws a disabled box at 70% opacity, a
+   pale blue that reads as "off and broken"; at full strength it reads as
+   on, and the "(always)" beside it says it can't be changed. */
+.va-settings .va-roles input[type="checkbox"]:checked {
+	background: #2b7a64;
+	border-color: #2b7a64;
+}
+.va-settings .va-roles input[type="checkbox"]:checked::before {
+	content: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2020%2020%27%3E%3Cpath%20d%3D%27M14.83%204.89l1.34.94-5.81%208.38H9.02L5.78%209.67l1.34-1.25%202.57%202.4z%27%20fill%3D%27%23ffffff%27%2F%3E%3C%2Fsvg%3E");
+}
+.va-settings .va-roles input[type="checkbox"]:focus {
+	border-color: #2b7a64;
+	box-shadow: 0 0 0 1px #2b7a64;
+}
+.va-settings .va-roles .va-role-locked,
+.va-settings .va-roles .va-role-locked input[type="checkbox"]:disabled {
+	cursor: default;
+}
+.va-settings .va-roles .va-role-locked input[type="checkbox"]:disabled:checked,
+.va-settings .va-roles .va-role-locked input[type="checkbox"]:disabled:checked::before {
+	opacity: 1;
+}
+
 /* Primary actions in the brand colour, matching the Overview. */
 .va-settings .button-primary {
 	background: #2b7a64;
@@ -281,4 +306,12 @@
 .va-settings .va-import-done-mark {
 	color: #2b7a64;
 	font-weight: 700;
+}
+
+.va-settings .va-settings-help {
+	margin: 32px 0 0;
+	padding-top: 12px;
+	border-top: 1px solid #e5e7eb;
+	font-size: 12.5px;
+	color: #64748b;
 }

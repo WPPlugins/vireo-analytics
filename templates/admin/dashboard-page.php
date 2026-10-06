@@ -139,6 +139,7 @@ $toggle_compare_url = add_query_arg(
 		$source_opts  = [ '' => __( 'All sources', 'vireo-analytics' ) ] + [
 			'direct'   => __( 'Direct',   'vireo-analytics' ),
 			'search'   => __( 'Search',   'vireo-analytics' ),
+			'ai'       => __( 'AI assistants', 'vireo-analytics' ),
 			'social'   => __( 'Social',   'vireo-analytics' ),
 			'referral' => __( 'Referral', 'vireo-analytics' ),
 		];
@@ -262,6 +263,10 @@ $toggle_compare_url = add_query_arg(
 		if ( ! empty( $va_show_onboarding ) && is_array( $va_onboarding_context ?? null ) ) {
 			$ctx = $va_onboarding_context;
 			include VIREO_DIR . 'templates/admin/import-onboarding.php';
+		}
+
+		if ( ! empty( $va_review_days ) ) {
+			include VIREO_DIR . 'templates/dashboard/review-prompt.php';
 		}
 
 		// Each tab is rendered into a buffer first, so a tab with nothing to

@@ -27,10 +27,11 @@ final class Import_History {
 	/**
 	 * `start`/`end` are the range that was asked for, empty when the importer
 	 * takes everything. `first`/`last`, `days` and `pageviews` are what was
-	 * actually written. Entries recorded by earlier versions have none of those, and
-	 * read as zero and empty.
+	 * actually written. `own_from` is the first day Vireo had recorded itself
+	 * when the run started. Entries recorded by earlier versions have none of
+	 * those, and read as zero and empty.
 	 *
-	 * @return array<int,array{source:string,start:string,end:string,at:int,user:int,first:string,last:string,days:int,pageviews:int}>
+	 * @return array<int,array{source:string,start:string,end:string,at:int,user:int,first:string,last:string,days:int,pageviews:int,own_from:string}>
 	 */
 	public static function all( string $source = '' ): array {
 		$rows = get_option( self::OPTION, [] );
@@ -54,6 +55,7 @@ final class Import_History {
 				'last'      => (string) ( $row['last'] ?? '' ),
 				'days'      => (int) ( $row['days'] ?? 0 ),
 				'pageviews' => (int) ( $row['pageviews'] ?? 0 ),
+				'own_from'  => (string) ( $row['own_from'] ?? '' ),
 			];
 		}
 
@@ -68,7 +70,7 @@ final class Import_History {
 	}
 
 	/**
-	 * @param array{first?:string,last?:string,days?:int,pageviews?:int} $written What the run wrote.
+	 * @param array{first?:string,last?:string,days?:int,pageviews?:int,own_from?:string} $written What the run wrote.
 	 */
 	public static function record( string $source, string $start, string $end, array $written = [] ): void {
 		if ( '' === $source ) {
@@ -90,6 +92,7 @@ final class Import_History {
 				'last'      => (string) ( $written['last'] ?? '' ),
 				'days'      => (int) ( $written['days'] ?? 0 ),
 				'pageviews' => (int) ( $written['pageviews'] ?? 0 ),
+				'own_from'  => (string) ( $written['own_from'] ?? '' ),
 			]
 		);
 
@@ -176,6 +179,70 @@ final class Import_History {
 		}
 
 		return implode( ', ', $parts );
+	}
+
+	/**
+	 * The first day Vireo Analytics recorded itself, or null when it has
+	 * recorded nothing yet.
+	 *
+	 * An import into a day Vireo also tracked adds the source's count on top
+	 * of Vireo's own, so imports stop before this day unless told otherwise.
+	 */
+	public static function own_data_start(): ?string {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- read once per import run and per import screen
+		$dates = $wpdb->get_col(
+			$wpdb->prepare(
+				'SELECT date FROM %i WHERE pageviews > 0 OR visitors > 0 ORDER BY date',
+				$wpdb->prefix . 'va_site_stats'
+			)
+		);
+
+		return self::first_own_day( array_map( 'strval', (array) $dates ), self::all() );
+	}
+
+	/**
+	 * The earliest stored day that no import accounts for.
+	 *
+	 * The stored totals don't say where they came from, so the history does:
+	 * a run is placed by the days it actually wrote, or by the range it asked
+	 * for when it was recorded before that was kept. A run with neither can't
+	 * be placed and covers nothing, which can stop an import earlier than it
+	 * needed to but never lets it count a day twice. A run that was told to
+	 * include Vireo's own days wrote across them, but they stay Vireo's own, so
+	 * it only covers the days before them.
+	 *
+	 * @param string[]                                                                           $dates Days with stored totals.
+	 * @param array<int,array{start:string,end:string,first:string,last:string,own_from:string}> $runs  Import history entries.
+	 */
+	public static function first_own_day( array $dates, array $runs ): ?string {
+		$covered = [];
+		foreach ( $runs as $run ) {
+			$from = '' !== $run['first'] ? $run['first'] : $run['start'];
+			$to   = '' !== $run['last'] ? $run['last'] : $run['end'];
+			if ( '' !== $run['own_from'] && '' !== $to ) {
+				$to = min( $to, self::day_before( $run['own_from'] ) );
+			}
+			if ( '' !== $from && '' !== $to ) {
+				$covered[] = [ $from, $to ];
+			}
+		}
+
+		sort( $dates, SORT_STRING );
+		foreach ( $dates as $date ) {
+			foreach ( $covered as $range ) {
+				if ( $date >= $range[0] && $date <= $range[1] ) {
+					continue 2;
+				}
+			}
+			return $date;
+		}
+
+		return null;
+	}
+
+	public static function day_before( string $date ): string {
+		return gmdate( 'Y-m-d', (int) strtotime( $date . ' -1 day UTC' ) );
 	}
 
 	public static function forget_all(): void {

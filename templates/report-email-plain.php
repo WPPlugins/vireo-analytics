@@ -21,6 +21,10 @@ $prior_pv     = (int) ( $totals['prior_pageviews'] ?? 0 );
 $visitors_pct = $prior_vis > 0 ? (int) round( ( $visitors - $prior_vis ) / $prior_vis * 100 ) : 0;
 $pv_pct       = $prior_pv > 0 ? (int) round( ( $pageviews - $prior_pv ) / $prior_pv * 100 ) : 0;
 
+// Absent when Pro renders this template from its own payload, or when there's
+// no prior week to compare against.
+$insight = trim( (string) ( $data['insight'] ?? '' ) );
+
 $top_pages     = is_array( $data['top_pages'] ?? null ) ? $data['top_pages'] : [];
 $top_refs      = is_array( $data['top_referrers'] ?? null ) ? $data['top_referrers'] : [];
 $top_countries = is_array( $data['top_countries'] ?? null ) ? $data['top_countries'] : [];
@@ -37,7 +41,11 @@ $country_name_fn = [ '\\VireoAnalytics\\Email_Reports', 'country_name' ];
 <body style="margin:0;padding:0;background-color:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:#0f172a;">
 
 <div style="display:none;font-size:1px;color:#f4f5f7;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">
-	Your weekly snapshot · <?php echo esc_html( $period_label ); ?>
+	<?php if ( '' !== $insight ) : ?>
+		<?php echo esc_html( $insight ); ?>
+	<?php else : ?>
+		Your weekly snapshot · <?php echo esc_html( $period_label ); ?>
+	<?php endif; ?>
 </div>
 
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#f4f5f7;">
@@ -66,6 +74,14 @@ $country_name_fn = [ '\\VireoAnalytics\\Email_Reports', 'country_name' ];
 						</table>
 					</td>
 				</tr>
+
+				<?php if ( '' !== $insight ) : ?>
+				<tr>
+					<td style="padding:20px 32px 0;">
+						<div style="font-size:16px;line-height:1.5;font-weight:600;color:#0f172a;"><?php echo esc_html( $insight ); ?></div>
+					</td>
+				</tr>
+				<?php endif; ?>
 
 				<tr>
 					<td style="padding:20px 32px 4px;">
@@ -131,7 +147,7 @@ $country_name_fn = [ '\\VireoAnalytics\\Email_Reports', 'country_name' ];
 								$vis  = (int) ( $ref['visitors'] ?? 0 );
 							?>
 							<tr style="border-bottom:1px solid #f1f5f9;">
-								<td style="padding:7px 0;color:#0f172a;"><?php echo esc_html( $host ); ?></td>
+								<td style="padding:7px 0;color:#0f172a;"><?php echo esc_html( vireo_referrer_label( $host ) ); ?></td>
 								<td style="padding:7px 0;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;"><?php echo esc_html( number_format_i18n( $vis ) ); ?></td>
 							</tr>
 							<?php endforeach; ?>

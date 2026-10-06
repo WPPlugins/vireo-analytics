@@ -48,6 +48,9 @@ final class Bot_Filter {
 		'other'     => 'bot\b|bot/|crawl|spider|slurp|scraper|scanner|fetcher|checker|analyzer|transcoder|feedfetcher',
 	];
 
+	/** What device-detector puts in front of each of its bot patterns. */
+	private const TOKEN_START = '(?:^|[^A-Z0-9_-]|[^A-Z0-9-]_|sprd-|MZ-)';
+
 	/**
 	 * Classify a request. Returns a category key, or an empty string when the
 	 * request looks human.
@@ -95,24 +98,52 @@ final class Bot_Filter {
 			}
 		}
 
+		// Every named family gets its say before anything generic. The curated
+		// patterns cover the common families cheaply; the extended set from
+		// data/bots.php catches the long tail, currently around 800 named
+		// agents, without bundling the library they came from. Both have an
+		// `other` entry whose generic bot|crawl|spider terms would otherwise
+		// claim Amzn-SearchBot or MojeekBot before the ai and search entries
+		// that name them are tried, so the two `other` entries go last.
+		//
+		// The extended patterns are matched the way device-detector matches
+		// them, anchored to the start of a token. Bare, its `oBot` entry finds
+		// "obot" inside ExaBot or SEOkicks-Robot and calls them search engines.
+		$curated  = [];
+		$extended = [];
 		foreach ( self::CATEGORY_PATTERNS as $key => $pattern ) {
-			if ( preg_match( '~(' . $pattern . ')~i', $ua ) ) {
-				return $key;
+			$curated[ $key ] = '~(' . $pattern . ')~i';
+		}
+		foreach ( self::extended_signatures() as $key => $pattern ) {
+			$extended[ $key ] = self::extended_regex( $pattern );
+		}
+
+		foreach ( [ $curated, $extended ] as $set ) {
+			foreach ( $set as $key => $regex ) {
+				if ( 'other' !== $key && preg_match( $regex, $ua ) ) {
+					return $key;
+				}
 			}
 		}
 
-		// Extended signature set. The patterns above cover the common families
-		// cheaply; this catches the long tail, currently around 800 named
-		// agents, without bundling the library they came from.
-		foreach ( self::extended_signatures() as $key => $pattern ) {
-			if ( preg_match( '~(' . $pattern . ')~i', $ua ) ) {
-				return $key;
+		foreach ( [ $curated['other'], $extended['other'] ?? '' ] as $regex ) {
+			if ( '' !== $regex && preg_match( $regex, $ua ) ) {
+				return 'other';
 			}
 		}
 
 		return '';
 	}
 
+
+	/**
+	 * The regex an extended signature is matched with, anchored to the start
+	 * of a token. Public so the generator and the tests compile exactly what
+	 * classify() runs.
+	 */
+	public static function extended_regex( string $pattern ): string {
+		return '~' . self::TOKEN_START . '(?:' . $pattern . ')~i';
+	}
 
 	/**
 	 * Load the generated signature set, once per request.

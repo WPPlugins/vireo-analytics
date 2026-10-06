@@ -52,6 +52,15 @@ final class AI_Sources {
 	}
 
 	/**
+	 * Every assistant's host pattern as one regex, for the SQL source filter.
+	 * Plain groups only, so MySQL 5.7's REGEXP reads it the same way PHP does.
+	 * Empty when the `vireo_ai_sources` filter removes them all.
+	 */
+	public static function pattern(): string {
+		return implode( '|', array_map( static fn( string $p ): string => '(' . $p . ')', array_values( self::sources() ) ) );
+	}
+
+	/**
 	 * Which assistant a referrer host belongs to, or an empty string.
 	 */
 	public static function classify( string $host ): string {

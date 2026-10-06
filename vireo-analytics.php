@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Vireo Analytics
  * Description: Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking.
- * Version: 0.8.9
+ * Version: 0.9.0
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: RebelCode
@@ -17,7 +17,7 @@ declare( strict_types=1 );
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'VIREO_VERSION', '0.8.9' );
+define( 'VIREO_VERSION', '0.9.0' );
 
 /**
  * Schema version, deliberately separate from the plugin version.
@@ -134,6 +134,8 @@ function vireo_init(): void {
 		'class-google-auth',
 		'class-search-console',
 		'class-network',
+		'class-feedback',
+		'class-mainwp',
 	];
 
 	static $missing_logged = [];
@@ -196,6 +198,8 @@ function vireo_init(): void {
 		'VireoAnalytics\\Google_Auth',
 		'VireoAnalytics\\Search_Console',
 		'VireoAnalytics\\Network',
+		'VireoAnalytics\\Feedback',
+		'VireoAnalytics\\MainWP',
 	];
 	static $class_logged = [];
 	foreach ( $required_classes as $cls ) {
@@ -249,6 +253,11 @@ function vireo_init(): void {
 
 	// Network-wide overview, multisite only.
 	VireoAnalytics\Network::boot();
+
+	// wordpress.org support and review links, and the one-time review request.
+	VireoAnalytics\Feedback::boot();
+	// Aggregates for a MainWP dashboard, over MainWP Child's signed channel.
+	VireoAnalytics\MainWP::boot();
 
 	// Salt_Manager registers the daily rotation cron handler. Same reasoning —
 	// the hook callback must be bound on every request.

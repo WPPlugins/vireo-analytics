@@ -237,13 +237,14 @@
 					e.preventDefault();
 					const view = btn.getAttribute('data-va-view');
 					btns.forEach(function (b) { b.classList.toggle('is-active', b === btn); });
+					// The list sits under the map in both views; "Table" drops
+					// the map for anyone who only wants the numbers.
 					if (view === 'table') {
 						if (map)   map.hidden = true;
-						if (table) table.hidden = false;
 					} else {
 						if (map)   { map.hidden = false; init(map); }
-						if (table) table.hidden = true;
 					}
+					if (table) table.hidden = false;
 				});
 			});
 

@@ -218,7 +218,7 @@ final class Drivers {
 			$title   = $post_id > 0 ? get_the_title( $post_id ) : '';
 			$path    = (string) $r['path'];
 			$out[]   = [
-				'label' => '' !== $title ? $title : $path,
+				'label' => Dashboard::page_label( $title, $path ),
 				'url'   => $path,
 				'kind'  => 'page',
 				'delta' => (int) $r['delta'],
@@ -246,7 +246,8 @@ final class Drivers {
 		if ( $filters instanceof Filters && '' !== $filters->source ) {
 			[ $source_where, $source_args ] = $filters->source_where( 'u.url' );
 			if ( '' !== $source_where ) {
-				$where = ' AND ' . $source_where;
+				// The fragment opens with its own AND.
+				$where = $source_where;
 				$args  = array_merge( $args, (array) $source_args );
 			}
 		}
@@ -287,7 +288,7 @@ final class Drivers {
 			}
 			if ( ! isset( $by_host[ $host ] ) ) {
 				$by_host[ $host ] = [
-					'label' => $host,
+					'label' => vireo_referrer_label( $host ),
 					'url'   => '',
 					'kind'  => 'referrer',
 					'delta' => 0,

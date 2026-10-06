@@ -35,10 +35,7 @@ final class Independent_Analytics_Importer extends Importer_Base {
 	}
 
 	public function is_available(): bool {
-		global $wpdb;
-		$table = $this->views_table();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- existence probe
-		return (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) === $table;
+		return self::table_has_rows( $this->views_table() );
 	}
 
 	public function count_records(): int {
@@ -164,7 +161,7 @@ final class Independent_Analytics_Importer extends Importer_Base {
 			'total'       => $total,
 			'next_offset' => $next,
 			/* translators: 1: days imported, 2: total days. */
-			'label'       => sprintf( __( 'Imported %1$d of %2$d days from Independent Analytics.', 'vireo-analytics' ), $next, $total ),
+			'label'       => sprintf( _n( 'Imported %1$d of %2$d day from Independent Analytics.', 'Imported %1$d of %2$d days from Independent Analytics.', $total, 'vireo-analytics' ), $next, $total ),
 		];
 	}
 }

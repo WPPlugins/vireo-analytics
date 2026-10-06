@@ -722,16 +722,22 @@
 	line-height: 1.5;
 	color: var(--va-sub);
 }
-.va-bot-explainer-dismiss {
+/* Scoped past core's `.wp-core-ui .button-link`, which otherwise wins and
+   paints this the default admin blue, underlined. */
+.va-bot-explainer .button-link.va-bot-explainer-dismiss {
 	flex: none;
+	align-self: flex-start;
 	margin-top: 1px;
 	font-size: 12.5px;
-	color: var(--va-muted);
+	font-weight: 500;
+	color: var(--va-accent);
 	text-decoration: none;
 	cursor: pointer;
 }
-.va-bot-explainer-dismiss:hover {
-	color: var(--va-sub);
+.va-bot-explainer .button-link.va-bot-explainer-dismiss:hover,
+.va-bot-explainer .button-link.va-bot-explainer-dismiss:focus {
+	color: var(--va-accent);
+	text-decoration: underline;
 }
 
 .va-bot-explainer-headline {
@@ -772,6 +778,55 @@
 	margin-top: 2px;
 }
 
+
+/* ---- Review request --------------------------------------------------- */
+
+/* Same quiet aside as the bot note: a request, not an alert. */
+.va-review-prompt {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px 16px;
+	margin: 0 0 16px;
+	padding: 12px 14px;
+	background: var(--va-bg-soft);
+	border: 1px solid var(--va-border-soft);
+	border-radius: 8px;
+}
+.va-review-prompt-text {
+	flex: 1 1 320px;
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--va-sub);
+}
+.va-review-prompt-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	margin: 0;
+}
+.va-review-prompt-actions .va-review-prompt-quiet {
+	appearance: none;
+	background: none;
+	border: 0;
+	box-shadow: none;
+	padding: 6px 8px;
+	min-height: 0;
+	font-size: 12.5px;
+	color: var(--va-sub);
+	border-radius: 4px;
+	cursor: pointer;
+}
+.va-review-prompt-actions .va-review-prompt-quiet:hover {
+	color: var(--va-text);
+	background: rgba(15, 23, 42, 0.04);
+}
+.va-review-prompt-actions .va-review-prompt-quiet:focus-visible {
+	outline: 2px solid var(--va-accent);
+	outline-offset: 1px;
+}
 
 /* ---- Hero stats ------------------------------------------------------- */
 
@@ -866,6 +921,22 @@
 }
 .va-chart-bar.is-hover {
 	opacity: 1;
+}
+/* A pin over each day that has a note. */
+.va-chart-note-line {
+	stroke: var(--va-sub);
+	stroke-width: 1;
+	stroke-dasharray: 2 3;
+	opacity: 0.45;
+}
+.va-chart-note-dot {
+	fill: #ffffff;
+	stroke: var(--va-text);
+	stroke-width: 2;
+	cursor: default;
+}
+.va-chart-note-dot:hover {
+	fill: var(--va-text);
 }
 .va-chart-bar-pv.is-hover { opacity: 0.92; }
 
@@ -1580,7 +1651,10 @@
 .va-world-map {
 	position: relative;
 	width: 100%;
-	min-height: 240px;
+	/* The SVG is 2:1. A fixed min-height left a blank band under it in a
+	   narrow column; reserving the ratio keeps the box the map's size. */
+	box-sizing: border-box;
+	aspect-ratio: 2 / 1;
 	background: var(--va-bg-soft);
 	border-radius: var(--va-radius-sm);
 	overflow: hidden;
@@ -1654,6 +1728,7 @@
 }
 
 .va-countries-table[hidden] { display: none; }
+.va-world-map:not([hidden]) + .va-countries-table { margin-top: 6px; }
 
 /* ---- Post detail --------------------------------------------------- */
 
@@ -1750,6 +1825,10 @@
 	user-select: none;
 }
 .va-ref-section > summary::-webkit-details-marker { display: none; }
+/* Direct's header carries a change chip. With space-between it floated in
+   the middle of the row; pin it beside the count, as in the rows below. */
+.va-ref-section > summary { gap: 8px; }
+.va-ref-section > summary .va-chip { margin-left: auto; }
 .va-ref-section-label {
 	font-size: 11px;
 	font-weight: 700;

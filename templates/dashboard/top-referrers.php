@@ -16,7 +16,11 @@ defined( 'ABSPATH' ) || exit;
 use VireoAnalytics\Dashboard;
 
 $va_direct = ( isset( $direct ) && is_array( $direct ) ) ? $direct : null;
-$groups    = Dashboard::group_referrers_by_source( is_array( $referrers ) ? $referrers : [], $va_direct );
+$groups    = Dashboard::group_referrers_by_source(
+	is_array( $referrers ) ? $referrers : [],
+	$va_direct,
+	( isset( $referrer_totals ) && is_array( $referrer_totals ) ) ? $referrer_totals : null
+);
 
 // Direct never has hosts to list, so its section carries the number itself.
 $va_direct_delta = null;
@@ -27,6 +31,7 @@ if ( null !== $va_direct && isset( $va_direct['prior']['pageviews'] ) ) {
 $section_meta = [
 	'direct'   => __( 'Direct', 'vireo-analytics' ),
 	'search'   => __( 'Search', 'vireo-analytics' ),
+	'ai'       => __( 'AI assistants', 'vireo-analytics' ),
 	'social'   => __( 'Social', 'vireo-analytics' ),
 	'referral' => __( 'Referral', 'vireo-analytics' ),
 ];
@@ -34,6 +39,7 @@ $section_meta = [
 $empty_messages = [
 	'direct'   => __( 'Visitors who arrived with no referrer: typed the URL, used a bookmark, or came from an app or email client.', 'vireo-analytics' ),
 	'search'   => __( 'No search traffic in this range.', 'vireo-analytics' ),
+	'ai'       => __( 'No AI assistant traffic in this range.', 'vireo-analytics' ),
 	'social'   => __( 'No social traffic in this range.', 'vireo-analytics' ),
 	'referral' => __( 'No referral traffic in this range.', 'vireo-analytics' ),
 ];
@@ -83,14 +89,18 @@ $globe_svg = '<svg class="va-globe-icon" xmlns="http://www.w3.org/2000/svg" view
 				?>
 				<span class="va-ref-section-count" title="<?php echo esc_attr( number_format_i18n( $total ) ); ?>"><?php echo esc_html( Dashboard::abbrev( $total ) ); ?></span>
 			</summary>
-			<?php if ( $is_empty ) : ?>
+			<?php if ( $is_empty && $total > 0 && 'direct' !== $type ) : ?>
+				<div class="va-ref-section-empty"><?php esc_html_e( 'None of these made the top ten. Filter by this source to list them.', 'vireo-analytics' ); ?></div>
+			<?php elseif ( $is_empty ) : ?>
 				<div class="va-ref-section-empty"><?php echo esc_html( $empty_messages[ $type ] ); ?></div>
 			<?php else : ?>
 				<ul class="va-board-list">
 					<?php foreach ( $rows as $row ) :
-						$host    = (string) $row['host'];
-						$count   = (int) $row['pageviews'];
-						$chip    = Dashboard::delta_chip( $row['delta'] ?? null, $row['prior'] ?? null );
+						$host      = (string) $row['host'];
+						$name      = vireo_referrer_label( $host );
+						$sub       = vireo_referrer_subtitle( $host );
+						$count     = (int) $row['pageviews'];
+						$chip      = Dashboard::delta_chip( $row['delta'] ?? null, $row['prior'] ?? null );
 						$is_direct = 'direct' === $type;
 						$drill_url = $is_direct ? '' : add_query_arg(
 							[ 'page' => 'vireo-analytics', 'view' => 'referrer', 'url' => $host, '_vrn' => \VireoAnalytics\Dashboard::view_nonce() ],
@@ -103,11 +113,14 @@ $globe_svg = '<svg class="va-globe-icon" xmlns="http://www.w3.org/2000/svg" view
 								<span class="va-board-label">
 									<span class="va-board-label-main" title="<?php echo esc_attr( $host ); ?>">
 										<?php if ( '' !== $drill_url ) : ?>
-											<a href="<?php echo esc_url( $drill_url ); ?>"><?php echo esc_html( $host ); ?></a>
+											<a href="<?php echo esc_url( $drill_url ); ?>"><?php echo esc_html( $name ); ?></a>
 										<?php else : ?>
-											<?php echo esc_html( $host ); ?>
+											<?php echo esc_html( $name ); ?>
 										<?php endif; ?>
 									</span>
+									<?php if ( '' !== $sub ) : ?>
+										<span class="va-board-label-sub"><?php echo esc_html( $sub ); ?></span>
+									<?php endif; ?>
 								</span>
 							</span>
 							<span class="va-board-tail">

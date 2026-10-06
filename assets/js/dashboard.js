@@ -157,6 +157,17 @@
 		this.render();
 	}
 
+	// "1 pageview" / "12 pageviews". Each count gets its own plural form, since
+	// one _n() can't cover a sentence holding two numbers.
+	function pageviewsText(count) {
+		/* translators: %s: pageview count. */
+		return sprintf(_n('%s pageview', '%s pageviews', count, 'vireo-analytics'), fmtInt(count));
+	}
+	function visitorsText(count) {
+		/* translators: %s: visitor count. */
+		return sprintf(_n('%s visitor', '%s visitors', count, 'vireo-analytics'), fmtInt(count));
+	}
+
 	// What a screen reader hears instead of an unlabelled <svg> full of rects.
 	VaChart.prototype.summaryLabel = function () {
 		const n = this.data.length;
@@ -164,9 +175,9 @@
 		const totPv = this.data.reduce((s, d) => s + (d.pageviews | 0), 0);
 		const totVis = this.data.reduce((s, d) => s + (d.visitors | 0), 0);
 		return sprintf(
-			/* translators: 1: first date in the range, 2: last date, 3: pageview count, 4: visitor count. */
-			__('Daily traffic, %1$s to %2$s. %3$s pageviews, %4$s visitors. Use arrow keys to step through each day.', 'vireo-analytics'),
-			fmtDateLong(this.data[0].date), fmtDateLong(this.data[n - 1].date), fmtInt(totPv), fmtInt(totVis)
+			/* translators: 1: first date in the range, 2: last date, 3: pageview count with its noun, 4: visitor count with its noun. */
+			__('Daily traffic, %1$s to %2$s. %3$s, %4$s. Use arrow keys to step through each day.', 'vireo-analytics'),
+			fmtDateLong(this.data[0].date), fmtDateLong(this.data[n - 1].date), pageviewsText(totPv), visitorsText(totVis)
 		);
 	};
 
@@ -176,18 +187,33 @@
 		const d = this.data[idx] || {};
 		const p = this.prior[idx];
 		let s = sprintf(
-			/* translators: 1: date, 2: pageview count, 3: visitor count. */
-			__('%1$s: %2$s pageviews, %3$s visitors', 'vireo-analytics'),
-			fmtDateLong(d.date), fmtInt(d.pageviews | 0), fmtInt(d.visitors | 0)
+			/* translators: 1: date, 2: pageview count with its noun, 3: visitor count with its noun. */
+			__('%1$s: %2$s, %3$s', 'vireo-analytics'),
+			fmtDateLong(d.date), pageviewsText(d.pageviews | 0), visitorsText(d.visitors | 0)
 		);
 		if (p) {
 			s += sprintf(
 				/* translators: %s: pageview count in the prior period. Note the leading comma — this continues the previous sentence. */
-				__(', %s pageviews in the prior period', 'vireo-analytics'),
+				_n(', %s pageview in the prior period', ', %s pageviews in the prior period', p.pageviews | 0, 'vireo-analytics'),
 				fmtInt(p.pageviews | 0)
 			);
 		}
-		return s + '.';
+		s += '.';
+		const note = this.noteFor(d.date);
+		if (note) {
+			s += ' ' + sprintf(
+				/* translators: %s: the note someone pinned to this day. */
+				__('Note: %s', 'vireo-analytics'),
+				note
+			);
+		}
+		return s;
+	};
+
+	// Own properties only: a bare key lookup would happily return
+	// Object.prototype.constructor for a date of "constructor".
+	VaChart.prototype.noteFor = function (date) {
+		return Object.prototype.hasOwnProperty.call(this.notes, date) ? String(this.notes[date] || '') : '';
 	};
 
 	VaChart.prototype.clearHover = function () {
@@ -334,9 +360,57 @@
 			}
 		}
 
+		const self = this;
+
+		// A day with a note gets a pin over its bar, so the reason for a spike
+		// is on the chart rather than waiting in a tooltip nobody hovers.
+		// Drawn under the bars: the guide sits behind them, and the pin itself
+		// lives in the top padding, clear of the hit areas.
+		const notesG = document.createElementNS(SVG_NS, 'g');
+		notesG.setAttribute('class', 'va-chart-notes');
+		for (let i = 0; i < n; i++) {
+			const note = this.noteFor(this.data[i].date);
+			if (!note) continue;
+			const cx = padL + i * slot + slot / 2;
+			const pin = document.createElementNS(SVG_NS, 'g');
+			pin.setAttribute('class', 'va-chart-note');
+			pin.setAttribute('data-idx', String(i));
+			pin.setAttribute('aria-label', sprintf(
+				/* translators: 1: date, 2: the note pinned to it. */
+				__('Note on %1$s: %2$s', 'vireo-analytics'),
+				fmtDateLong(this.data[i].date), note
+			));
+
+			const guide = document.createElementNS(SVG_NS, 'line');
+			guide.setAttribute('class', 'va-chart-note-line');
+			guide.setAttribute('x1', String(cx));
+			guide.setAttribute('x2', String(cx));
+			guide.setAttribute('y1', String(padT - 2));
+			guide.setAttribute('y2', String(padT + innerH));
+			guide.setAttribute('vector-effect', 'non-scaling-stroke');
+
+			const dot = document.createElementNS(SVG_NS, 'circle');
+			dot.setAttribute('class', 'va-chart-note-dot');
+			dot.setAttribute('cx', String(cx));
+			dot.setAttribute('cy', String(padT - 6));
+			dot.setAttribute('r', '4');
+
+			pin.appendChild(guide);
+			pin.appendChild(dot);
+			notesG.appendChild(pin);
+
+			dot.addEventListener('mouseenter', function (idx) {
+				return function () {
+					const pvEl = self.svg && self.svg.querySelector('.va-chart-bar-pv[data-idx="' + idx + '"]');
+					if (pvEl) self.showTooltip(idx, pvEl);
+				};
+			}(i));
+			dot.addEventListener('mouseleave', function () { self.hideTooltip(); });
+		}
+		if (notesG.childNodes.length) svg.appendChild(notesG);
+
 		const barsG = document.createElementNS(SVG_NS, 'g');
 		barsG.setAttribute('class', 'va-chart-bars');
-		const self = this;
 		const showPv  = this.metric === 'pv'  || this.metric === 'both';
 		const showVis = this.metric === 'vis' || this.metric === 'both';
 		for (let i = 0; i < n; i++) {
@@ -529,9 +603,7 @@
 				fmtInt(prev.pageviews)
 			)) + '</div>');
 		}
-		// Own properties only: a bare key lookup would happily return
-		// Object.prototype.constructor for a date of "constructor".
-		const note = Object.prototype.hasOwnProperty.call(this.notes, d.date) ? this.notes[d.date] : '';
+		const note = this.noteFor(d.date);
 		if (note) {
 			parts.push('<div class="va-chart-tooltip-note">' + escapeHtml(String(note)) + '</div>');
 		}
@@ -895,6 +967,39 @@
 		});
 	}
 
+	// The review request. Without JS its buttons post to admin-post and reload;
+	// here they save in place. The review link still opens through admin-post in
+	// a new tab, which records the choice before going on to wordpress.org.
+	function initReviewPrompt() {
+		const box = document.querySelector('[data-va-review]');
+		if (!box) return;
+		const form = box.querySelector('form');
+		const nonce = form && form.querySelector('input[name="_wpnonce"]');
+
+		function close() {
+			box.remove();
+			// Focus was on a button that no longer exists; put it somewhere sensible.
+			const title = document.querySelector('.va-page-title');
+			if (title) {
+				title.setAttribute('tabindex', '-1');
+				title.focus();
+			}
+		}
+
+		const leave = box.querySelector('[data-va-review-leave]');
+		if (leave) {
+			leave.addEventListener('click', function () { setTimeout(close, 0); });
+		}
+		box.querySelectorAll('[data-va-review-choice]').forEach(function (btn) {
+			btn.addEventListener('click', function (ev) {
+				ev.preventDefault();
+				close();
+				postAdminAjax('vireo_review_prompt', nonce ? nonce.value : '', { choice: btn.getAttribute('data-va-review-choice') })
+					.catch(function () { /* best-effort, like the bot note; it can come back on the next load. */ });
+			});
+		});
+	}
+
 	// ---------------------------------------------------------------------
 	// Section reordering
 	//
@@ -1102,10 +1207,11 @@
 	}
 
 	if (document.readyState === 'loading') {
-		document.addEventListener('DOMContentLoaded', function () { init(); initBotExplainer(); });
+		document.addEventListener('DOMContentLoaded', function () { init(); initBotExplainer(); initReviewPrompt(); });
 	} else {
 		init();
 		initBotExplainer();
+		initReviewPrompt();
 	}
 
 	window.VireoAnalytics = window.VireoAnalytics || {};

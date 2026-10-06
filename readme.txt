@@ -1,53 +1,54 @@
-=== Vireo Analytics – Privacy-First Website Analytics ===
+=== Vireo Analytics – Cookieless Google Analytics Alternative with Search Console ===
 Contributors: RebelCode, jeangalea
-Tags: analytics, google-analytics-alternative, privacy-friendly, marketing-analytics, statistics
+Tags: google-analytics-alternative, privacy-friendly, marketing-analytics, cookieless-analytics, search-console
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.8.9
+Stable tag: 0.9.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
-Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking.
+Self-hosted WordPress analytics that imports your Google Analytics history, shows the searches behind each post, and filters out bots. No cookies.
 
 == Description ==
 
-Vireo Analytics is a self-hosted, privacy-first analytics plugin for WordPress. It gives you the numbers that actually matter: pageviews, visitors, top content, referrers, countries, devices, without cookies, without a consent banner, and without handing your visitors' data to anyone else. It all stays in your own database.
+Vireo Analytics is self-hosted analytics for WordPress. It brings your history with you when you leave Google Analytics, shows the Google searches behind each post, and tells you what AI assistants take from your site against the readers they send back. Visitor data stays in your own database, with no cookies and no consent banner.
 
-The numbers you see are the numbers that matter. Most analytics tools count uptime monitors (StatusCake, UptimeRobot, Pingdom), SEO crawlers (Ahrefs, Semrush), AI bots (GPTBot, ClaudeBot, PerplexityBot), and headless browsers as "visitors", inflating your stats by 20 to 40%. Vireo Analytics filters them out at the tracker level against a database of over eight hundred known crawlers, sorted into what each one is doing, plus Cloudflare signals and automation detection. What you see is real humans reading your content.
+= Bring your history with you =
 
-It's designed to be a drop-in replacement for Jetpack Stats or Google Analytics for site owners who want clarity over dashboards full of noise. Moving from another tool doesn't mean starting again at zero: Vireo Analytics imports your history from Google Analytics 4, Koko Analytics, Jetpack Stats, Statify, WP Statistics, Burst Statistics, Independent Analytics and SlimStat.
+Switching analytics tools usually means your charts start again on the day you switch. Vireo imports your daily traffic, pages, referrers, countries and devices from Google Analytics 4, so the years you already have stay in front of you.
 
-**Features**
+It also imports from Koko Analytics, Jetpack Stats, Statify, WP Statistics, Burst Statistics, Independent Analytics, SlimStat and Plausible (from Plausible's CSV export). Imports run in batches you can watch, stop the day before Vireo's own data begins so no day is counted twice, and ask before importing a range you've already brought in.
 
-* Clean, fast dashboard with pageviews, unique visitors, and trend charts.
-* The Overview opens with what changed since the previous period, and which pages and sources gained or lost the most.
-* Top content, top referrers, countries, and device breakdowns.
-* Cookie-free tracking, so no consent banner is needed for basic analytics.
-* Daily-rotating salted hashes for visitor identity, GDPR-compatible out of the box.
-* Counts pageviews with or without JavaScript. A no-script pixel catches readers whose browser never runs the tracker, and both paths keep working behind a full-page cache.
-* Admin-bar sparkline showing today's traffic at a glance.
-* Per-post analytics column on the Posts list screen.
-* Custom events API for tracking button clicks, form submissions, and other interactions.
-* 404 tracking so you can spot broken inbound links.
-* Weekly email digest delivered to your inbox.
-* CSV export of any dashboard view.
-* Imports your history from Google Analytics 4, Koko Analytics, Jetpack Stats, Statify, WP Statistics, Burst Statistics, Independent Analytics and SlimStat, so switching doesn't mean starting at zero.
-* See what the AI assistants take against what they send back. ChatGPT, Claude, Gemini, Perplexity, Copilot and others are reported as their own traffic source, alongside how many pages their crawlers fetched and the ratio between the two. Works on history you already collected.
-* Bot filtering you can actually see. Crawlers, AI trainers, SEO tools, uptime monitors, link previews and headless browsers are sorted into categories and reported back to you, so you can check what was excluded instead of taking it on trust.
-* Catches automated browsers that lie about who they are. A headless browser can send any user agent it likes, so the tracker checks the flags the automation tools set on themselves.
-* Skips prefetched and prerendered pages, which the reader may never actually look at.
-* Honours Do Not Track and Global Privacy Control: visitors who ask not to be tracked are not tracked, with no setting to turn on.
-* Core Web Vitals measured from the people actually visiting your site, where a lab tool measures one run on one machine. Loading, responsiveness and visual stability, reported as the 75th percentile Google grades on, because an average hides the slowest quarter of your readers.
-* The searches that brought people in, pulled from Search Console, for the whole site and for each post on its own screen, with the page Google showed for each one. Google strips the query before your site ever sees it, so this is the only place it exists.
-* Notes pinned to a date, so a spike six weeks ago still has an explanation attached to it.
-* Let an editor or a client read the dashboard without making them an administrator.
-* Works across a multisite network, with a single view of every site for whoever runs them.
-* Tells you when it stops recording. Analytics fails silently by nature, and a plugin that has stopped counting looks exactly like a quiet week, so this one raises it in Site Health and in the admin rather than leaving you to notice a flat chart weeks later.
-* Per-site "exclude logged-in admins" setting.
-* Works with WP RSS Aggregator and Spotlight. If you aggregate feeds, see which sources your readers click through to; if you show Instagram feeds, see how often visitors open a post, follow a link from it, or press Follow.
-* Available in German, Spanish, French, Italian, Japanese, Dutch, Portuguese, Brazilian Portuguese and Russian.
+= The searches behind each post =
 
+Google stopped passing search terms to websites years ago, so most analytics plugins see a visit from Google and nothing more. Connect Search Console once and every post's stats screen lists the searches it appeared for, with clicks, impressions and average position. The Overview shows the landing page beside each search.
+
+= What AI takes, and what it sends back =
+
+ChatGPT, Claude, Gemini, Perplexity and Copilot are reported as their own traffic source. Next to the readers they send, Vireo counts the pages their crawlers fetched, so you can see the ratio for your own site. It works on the history you've already collected.
+
+= Numbers you can check =
+
+Over 800 known crawlers, AI trainers, SEO tools, uptime monitors and headless browsers are kept out of your numbers. Vireo reports how many it excluded and why, so a figure lower than your server logs makes sense. Automated browsers that claim to be Chrome are caught by the flags automation tools set on themselves, and prefetched pages nobody looked at aren't counted.
+
+= Everything else =
+
+* An Overview that opens with what changed since the previous period, and the pages and sources behind it.
+* Top pages, referrers grouped by how people arrived, countries and devices, with filters for each.
+* Core Web Vitals from your real visitors, graded at the 75th percentile the way Google grades them.
+* Notes pinned to a date, so a spike still has its explanation weeks later.
+* A weekly email digest, CSV export of any view, and a views column on the Posts screen.
+* Custom events for clicks and form submissions, and 404 tracking to find broken links.
+* Read-only dashboard access for editors or clients, without making them administrators.
+* Multisite support, with one view across the network.
+* A warning in Site Health if recording stops, so a broken setup doesn't look like a quiet week.
+* Reports for WP RSS Aggregator and Spotlight sites: clicks through to aggregated articles per feed source, and what visitors do with Instagram feeds.
+* Translated into German, Spanish, French, Italian, Japanese, Dutch, Portuguese (Portugal and Brazil) and Russian.
+
+= Privacy =
+
+Vireo sets no cookies and stores nothing on visitors' devices. Visitors are counted with a salted hash that changes every day, so nobody can be followed from one day to the next. Do Not Track and Global Privacy Control are honoured without a setting. Visitor data is never sent to RebelCode or anyone else; the only outside services are the ones you choose to connect, listed under External services below.
 
 == Installation ==
 
@@ -55,7 +56,7 @@ It's designed to be a drop-in replacement for Jetpack Stats or Google Analytics 
 2. Activate the plugin through the Plugins menu.
 3. Visit **Vireo Analytics → Overview** to see your dashboard. First pageviews will appear within a minute.
 
-If you already have analytics data from Koko Analytics or Jetpack Stats, you'll see a one-click import banner on the Overview page. Imports run in the background and can be paused or resumed at any time.
+To bring your history across from Google Analytics or another plugin, go to **Vireo Analytics → Settings → Import data**. If another supported analytics plugin is installed, the Overview offers to import from it.
 
 == Frequently Asked Questions ==
 
@@ -75,25 +76,33 @@ Pageviews are exact over any range.
 
 Yes, and it's on by default. If a visitor's browser sends `DNT: 1` or `Sec-GPC: 1`, the tracker refuses to fire for them, and the collection endpoint refuses the pageview even if something sends one anyway. Those visits are not recorded anywhere. This costs you some traffic in the dashboard, which is the point: an opt-out you can switch off isn't an opt-out. If you have a specific reason to override it, the `vireo_honor_opt_out` filter can return false.
 
-= How does it compare to Koko Analytics? =
+= Why are my numbers lower than another plugin's? =
 
-Vireo Analytics started with deep respect for Koko's approach and covers the same ground: cookie-free, self-hosted, clean dashboard. Where they differ: Vireo Analytics includes per-post analytics columns on the Posts list screen, 404 tracking with referrer attribution, an admin-bar sparkline, and a more aggressive bot filter. Both are excellent; pick whichever fits how you work.
-
-= Why are my numbers lower than [other plugin]? =
-
-You're probably used to inflated numbers. Most other analytics plugins count uptime monitors (StatusCake, UptimeRobot, Pingdom), SEO crawlers (Ahrefs, Semrush, MJ12), AI indexing bots (GPTBot, ClaudeBot, PerplexityBot), and various testing tools as "visitors". Vireo Analytics filters all of those out, so the numbers you see are real humans reading your content. On most sites this strips 20-40% of what other tools report. We think that's the right tradeoff; if you disagree there's a filter (`va_bot_ua_pattern`) to relax the pattern.
+Most analytics plugins count some automated traffic as visitors: uptime monitors (StatusCake, UptimeRobot, Pingdom), SEO crawlers (Ahrefs, Semrush, MJ12), AI crawlers (GPTBot, ClaudeBot, PerplexityBot) and testing tools. Vireo filters those out and shows you what it removed, by category, so you can check the difference yourself. If you'd rather count some of them, the `vireo_bot_ua_pattern` filter changes the pattern.
 
 = Can I migrate from Jetpack Stats? =
 
-Yes. The built-in importer pulls up to 14 months of historical data from the Jetpack Stats API (requires an active Jetpack connection). The Overview page will show a one-click banner the first time Jetpack Stats is detected on the site.
+Yes. Settings, then Import data, pulls your daily pageviews, top posts and referrers from the WordPress.com Stats API for whatever date range you choose. You paste in your WordPress.com API key and the site address the stats are recorded under; Jetpack doesn't need to be active or connected.
 
 = Can I migrate from Google Analytics? =
 
 Yes. Settings, then Import data, brings your history across: daily pageviews and visitors, your pages, your referrers, countries and devices. It reads the Analytics Data API directly, so you need a Google service account key and your numeric property ID rather than the G- measurement ID. Sessions, events and conversions do not come across, because there is nowhere to put them.
 
+= Can I migrate from Plausible Analytics? =
+
+Yes. Export your site from Plausible (Site settings, then Imports & Exports), then upload the zip under Settings, then Import data. Daily pageviews and visitors, pages, referrers, countries and device types come across. No API key is needed, and the uploaded file is deleted as soon as it has been read. Browsers, operating systems, entry and exit pages, goals and custom properties are not imported.
+
+= Does Vireo share anything with MainWP? =
+
+Only if the site is connected to a MainWP dashboard through MainWP Child. Then the dashboard can read the site's visitor and pageview totals, top pages and top referrers, over MainWP's own signed connection. Nothing about individual visitors is shared, and the dashboard already has administrator access to the site. To switch it off, add `add_filter( 'vireo_mainwp_enabled', '__return_false' );` to the site.
+
 = Does it work with caching plugins? =
 
 Yes. Tracking runs on every page load via a lightweight POST beacon, including cached pages. When you first activate the plugin, you may need to wait for your cache to regenerate before every page starts tracking. Once that happens, tracking is universal.
+
+= My theme or landing page doesn't count visits. Why? =
+
+The tracker loads in the footer through `wp_footer()`. Some themes, page builders and landing-page templates leave that call out, so the tracker never loads. Add `<?php do_action( 'vireo_print_tracking_script' ); ?>` just before `</body>` in that template. It's safe on pages that also call `wp_footer()`: the tracker only prints once.
 
 = How does it compare to Google Analytics? =
 
@@ -113,15 +122,15 @@ The tracking beacon is fired asynchronously after the page is interactive, using
 
 == External services ==
 
-This plugin includes an optional one-click importer for historical Jetpack Stats data. When (and only when) a site owner runs that importer from **Vireo Analytics → Settings → Import data**, the plugin calls the WordPress.com Stats API at `https://stats.wordpress.com/csv.php` to retrieve the site's existing pageview, referrer, and top-post history.
+This plugin includes an optional importer for historical Jetpack Stats data. When (and only when) a site owner runs that importer from **Vireo Analytics → Settings → Import data**, the plugin calls the WordPress.com Stats API at `https://stats.wordpress.com/csv.php` to retrieve the site's existing pageview, referrer, and top-post history.
 
 What is sent:
 
-* The site's existing Jetpack `blog_id` (read from the connected Jetpack install).
-* The Jetpack API key (read from the connected Jetpack install).
+* The WordPress.com API key the site owner pastes into the import screen.
+* The site address whose stats are being imported.
 * A requested date range and table name (e.g. `views`, `referrers`, `topposts`).
 
-What is not sent: no visitor data, no user data, no site content, no credentials beyond the Jetpack API key the site already holds.
+What is not sent: no visitor data, no user data, no site content, no credentials beyond the API key the site owner entered.
 
 When it is sent: only while the import is actively running, in response to a site owner clicking "Run Import". No background or recurring calls are made.
 
@@ -174,13 +183,34 @@ None of these paths send visitor data anywhere. Every one of them pulls data in.
 
 == Screenshots ==
 
-1. The overview: what the bot filter kept out, what the AI assistants took against what they sent back, and the searches that found you.
-2. Notes pinned to a date, Core Web Vitals measured from real visitors, and what actually changed since the previous period.
-3. Top pages, referrers grouped by how people arrived, and where in the world they were.
-4. Settings, including which roles can read the dashboard without being administrators.
-5. Importing history out of Google Analytics.
+1. The overview: what changed since the period before, the headline numbers, what the bot filter kept out, and daily traffic.
+2. One post's stats, with the Search Console searches that brought people to it.
+3. AI assistants: how many pages their crawlers took, against how many readers they sent back.
+4. Top pages, referrers grouped by how people arrived, and where in the world they were.
+5. Importing history from Google Analytics 4, Plausible, Koko Analytics, Jetpack Stats and other plugins.
+6. Settings, including which roles can read the dashboard without being administrators.
 
 == Changelog ==
+
+= 0.9.0 =
+* Added: import your history from Plausible Analytics. Upload the export zip from Plausible's site settings, and Vireo brings across your daily visitors and pageviews, pages, referrers, countries and device types.
+* Added: groundwork for MainWP. A MainWP dashboard can now read a site's visitors, pageviews, top pages and referrers over MainWP's own signed connection, for an upcoming Vireo Analytics for MainWP add-on. Site owners can switch it off with the `vireo_mainwp_enabled` filter.
+* Added: the weekly email opens with a one-line summary of what changed since the week before.
+* Added: themes and landing pages that skip wp_footer() can load the tracker with do_action( 'vireo_print_tracking_script' ).
+* Added: Support and Rate links on the Plugins screen, a support-forum link in Settings, and a one-time review request on the Overview after two weeks of use, which you can dismiss for good.
+* Fixed: importing from another analytics plugin added its numbers on top of the days Vireo had already counted. Imports now stop the day before Vireo's own data begins, and the import screen says where. You can still include those days, with a warning that they'll be counted twice.
+* Fixed: the Search and Social source filters showed no referrers, and any source filter left "What changed" without its sources because of a database error.
+* Fixed: referrers now land in the same group on the dashboard card and in the source filters. Hacker News, Product Hunt, Slack, Discord and Mastodon instances count as Social, and AI assistants have their own group.
+* Fixed: visits from the Google app on Android show as "Google app" under Search, and other common Android apps (Gmail, LinkedIn, Reddit, Slack, Telegram) show by name.
+* Fixed: bots that name themselves (Amazon, Claude and DeepSeek search bots, xAI, Kimi, Mistral, Mojeek and more) are counted in their own category instead of "Other bots", about 40 bots that were counted as visitors are now filtered, and Internet Explorer 11 visitors on Windows 7 are no longer mistaken for search engines. Categories are assigned as stats are saved, so earlier history keeps its old ones.
+* Fixed: counts of one read correctly across the plugin ("1 day", "1 view", "1 request").
+* Changed: days with a note get a pin on the traffic chart, so a spike carries its explanation without hovering.
+* Changed: the countries card shows the map with the top ten under it, and the map shades every country with visitors, not only the top ten.
+* Changed: the front page is called "Home" in "What changed" and the weekly email, matching Top pages, and referrers shown by name (ChatGPT, Gemini) show their site address underneath.
+* Fixed: the import screen and first-run banner no longer offer a plugin whose tables are empty.
+* Fixed: the AI crawler ratio shows a whole number from 10 up, and several small layout issues in Top referrers, the bot note and the roles setting.
+* Fixed: the group totals in Top referrers (Search, AI assistants, Social, Referral) count every site in the range, not only the ten listed, so they match the source filters and the Search & AI tab.
+* Security: a Plausible upload is capped by its unpacked size, loading the import screen can no longer cancel a running import, each import run keeps its own progress so two tabs can't interfere, and long page paths or hosts in non-Latin scripts no longer make an import fail.
 
 = 0.8.9 =
 * Changed: Settings is split into tabs (General, Tracking, Email digest, Search Console & API, Import & export), and the dashboard into Overview, Search & AI, Page speed, and Issues & campaigns. The tab is kept in the URL, so reloads and shared links open on it.

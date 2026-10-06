@@ -184,12 +184,16 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 				<ul class="va-board-list">
 					<?php foreach ( $va_referrers as $r ) :
 						$host  = (string) $r['host'];
+						$sub   = vireo_referrer_subtitle( $host );
 						$count = (int) $r['pageviews'];
 					?>
 						<li class="va-board-row">
 							<span class="va-board-lead">
 								<span class="va-board-label">
-									<span class="va-board-label-main" title="<?php echo esc_attr( $host ); ?>"><?php echo esc_html( $host ); ?></span>
+									<span class="va-board-label-main" title="<?php echo esc_attr( $host ); ?>"><?php echo esc_html( vireo_referrer_label( $host ) ); ?></span>
+									<?php if ( '' !== $sub ) : ?>
+										<span class="va-board-label-sub"><?php echo esc_html( $sub ); ?></span>
+									<?php endif; ?>
 								</span>
 							</span>
 							<span class="va-board-tail">

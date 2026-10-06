@@ -397,9 +397,25 @@ final class Dashboard {
 			[ $dps, $dpe ]   = self::compare_range( $start, $end );
 			$direct['prior'] = $this->get_direct_totals( $dps, $dpe );
 		}
+
+		// Group headers count the whole range, not just the ten rows listed.
+		$referrer_totals = $this->get_referrer_bucket_totals( $start, $end, $filters );
+
+		// Direct follows the source filter like the other groups: it is all of
+		// "direct" and none of "search".
+		if ( $filters instanceof Filters && '' !== $filters->source && 'direct' !== $filters->source ) {
+			$direct = [
+				'pageviews' => 0,
+				'visitors'  => 0,
+			];
+		}
 		$countries  = $this->get_countries( $start, $end, 10, $compare );
 		$devices    = $this->get_devices( $start, $end, $compare );
 		$not_found  = $this->get_404_rows( $start, $end, 10, $compare );
+
+		// The map shades every country with visitors, not only the ten listed
+		// beside it, or most of the world reads as "nobody came".
+		$countries_map = $this->get_countries( $start, $end, 300, false );
 
 		// Free shows the three biggest movers each way; Pro opens up the full list.
 		$va_pro_active   = (bool) apply_filters( 'vireo_pro_is_active', false );
@@ -468,6 +484,9 @@ final class Dashboard {
 				$va_onboarding_context = $controller->onboarding_context();
 			}
 		}
+
+		// The one-time review request. Also counts this visit as a day of use.
+		$va_review_days = Feedback::prompt_days();
 
 		include VIREO_DIR . 'templates/admin/dashboard-page.php';
 	}
@@ -1250,14 +1269,76 @@ final class Dashboard {
 	}
 
 	/**
-	 * @param array{pageviews:int,visitors:int}|null $direct Direct-traffic totals.
+	 * Pageviews and visitors per referrer bucket over the whole range, so the
+	 * Top referrers group headers count every host and not just the ten listed.
+	 * One GROUP BY over Filters::bucket_case(), the fragments the source filter
+	 * runs, so a header always equals its filter's total.
+	 *
+	 * Referrer stats carry no device or country, so, as for the rows, only the
+	 * source filter applies: it keeps its own bucket and zeroes the others.
+	 *
+	 * @return array<string, array{pageviews:int, visitors:int}>
+	 */
+	public function get_referrer_bucket_totals( string $start, string $end, ?Filters $filters = null ): array {
+		$empty = [
+			'pageviews' => 0,
+			'visitors'  => 0,
+		];
+		$out   = array_fill_keys( [ 'search', 'ai', 'social', 'referral' ], $empty );
+
+		$source = $filters instanceof Filters ? $filters->source : '';
+		if ( '' !== $source && ! isset( $out[ $source ] ) ) {
+			return $out;
+		}
+
+		$cache_key = self::cache_key( 'ref_buckets', $start, $end );
+		$rows      = get_transient( $cache_key );
+		if ( ! is_array( $rows ) ) {
+			global $wpdb;
+
+			[ $case, $case_args ] = Filters::bucket_case( 'u.url' );
+
+			$sql  = 'SELECT ' . $case . ' AS bucket,
+			        COALESCE(SUM(s.pageviews),0) AS pageviews,
+			        COALESCE(SUM(s.visitors),0)  AS visitors
+			 FROM %i s
+			 JOIN %i u ON u.id = s.url_id
+			 WHERE s.date BETWEEN %s AND %s
+			 GROUP BY bucket';
+			$args = array_merge( $case_args, [ $wpdb->prefix . 'va_referrer_stats', $wpdb->prefix . 'va_referrer_urls', $start, $end ] );
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- transient-cached; $case is built from Filters::source_where(), whose placeholders are bound in $case_args
+			$rows = (array) $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A );
+			set_transient( $cache_key, $rows, self::CACHE_TTL );
+		}
+
+		foreach ( $rows as $row ) {
+			$bucket = (string) ( $row['bucket'] ?? '' );
+			if ( isset( $out[ $bucket ] ) && ( '' === $source || $source === $bucket ) ) {
+				$out[ $bucket ] = [
+					'pageviews' => (int) $row['pageviews'],
+					'visitors'  => (int) $row['visitors'],
+				];
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * @param array<int,array>                                     $rows   The listed rows.
+	 * @param array{pageviews:int,visitors:int}|null               $direct Direct-traffic totals.
 	 *        Direct has no referrer host, so it can never arrive as a row: it is
 	 *        passed in, or the bucket renders the 0 it used to be stuck at.
+	 * @param array<string,array{pageviews:int,visitors:int}>|null $totals Whole-range
+	 *        totals per bucket from get_referrer_bucket_totals(). Without them a
+	 *        header can only sum the rows it was handed.
 	 */
-	public static function group_referrers_by_source( array $rows, ?array $direct = null ): array {
+	public static function group_referrers_by_source( array $rows, ?array $direct = null, ?array $totals = null ): array {
 		$groups = [
 			'direct'   => [ 'rows' => [], 'pageviews' => 0 ],
 			'search'   => [ 'rows' => [], 'pageviews' => 0 ],
+			'ai'       => [ 'rows' => [], 'pageviews' => 0 ],
 			'social'   => [ 'rows' => [], 'pageviews' => 0 ],
 			'referral' => [ 'rows' => [], 'pageviews' => 0 ],
 		];
@@ -1279,6 +1360,13 @@ final class Dashboard {
 			}
 			$groups[ $type ]['rows'][]      = $row;
 			$groups[ $type ]['pageviews']  += (int) ( $row['pageviews'] ?? 0 );
+		}
+
+		if ( null !== $totals ) {
+			foreach ( [ 'search', 'ai', 'social', 'referral' ] as $type ) {
+				$groups[ $type ]['pageviews'] = (int) ( $totals[ $type ]['pageviews'] ?? 0 );
+				$groups[ $type ]['visitors']  = (int) ( $totals[ $type ]['visitors'] ?? 0 );
+			}
 		}
 
 		return $groups;
@@ -1660,7 +1748,7 @@ final class Dashboard {
 		$title = ( null !== $delta )
 			? sprintf(
 				/* translators: %s: signed change in visitors */
-				__( '%s visitors vs the prior period', 'vireo-analytics' ),
+				_n( '%s visitor vs the prior period', '%s visitors vs the prior period', (int) abs( $delta ), 'vireo-analytics' ),
 				( $delta > 0 ? '+' : '' ) . number_format_i18n( $delta )
 			)
 			: '';
@@ -1728,6 +1816,19 @@ final class Dashboard {
 			return '<svg class="va-arrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M5 8.5 1.5 4H4V1.5h2V4h2.5L5 8.5Z" fill="currentColor"/></svg>';
 		}
 		return '';
+	}
+
+	/**
+	 * The name a page is listed under: its title, else its path, with the front
+	 * page as "Home" rather than "/". Top pages, "What changed" and the weekly
+	 * email all use it, so one page has one name.
+	 */
+	public static function page_label( string $title, string $path ): string {
+		if ( '/' === $path && ( '' === $title || '/' === $title ) ) {
+			return __( 'Home', 'vireo-analytics' );
+		}
+
+		return '' !== $title ? $title : $path;
 	}
 
 	/**

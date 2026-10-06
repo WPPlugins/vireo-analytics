@@ -64,12 +64,29 @@ $va_net_base = add_query_arg( 'page', \VireoAnalytics\Network::PAGE, network_adm
 	<?php else : ?>
 		<p class="description">
 			<?php
+			// Three counts in one sentence, so each carries its own plural form
+			// and the sentence only arranges them.
+			$va_net_sites = count( $va_network_sites );
 			printf(
-				/* translators: 1: pageview count, 2: visitor count, 3: site count, 4: start date, 5: end date */
-				esc_html__( '%1$s pageviews and %2$s visitors across %3$s sites, %4$s to %5$s.', 'vireo-analytics' ),
-				'<strong>' . esc_html( number_format_i18n( $va_net_pageviews ) ) . '</strong>',
-				'<strong>' . esc_html( number_format_i18n( $va_net_visitors ) ) . '</strong>',
-				esc_html( number_format_i18n( count( $va_network_sites ) ) ),
+				/* translators: 1: pageview count with its noun, 2: visitor count with its noun, 3: site count with its noun, 4: start date, 5: end date */
+				esc_html__( '%1$s and %2$s across %3$s, %4$s to %5$s.', 'vireo-analytics' ),
+				sprintf(
+					/* translators: %s: pageview count. */
+					esc_html( _n( '%s pageview', '%s pageviews', (int) $va_net_pageviews, 'vireo-analytics' ) ),
+					'<strong>' . esc_html( number_format_i18n( $va_net_pageviews ) ) . '</strong>'
+				),
+				sprintf(
+					/* translators: %s: visitor count. */
+					esc_html( _n( '%s visitor', '%s visitors', (int) $va_net_visitors, 'vireo-analytics' ) ),
+					'<strong>' . esc_html( number_format_i18n( $va_net_visitors ) ) . '</strong>'
+				),
+				esc_html(
+					sprintf(
+						/* translators: %s: site count. */
+						_n( '%s site', '%s sites', $va_net_sites, 'vireo-analytics' ),
+						number_format_i18n( $va_net_sites )
+					)
+				),
 				esc_html( $va_network_start ),
 				esc_html( $va_network_end )
 			);

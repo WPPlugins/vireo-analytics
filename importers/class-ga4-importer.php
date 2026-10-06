@@ -270,8 +270,8 @@ final class GA4_Importer extends Importer_Base {
 					}
 					$this->upsert_device_stats(
 						$date,
-						substr( (string) ( $row['dimensions'][1] ?? '' ), 0, 50 ),
-						substr( (string) ( $row['dimensions'][2] ?? '' ), 0, 50 ),
+						\VireoAnalytics\Collector::clip( (string) ( $row['dimensions'][1] ?? '' ), 50 ),
+						\VireoAnalytics\Collector::clip( (string) ( $row['dimensions'][2] ?? '' ), 50 ),
 						$this->normalize_device( (string) ( $row['dimensions'][3] ?? '' ) ),
 						(int) ( $row['metrics'][1] ?? 0 ),
 						(int) ( $row['metrics'][0] ?? 0 )
@@ -436,7 +436,7 @@ final class GA4_Importer extends Importer_Base {
 		if ( '' === $path || '/' !== $path[0] ) {
 			$path = '/' . ltrim( $path, '/' );
 		}
-		return substr( $path, 0, 500 );
+		return \VireoAnalytics\Collector::clip( $path, 500 );
 	}
 
 	/**
@@ -456,7 +456,7 @@ final class GA4_Importer extends Importer_Base {
 		$host = strtolower( preg_replace( '/^www\./', '', $host ) );
 		$self = strtolower( preg_replace( '/^www\./', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) );
 
-		return $host === $self ? '' : substr( $host, 0, 190 );
+		return $host === $self ? '' : \VireoAnalytics\Collector::clip( $host, 190 );
 	}
 
 	private function normalize_device( string $raw ): string {

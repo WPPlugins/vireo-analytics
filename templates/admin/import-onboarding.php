@@ -32,8 +32,15 @@ $name_list = wp_sprintf( '%l', $names );
 		<?php
 		if ( $ctx['koko'] && $koko_days > 0 && 1 === count( $sources ) ) {
 			printf(
-				/* translators: %d: number of days of Koko Analytics data available to import. */
-				esc_html__( 'We found Koko Analytics here with %d days of data. Bring it across in one click, rather than starting at zero.', 'vireo-analytics' ),
+				esc_html(
+					/* translators: %d: number of days of Koko Analytics data available to import. */
+					_n(
+						'We found Koko Analytics here with %d day of data. Bring it across in one click, rather than starting at zero.',
+						'We found Koko Analytics here with %d days of data. Bring it across in one click, rather than starting at zero.',
+						$koko_days,
+						'vireo-analytics'
+					)
+				),
 				(int) $koko_days
 			);
 		} else {

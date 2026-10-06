@@ -10,6 +10,7 @@
  *   $form_id       string  Form element id the JS driver binds to.
  *   $last_run      ?array  Latest Import_History entry for this source.
  *   $plugin_active bool    Is the source plugin still active?
+ *   $own_since     ?string First day Vireo recorded itself, or null.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -75,6 +76,8 @@ defined( 'ABSPATH' ) || exit;
 			<?php endif; ?>
 
 			<form id="<?php echo esc_attr( $form_id ); ?>" class="va-import-form" data-va-import-before>
+				<?php include VIREO_DIR . 'templates/admin/import-own-data.php'; ?>
+
 				<?php if ( null !== $last_run ) : ?>
 					<details class="va-import-again">
 						<summary><?php esc_html_e( 'Import again anyway', 'vireo-analytics' ); ?></summary>

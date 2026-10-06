@@ -6,8 +6,8 @@
  *
  * Two flows:
  *   1. Koko: autoStart=false, click "Start import" → begin loop immediately.
- *   2. Jetpack: autoStart=true when the page loads with ?running=1 (server
- *      has already saved params). Form submit goes to admin-post.php.
+ *   2. Jetpack: autoStart=true when the page loads with a verified ?run=
+ *      (server has already saved params). Form submit goes to admin-post.php.
  *
  * All DOM writes go through textContent / createElement — no innerHTML.
  * The security review hook will reject innerHTML.
@@ -131,6 +131,9 @@
 		body.append( 'action', 'vireo_import_chunk' );
 		body.append( 'nonce', window.vireoImport.nonce );
 		body.append( 'importer', cfg.slug );
+		// Per-run state on the server is keyed by this, so a second tab or an
+		// old one can't replay into or reset someone else's run.
+		body.append( 'run', cfg.run || '' );
 		body.append( 'offset', String( offset ) );
 		body.append( 'params', JSON.stringify( params || {} ) );
 

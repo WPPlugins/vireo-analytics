@@ -15,18 +15,13 @@ defined( 'ABSPATH' ) || exit;
 
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside a render method; locals are method-scoped at runtime.
 
-$va_d       = is_array( $drivers ?? null ) ? $drivers : [];
-$va_head    = trim( (string) ( $va_d['headline'] ?? '' ) );
-$va_detail  = trim( (string) ( $va_d['detail'] ?? '' ) );
-$va_fallback = trim( (string) ( $insight ?? '' ) );
-
 // Drivers only produces a headline when there is a comparison to draw on. With
 // no comparison, or on a brand new install, the one-line insight is all there
 // is and it still deserves the top of the page.
-if ( '' === $va_head ) {
-	$va_head   = $va_fallback;
-	$va_detail = '';
-}
+[ $va_head, $va_detail ] = \VireoAnalytics\Insights::lede(
+	(string) ( $insight ?? '' ),
+	is_array( $drivers ?? null ) ? $drivers : []
+);
 
 if ( '' === $va_head ) {
 	return;

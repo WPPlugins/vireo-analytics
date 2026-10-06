@@ -10,6 +10,8 @@
  *   $default_start    string      YYYY-MM-DD, 365 days ago.
  *   $default_end      string      YYYY-MM-DD, today.
  *   $vireo_import_error  string      Error from the form-post redirect.
+ *   $own_since           ?string     First day Vireo recorded itself, or null.
+ *   $running             bool        This load is the redirect that starts a run.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -18,12 +20,6 @@ defined( 'ABSPATH' ) || exit;
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside a render method; locals are method-scoped at runtime, not true globals.
 use VireoAnalytics\Import_Controller;
 
-// Auto-start flag from the nonce-checked import handler's redirect-back.
-$running_nonce = isset( $_GET['_vrn'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['_vrn'] ) ) : '';
-$running       = '' !== $running_nonce
-	&& false !== wp_verify_nonce( $running_nonce, 'vireo_import_running' )
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified on the line above
-	&& isset( $_GET['running'] ) && '1' === sanitize_key( (string) $_GET['running'] );
 $blog_uri  = '' !== $saved['blog_uri'] ? $saved['blog_uri'] : $home_host;
 // Never render the key back into the page. It's a live WordPress.com API key,
 // and a password input still carries its value in the HTML source. Show only
@@ -98,6 +94,8 @@ $end_val   = '' !== $saved['date_end'] ? $saved['date_end'] : $default_end;
 					<?php esc_html_e( 'Running the import over an overlapping date range will double-count those days.', 'vireo-analytics' ); ?>
 				</p>
 			</div>
+
+			<?php include VIREO_DIR . 'templates/admin/import-own-data.php'; ?>
 
 			<?php
 			$va_jp_history = \VireoAnalytics\Import_History::all( 'jetpack' );

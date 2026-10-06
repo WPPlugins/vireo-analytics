@@ -11,6 +11,7 @@
  *   $default_start      string  YYYY-MM-DD, 365 days ago.
  *   $default_end        string  YYYY-MM-DD, yesterday.
  *   $vireo_import_error string  Error from the form-post redirect.
+ *   $own_since          ?string First day Vireo recorded itself, or null.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -98,6 +99,8 @@ $property_val = $saved['property_id'] ?? '';
 			<p class="va-import-warning">
 				<?php esc_html_e( 'Importing the same dates twice adds the numbers twice, and that cannot be undone. If a run stops partway, narrow the range to what is missing rather than starting again from the beginning.', 'vireo-analytics' ); ?>
 			</p>
+
+			<?php include VIREO_DIR . 'templates/admin/import-own-data.php'; ?>
 
 			<?php
 			$va_ga4_history = \VireoAnalytics\Import_History::all( 'ga4' );

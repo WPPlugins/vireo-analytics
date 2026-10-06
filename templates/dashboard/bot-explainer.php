@@ -25,18 +25,28 @@ $va_bot_rows = isset( $va_bots['by_category'] ) && is_array( $va_bots['by_catego
 	<p class="va-bot-explainer-headline">
 		<?php
 		printf(
-			/* translators: %s: formatted count of filtered requests. */
-			esc_html__( '%s requests kept out of the numbers above.', 'vireo-analytics' ),
+			esc_html(
+				/* translators: %s: formatted count of filtered requests. */
+				_n( '%s request kept out of the numbers above.', '%s requests kept out of the numbers above.', $va_bot_total, 'vireo-analytics' )
+			),
 			'<strong>' . esc_html( number_format_i18n( $va_bot_total ) ) . '</strong>'
 		);
 
 		if ( null !== $va_bot_share ) {
 			echo ' ';
-			printf(
-				/* translators: %s: percentage of all requests that were filtered. */
-				esc_html__( 'That is %s%% of the requests Vireo saw.', 'vireo-analytics' ),
-				esc_html( number_format_i18n( (float) $va_bot_share, 1 ) )
-			);
+			// The share is rounded to one decimal, so a handful of bots against a
+			// busy site comes back as 0.0, which reads as none at all.
+			if ( $va_bot_share < 0.1 ) {
+				// Through printf so the percent sign is escaped the same way as the
+				// string below, and translation tools don't read "% o" as a placeholder.
+				printf( esc_html__( 'That is under 0.1%% of the requests Vireo saw.', 'vireo-analytics' ) );
+			} else {
+				printf(
+					/* translators: %s: percentage of all requests that were filtered. */
+					esc_html__( 'That is %s%% of the requests Vireo saw.', 'vireo-analytics' ),
+					esc_html( number_format_i18n( (float) $va_bot_share, 1 ) )
+				);
+			}
 		}
 		?>
 	</p>

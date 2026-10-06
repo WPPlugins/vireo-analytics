@@ -5,7 +5,7 @@
  * Contract:
  *   - slug()           Machine identifier for AJAX routing ('koko', 'jetpack').
  *   - name()           Human name for UI copy.
- *   - is_available()   Can we actually run? (source tables present, plugin active)
+ *   - is_available()   Is there anything to import? (source rows present, plugin active)
  *   - count_records()  Estimated total units of work for the progress bar.
  *                      Units are importer-defined; for Koko it's days of data,
  *                      for Jetpack it's days in the requested range.
@@ -49,11 +49,90 @@ abstract class Importer_Base {
 		return $this->written;
 	}
 
+	/**
+	 * First day this run must not write, YYYY-MM-DD, or '' for no limit.
+	 *
+	 * Set to the day Vireo Analytics started recording, so an import fills the
+	 * history before it and leaves Vireo's own days alone. Enforced here
+	 * rather than in each importer because every write goes through these
+	 * helpers, whatever the source.
+	 *
+	 * @var string
+	 */
+	private string $cutoff = '';
+
+	public function set_cutoff( string $date ): void {
+		$this->cutoff = $date;
+	}
+
+	/**
+	 * The run this request belongs to. Per-run state (the replay ledger, the
+	 * cutoff, a staged upload) is stored under it, so two runs, or a tab left
+	 * open from an earlier one, can't read or overwrite each other's.
+	 *
+	 * @var string
+	 */
+	protected string $run = '';
+
+	public function set_run( string $run ): void {
+		$this->run = $run;
+	}
+
+	/** A fresh run token: when it started, then eight random characters. */
+	public static function new_run(): string {
+		return time() . '-' . strtolower( wp_generate_password( 8, false ) );
+	}
+
+	/** The token if it is well formed, '' otherwise. It ends up in option names. */
+	public static function valid_run( string $raw ): string {
+		return 1 === preg_match( '/^\d{10}-[a-z0-9]{8}$/', $raw ) ? $raw : '';
+	}
+
+	public static function run_started( string $run ): int {
+		return '' === self::valid_run( $run ) ? 0 : (int) substr( $run, 0, 10 );
+	}
+
+	public static function run_option( string $prefix, string $slug, string $run ): string {
+		return $prefix . $slug . '_' . $run;
+	}
+
+	private function allowed( string $date ): bool {
+		return '' === $this->cutoff || $date < $this->cutoff;
+	}
+
+	/**
+	 * @param array<int, array{date:string}> $rows
+	 * @return array<int, array{date:string}>
+	 */
+	protected function before_cutoff( array $rows ): array {
+		if ( '' === $this->cutoff ) {
+			return $rows;
+		}
+		return array_values( array_filter( $rows, fn( array $r ): bool => $this->allowed( (string) $r['date'] ) ) );
+	}
+
 	abstract public function slug(): string;
 
 	abstract public function name(): string;
 
 	abstract public function is_available(): bool;
+
+	/**
+	 * Does the source table exist and hold at least one row?
+	 *
+	 * Existence alone is not enough. A plugin that has been deactivated and
+	 * deleted often leaves its tables behind, empty, and offering to import
+	 * from one of those promises data that isn't there.
+	 */
+	protected static function table_has_rows( string $table ): bool {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- existence probe
+		if ( (string) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
+			return false;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- one-row probe on the source table
+		return null !== $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM %i LIMIT 1', $table ) );
+	}
 
 	abstract public function count_records(): int;
 
@@ -78,7 +157,7 @@ abstract class Importer_Base {
 	 * across reruns.
 	 */
 	protected function upsert_site_stats( string $date, int $visitors, int $pageviews ): void {
-		if ( $visitors <= 0 && $pageviews <= 0 ) {
+		if ( ( $visitors <= 0 && $pageviews <= 0 ) || ! $this->allowed( $date ) ) {
 			return;
 		}
 		global $wpdb;
@@ -113,6 +192,7 @@ abstract class Importer_Base {
 	 * @param array<int, array{date:string,post_id:int,path:string,visitors:int,pageviews:int}> $rows
 	 */
 	protected function upsert_post_stats_bulk( array $rows ): void {
+		$rows = $this->before_cutoff( $rows );
 		if ( empty( $rows ) ) {
 			return;
 		}
@@ -165,6 +245,7 @@ abstract class Importer_Base {
 	 * @param array<int, array{date:string,host:string,visitors:int,pageviews:int}> $rows
 	 */
 	protected function upsert_referrer_stats_bulk( array $rows ): void {
+		$rows = $this->before_cutoff( $rows );
 		if ( empty( $rows ) ) {
 			return;
 		}
@@ -213,7 +294,7 @@ abstract class Importer_Base {
 	 * Upsert a single geo row.
 	 */
 	protected function upsert_geo_stats( string $date, string $country_code, int $visitors, int $pageviews ): void {
-		if ( $visitors <= 0 && $pageviews <= 0 ) {
+		if ( ( $visitors <= 0 && $pageviews <= 0 ) || ! $this->allowed( $date ) ) {
 			return;
 		}
 
@@ -250,7 +331,7 @@ abstract class Importer_Base {
 	 * Upsert a single device row.
 	 */
 	protected function upsert_device_stats( string $date, string $browser, string $os, string $device_type, int $visitors, int $pageviews ): void {
-		if ( $visitors <= 0 && $pageviews <= 0 ) {
+		if ( ( $visitors <= 0 && $pageviews <= 0 ) || ! $this->allowed( $date ) ) {
 			return;
 		}
 		global $wpdb;

@@ -21,7 +21,11 @@ defined( 'ABSPATH' ) || exit;
 final class Filters {
 
 	public const DEVICES = [ 'mobile', 'desktop', 'tablet' ];
-	public const SOURCES = [ 'direct', 'search', 'social', 'referral' ];
+	public const SOURCES = [ 'direct', 'search', 'ai', 'social', 'referral' ];
+
+	/** Defined once in va-filters.php; see VIREO_SEARCH_PATTERN. */
+	public const SEARCH_PATTERN = \VIREO_SEARCH_PATTERN;
+	public const SOCIAL_PATTERN = \VIREO_SOCIAL_PATTERN;
 
 	/** @var string device_type value ('' = any) */
 	public string $device = '';
@@ -100,21 +104,11 @@ final class Filters {
 	}
 
 	/**
-	 * Classify a referrer host into one of the SOURCES buckets. Returns ''
-	 * for unclassified (treated as 'referral' at the query layer).
+	 * Classify a referrer host into one of the SOURCES buckets, the same way
+	 * the referrer card and the SQL filter do.
 	 */
 	public static function classify_source( string $host ): string {
-		if ( '' === $host ) {
-			return 'direct';
-		}
-		$h = strtolower( $host );
-		if ( preg_match( '~(^|\\.)(google|bing|yahoo|duckduckgo|baidu|yandex|ecosia|startpage|brave|qwant)\\.~', $h ) ) {
-			return 'search';
-		}
-		if ( preg_match( '~(^|\\.)(facebook|instagram|twitter|x\\.com|t\\.co|linkedin|reddit|pinterest|tiktok|youtube|youtu\\.be|mastodon|threads|bsky|bluesky|fediverse|discord|slack|tumblr|vk|wechat|weibo)\\.~', $h ) ) {
-			return 'social';
-		}
-		return 'referral';
+		return vireo_source_type( $host );
 	}
 
 	/**
@@ -131,24 +125,85 @@ final class Filters {
 		if ( '' === $this->source ) {
 			return [ '', [] ];
 		}
-		// Mirror classify_source() in SQL. REGEXP is MySQL-portable and
-		// sufficient for the small host allowlist we recognize.
-		$search_re = '(^|\\\\.)((google|bing|yahoo|duckduckgo|baidu|yandex|ecosia|startpage|brave|qwant)\\\\.)';
-		$social_re = '(^|\\\\.)((facebook|instagram|twitter|x|t|linkedin|reddit|pinterest|tiktok|youtube|youtu\\\\.be|mastodon|threads|bsky|bluesky|fediverse|discord|slack|tumblr|vk|wechat|weibo)\\\\.)';
-
-		switch ( $this->source ) {
-			case 'search':
-				return [ " AND {$url_col} REGEXP %s", [ $search_re ] ];
-			case 'social':
-				return [ " AND {$url_col} REGEXP %s", [ $social_re ] ];
-			case 'referral':
-				return [ " AND {$url_col} NOT REGEXP %s AND {$url_col} NOT REGEXP %s", [ $search_re, $social_re ] ];
-			case 'direct':
-				// Direct = no referrer at all. The referrer tables only have
-				// rows where the referrer exists, so a direct-only filter has
-				// no rows. Caller must special-case (compute direct = site - referrers).
-				return [ ' AND 0=1', [] ];
+		if ( 'direct' === $this->source ) {
+			// Direct = no referrer at all. The referrer tables only have
+			// rows where the referrer exists, so a direct-only filter has
+			// no rows. Caller must special-case (compute direct = site - referrers).
+			return [ ' AND 0=1', [] ];
 		}
-		return [ '', [] ];
+
+		// Mirror vireo_source_type() in SQL, in its order: a host belongs to the
+		// first pattern that claims it, so each bucket also rules out every
+		// pattern ahead of it. AI comes first because gemini.google.com and x.ai
+		// would otherwise read as search and social.
+		$ordered = array_filter(
+			[
+				'ai'     => AI_Sources::pattern(),
+				'search' => self::SEARCH_PATTERN,
+				'social' => self::SOCIAL_PATTERN,
+			]
+		);
+		if ( ! in_array( $this->source, [ 'ai', 'search', 'social', 'referral' ], true ) ) {
+			return [ '', [] ];
+		}
+
+		// Android app referrers are package names the patterns misread (Gmail's
+		// com.google.android.gm matches the Google pattern), so they're matched
+		// by exact name and kept out of the patterns.
+		$apps     = vireo_app_referrers();
+		$all_apps = array_keys( $apps );
+		$own_apps = array_keys( array_filter( $apps, fn( array $app ): bool => $this->source === $app['type'] ) );
+		$list     = static fn( array $hosts ): string => implode( ',', array_fill( 0, count( $hosts ), '%s' ) );
+		$is_app   = $own_apps ? "{$url_col} IN (" . $list( $own_apps ) . ')' : '0=1';
+
+		$clauses  = [];
+		$patterns = [];
+		foreach ( $ordered as $bucket => $pattern ) {
+			if ( $bucket === $this->source ) {
+				$clauses[]  = "{$url_col} REGEXP %s";
+				$patterns[] = $pattern;
+				break;
+			}
+			$clauses[]  = "{$url_col} NOT REGEXP %s";
+			$patterns[] = $pattern;
+		}
+
+		// A bucket whose pattern was filtered away (no AI sources) keeps only
+		// its apps.
+		if ( 'referral' !== $this->source && ! isset( $ordered[ $this->source ] ) ) {
+			return [ " AND ( {$is_app} )", $own_apps ];
+		}
+
+		$clauses[] = "{$url_col} NOT IN (" . $list( $all_apps ) . ')';
+
+		return [
+			" AND ( {$is_app} OR ( " . implode( ' AND ', $clauses ) . ' ) )',
+			array_merge( $own_apps, $patterns, $all_apps ),
+		];
+	}
+
+	/**
+	 * A CASE expression naming each referrer row's bucket, built from the same
+	 * source_where() fragments the filter runs, so a total grouped by it always
+	 * equals what that bucket's filter selects. Hosts no fragment claims are
+	 * referral, as they are for the filter.
+	 *
+	 * @return array{0:string,1:array<int,string>}
+	 */
+	public static function bucket_case( string $url_col = 'u.url' ): array {
+		$sql  = 'CASE';
+		$args = [];
+		foreach ( [ 'ai', 'search', 'social' ] as $bucket ) {
+			$f         = new self();
+			$f->source = $bucket;
+
+			[ $where, $where_args ] = $f->source_where( $url_col );
+
+			$sql .= ' WHEN ' . preg_replace( '/^\s*AND\s+/', '', $where ) . ' THEN %s';
+			$args = array_merge( $args, $where_args, [ $bucket ] );
+		}
+		$args[] = 'referral';
+
+		return [ $sql . ' ELSE %s END', $args ];
 	}
 }

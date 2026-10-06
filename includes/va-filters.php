@@ -202,15 +202,126 @@ function vireo_canonical_host( string $url_or_host ): string {
 }
 
 /**
- * Classify a referrer URL/host into a source bucket:
- *   - 'direct'   for empty referrers
- *   - 'search'   for known search engines
- *   - 'social'   for known social/link-aggregator hosts
- *   - 'referral' for anything else
+ * Android apps that open links in their own browser send the referrer
+ * `android-app://<package>/`, so the stored host is a package name. These are
+ * the common ones, with the name and bucket they show under. Stored data keeps
+ * the package name; this only changes how it reads.
  *
- * Free-tier port of the Pro live-tracker classifier — kept in sync with the
- * same host lists so the Overview top-referrers grouping matches what Pro
- * Live would show.
+ * @return array<string, array{label:string,type:string}>
+ */
+function vireo_app_referrers(): array {
+	return [
+		'com.google.android.googlequicksearchbox' => [
+			'label' => __( 'Google app', 'vireo-analytics' ),
+			'type'  => 'search',
+		],
+		'com.google.android.gm'                   => [
+			'label' => 'Gmail',
+			'type'  => 'referral',
+		],
+		'com.linkedin.android'                    => [
+			'label' => 'LinkedIn',
+			'type'  => 'social',
+		],
+		'com.facebook.katana'                     => [
+			'label' => 'Facebook',
+			'type'  => 'social',
+		],
+		'com.twitter.android'                     => [
+			'label' => 'X',
+			'type'  => 'social',
+		],
+		'com.reddit.frontpage'                    => [
+			'label' => 'Reddit',
+			'type'  => 'social',
+		],
+		'com.slack'                               => [
+			'label' => 'Slack',
+			'type'  => 'social',
+		],
+		'org.telegram.messenger'                  => [
+			'label' => 'Telegram',
+			'type'  => 'social',
+		],
+	];
+}
+
+/**
+ * The name a stored referrer host is shown under: the app's or assistant's
+ * name when it is one we know, otherwise the host itself.
+ */
+function vireo_referrer_label( string $host ): string {
+	$app = vireo_app_referrers()[ strtolower( $host ) ]['label'] ?? '';
+	if ( '' !== $app ) {
+		return $app;
+	}
+
+	$assistant = \VireoAnalytics\AI_Sources::classify( $host );
+	return '' !== $assistant ? $assistant : $host;
+}
+
+/**
+ * The host to show under a referrer's name: set when the name replaced the
+ * host, so two rows both reading "ChatGPT" can be told apart. Empty for plain
+ * hosts, and for Android apps, whose package name tells a reader nothing.
+ */
+function vireo_referrer_subtitle( string $host ): string {
+	if ( isset( vireo_app_referrers()[ strtolower( $host ) ] ) ) {
+		return '';
+	}
+	return vireo_referrer_label( $host ) !== $host ? $host : '';
+}
+
+/**
+ * Host patterns for the search and social buckets. The one definition the
+ * referrer card, the PHP classifier and the SQL source filter all read, so a
+ * host can't land in different buckets in different places. Plain regex:
+ * PHP runs it through preg_match(), and bound as a %s argument MySQL's REGEXP
+ * receives the same characters. Each name must be a whole label followed by
+ * a dot, which covers country TLDs (google.co.uk) and subdomains
+ * (m.facebook.com, news.ycombinator.com). Slack and Discord count as social,
+ * like their Android apps. AI assistants are their own bucket, defined in
+ * AI_Sources, and are checked before these.
+ */
+const VIREO_SEARCH_PATTERN = '(^|\.)(google|bing|yahoo|duckduckgo|baidu|yandex|ecosia|startpage|brave|qwant)\.';
+const VIREO_SOCIAL_PATTERN = '(^|\.)(facebook|fb|instagram|twitter|x|t|linkedin|lnkd|reddit|ycombinator|producthunt|pinterest|tiktok|youtube|youtu|mastodon[a-z0-9-]*|threads|bsky|bluesky|fediverse|discord|slack|tumblr|vk|wechat|weibo)\.';
+
+/**
+ * The source bucket for a stored referrer host: ai, search, social or
+ * referral, and direct for no host at all. The SQL source filter applies the
+ * same checks in the same order.
+ */
+function vireo_source_type( string $host ): string {
+	$host = strtolower( $host );
+	if ( '' === $host ) {
+		return 'direct';
+	}
+
+	// Before the host patterns, which misread package names: Gmail's
+	// com.google.android.gm would otherwise count as Google search.
+	$app = vireo_app_referrers()[ $host ] ?? null;
+	if ( null !== $app ) {
+		return $app['type'];
+	}
+
+	// Ahead of the host patterns: gemini.google.com would otherwise be search
+	// and x.ai social.
+	if ( '' !== \VireoAnalytics\AI_Sources::classify( $host ) ) {
+		return 'ai';
+	}
+
+	if ( preg_match( '~' . VIREO_SEARCH_PATTERN . '~', $host ) ) {
+		return 'search';
+	}
+	if ( preg_match( '~' . VIREO_SOCIAL_PATTERN . '~', $host ) ) {
+		return 'social';
+	}
+	return 'referral';
+}
+
+/**
+ * Classify a referrer URL/host into a source bucket (see vireo_source_type())
+ * and the name it shows under.
  *
  * @return array{type:string,label:string}
  */
@@ -225,39 +336,10 @@ function vireo_classify_source( string $referrer ): array {
 		return [ 'type' => 'referral', 'label' => $referrer ];
 	}
 
-	// Search engines — match a small set of well-known prefixes, tolerant of
-	// country TLDs (google.co.uk, bing.de, etc).
-	$search_prefixes = [
-		'google.', 'bing.', 'duckduckgo.', 'yahoo.', 'yandex.',
-		'baidu.', 'ecosia.', 'brave.', 'startpage.', 'qwant.',
+	return [
+		'type'  => vireo_source_type( $host ),
+		'label' => vireo_referrer_label( $host ),
 	];
-	foreach ( $search_prefixes as $prefix ) {
-		if ( 0 === strpos( $host, $prefix ) || false !== strpos( $host, '.' . $prefix ) ) {
-			return [ 'type' => 'search', 'label' => $host ];
-		}
-	}
-
-	$social_hosts = [
-		'news.ycombinator.com', 'reddit.com', 'old.reddit.com', 'producthunt.com',
-		'twitter.com', 'x.com', 't.co',
-		'facebook.com', 'fb.com', 'linkedin.com', 'lnkd.in', 'bsky.app',
-		'threads.net', 'instagram.com', 'tiktok.com',
-		'pinterest.com', 'youtube.com', 'youtu.be',
-	];
-	foreach ( $social_hosts as $needle ) {
-		if ( $host === $needle ) {
-			return [ 'type' => 'social', 'label' => $host ];
-		}
-		$len = strlen( $needle );
-		if ( strlen( $host ) > $len && substr( $host, -$len - 1 ) === '.' . $needle ) {
-			return [ 'type' => 'social', 'label' => $host ];
-		}
-	}
-	if ( false !== strpos( $host, 'mastodon' ) ) {
-		return [ 'type' => 'social', 'label' => $host ];
-	}
-
-	return [ 'type' => 'referral', 'label' => $host ];
 }
 
 /**

@@ -16,6 +16,7 @@ use VireoAnalytics\Settings;
 use VireoAnalytics\Email_Reports;
 use VireoAnalytics\Retention;
 use VireoAnalytics\CSV_Export;
+use VireoAnalytics\Feedback;
 
 $day_labels = [
 	1 => __( 'Monday', 'vireo-analytics' ),
@@ -179,7 +180,7 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 								<option value="<?php echo (int) $retention_current; ?>" selected>
 									<?php
 									/* translators: %d: number of days. */
-									echo esc_html( sprintf( __( 'Custom (%d days)', 'vireo-analytics' ), (int) $retention_current ) );
+									echo esc_html( sprintf( _n( 'Custom (%d day)', 'Custom (%d days)', (int) $retention_current, 'vireo-analytics' ), (int) $retention_current ) );
 									?>
 								</option>
 							<?php endif; ?>
@@ -189,7 +190,7 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 							<br />
 							<?php
 							/* translators: 1: disk usage in MB, 2: number of tables. */
-							echo esc_html( sprintf( __( 'Current usage: %1$s MB across %2$d analytics tables.', 'vireo-analytics' ), number_format_i18n( (float) $db_usage['mb'], 1 ), (int) $db_usage['table_count'] ) );
+							echo esc_html( sprintf( _n( 'Current usage: %1$s MB across %2$d analytics table.', 'Current usage: %1$s MB across %2$d analytics tables.', (int) $db_usage['table_count'], 'vireo-analytics' ), number_format_i18n( (float) $db_usage['mb'], 1 ), (int) $db_usage['table_count'] ) );
 							?>
 						</p>
 					</td>
@@ -206,7 +207,7 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 						$va_role_names   = \VireoAnalytics\Roles::assignable();
 						$va_roles_active = \VireoAnalytics\Roles::with_access();
 						?>
-						<fieldset>
+						<fieldset class="va-roles">
 							<legend class="screen-reader-text">
 								<?php esc_html_e( 'Roles that can view analytics', 'vireo-analytics' ); ?>
 							</legend>
@@ -214,10 +215,13 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 							<?php // Unticking everything submits no checkbox at all; this says the section was on the form. ?>
 							<input type="hidden" name="vireo_settings[analytics_roles_present]" value="1" />
 
-							<label>
-								<input type="checkbox" checked disabled />
+							<label class="va-role-locked">
+								<input type="checkbox" checked disabled aria-describedby="va-role-admin-note" />
 								<?php esc_html_e( 'Administrator', 'vireo-analytics' ); ?>
-								<span class="description"><?php esc_html_e( '(always)', 'vireo-analytics' ); ?></span>
+								<span class="description" id="va-role-admin-note">
+									<?php esc_html_e( '(always)', 'vireo-analytics' ); ?>
+									<span class="screen-reader-text"><?php esc_html_e( 'Administrators can always read the dashboard. This cannot be changed.', 'vireo-analytics' ); ?></span>
+								</span>
 							</label><br />
 
 							<?php foreach ( $va_role_names as $va_role_slug => $va_role_name ) : ?>
@@ -816,4 +820,14 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 			<?php submit_button( __( 'Download CSV', 'vireo-analytics' ), 'secondary', 'submit', false ); ?>
 		</form>
 	</div>
+
+	<p class="va-settings-help">
+		<?php
+		printf(
+			/* translators: %s: link to the wordpress.org support forum, labelled "Ask in the support forum". */
+			esc_html__( 'Questions or a bug? %s.', 'vireo-analytics' ),
+			'<a href="' . esc_url( Feedback::SUPPORT_URL ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Ask in the support forum', 'vireo-analytics' ) . '</a>'
+		);
+		?>
+	</p>
 </div>

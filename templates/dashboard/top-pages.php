@@ -25,9 +25,8 @@ use VireoAnalytics\Dashboard;
 				$path    = (string) $row['path'];
 				$url     = (string) $row['url'];
 				$post_id = (int) ( $row['post_id'] ?? 0 );
-				if ( $path === '/' && $title === '/' ) {
-					$title = __( 'Home', 'vireo-analytics' );
-				}
+				$title   = Dashboard::page_label( $title, $path );
+
 				$count     = (int) $row['pageviews'];
 				$chip      = Dashboard::delta_chip( $row['delta'] ?? null, $row['prior'] ?? null );
 				$stats_url = $post_id > 0

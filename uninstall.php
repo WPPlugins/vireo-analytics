@@ -117,6 +117,15 @@ function vireo_uninstall(): void {
 	delete_option( 'vireo_gsc_state' );
 	delete_option( 'vireo_gsc_backfill' );
 
+	// Plausible uploads staged for import and never finished, one per run.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- uninstall sweep, no caching layer to use
+	$wpdb->query(
+		$wpdb->prepare(
+			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
+			$wpdb->esc_like( 'vireo_plausible_import_' ) . '%'
+		)
+	);
+
 	delete_option( 'vireo_aggregator_stall' );
 	delete_option( 'vireo_endpoint_checked_at' );
 	delete_option( 'vireo_endpoint_usable' );
@@ -125,6 +134,8 @@ function vireo_uninstall(): void {
 	delete_option( 'vireo_dash_cache_gen' );
 	delete_option( 'vireo_retention_last_run' );
 	delete_option( 'vireo_uploads_basedir' );
+
+	delete_metadata( 'user', 0, 'vireo_review_prompt', '', true );
 
 	// Cached Google access tokens are keyed by a hash of the key and scope, so
 	// they cannot be named individually. They expire within the hour, but an
@@ -135,6 +146,18 @@ function vireo_uninstall(): void {
 			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
 			$wpdb->esc_like( '_transient_vireo_gtoken_' ) . '%',
 			$wpdb->esc_like( '_transient_timeout_vireo_gtoken_' ) . '%'
+		)
+	);
+
+	// Per-run import state, keyed by importer and run.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- uninstall sweep, no caching layer to use
+	$wpdb->query(
+		$wpdb->prepare(
+			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s",
+			$wpdb->esc_like( 'vireo_import_done_' ) . '%',
+			$wpdb->esc_like( 'vireo_import_cutoff_' ) . '%',
+			$wpdb->esc_like( '_transient_vireo_import_own_' ) . '%',
+			$wpdb->esc_like( '_transient_timeout_vireo_import_own_' ) . '%'
 		)
 	);
 

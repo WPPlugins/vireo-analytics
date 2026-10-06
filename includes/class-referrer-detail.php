@@ -73,7 +73,7 @@ final class Referrer_Detail {
 		$va_page_title = sprintf(
 			/* translators: %s: referrer hostname */
 			__( 'Referrer · %s', 'vireo-analytics' ),
-			$host
+			vireo_referrer_label( $host )
 		);
 
 		include VIREO_DIR . 'templates/dashboard/referrer-detail.php';

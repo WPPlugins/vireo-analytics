@@ -4,7 +4,8 @@
  * toggle to a precise-numbers table. The map is a vendored SVG coloured
  * by visitor quintile client-side.
  *
- * Locals: $countries (array of rows from Dashboard::get_countries).
+ * Locals: $countries     (array of rows from Dashboard::get_countries, top ten),
+ *         $countries_map (every country in the range, for shading the map).
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -28,13 +29,16 @@ foreach ( (array) $countries as $row ) {
 $geo_missing = class_exists( Geo_Lookup::class ) && ! Geo_Lookup::resolves_countries();
 
 $map_rows = [];
-foreach ( $geo_rows as $i => $row ) {
+foreach ( (array) ( $countries_map ?? $geo_rows ) as $row ) {
+	if ( 'XX' === strtoupper( (string) $row['code'] ) ) {
+		continue;
+	}
 	$map_rows[] = [
 		'code'      => strtoupper( (string) $row['code'] ),
 		'name'      => (string) $row['name'],
 		'visitors'  => (int) $row['visitors'],
 		'pageviews' => (int) $row['pageviews'],
-		'rank'      => $i + 1,
+		'rank'      => count( $map_rows ) + 1,
 	];
 }
 $map_src = VIREO_URL . 'assets/svg/world-map.svg';
@@ -73,7 +77,8 @@ $map_src = VIREO_URL . 'assets/svg/world-map.svg';
 			role="img">
 		</div>
 
-		<ul class="va-board-list va-countries-table" data-va-map-table hidden>
+		<?php // The list stays under the map: the map shows the spread, the list the numbers, and together they fill the column. ?>
+		<ul class="va-board-list va-countries-table" data-va-map-table>
 			<?php foreach ( $geo_rows as $row ) :
 				$code  = strtoupper( (string) $row['code'] );
 				$codeL = strtolower( $code );
