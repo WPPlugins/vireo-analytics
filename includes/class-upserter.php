@@ -18,6 +18,9 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Upserter {
 
+	/** Values per statement, so a day with thousands of new paths stays under max_allowed_packet. */
+	private const BATCH = 500;
+
 	private string $full_table;
 	private string $value_column;
 
@@ -39,11 +42,14 @@ final class Upserter {
 		// Drop duplicates up-front. Reduces wire size and sidesteps the unique
 		// index complaining about repeated values in the same statement.
 		$unique = array_values( array_unique( $values ) );
-		$count  = count( $unique );
 
-		$this->insert_ignore( $unique, $count );
-
-		return $this->fetch_ids( $unique, $count );
+		$map = [];
+		foreach ( array_chunk( $unique, self::BATCH ) as $batch ) {
+			$count = count( $batch );
+			$this->insert_ignore( $batch, $count );
+			$map += $this->fetch_ids( $batch, $count );
+		}
+		return $map;
 	}
 
 	private function insert_ignore( array $values, int $count ): void {

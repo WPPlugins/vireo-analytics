@@ -49,6 +49,13 @@ final class Aggregator {
 	/** Live buffers drained in one tick. Bounded so a backlog cannot run the cron past its timeout. */
 	private const MAX_BUFFERS_PER_RUN = 20;
 
+	/**
+	 * Rows per multi-row INSERT. A day with thousands of distinct paths in one
+	 * statement can exceed the server's max_allowed_packet, and a snapshot that
+	 * fails that way fails the same way on every retry until it is set aside.
+	 */
+	private const INSERT_BATCH = 500;
+
 	private static ?Aggregator $instance = null;
 
 	/** @var array<string, object{pageviews:int, visitors:int}> date => counts */
@@ -1221,11 +1228,11 @@ final class Aggregator {
 		// snapshot lands or none of it does.
 		$wpdb->query( 'START TRANSACTION' );
 
-		// Checked per writer, not once at the end: $wpdb->last_error is cleared by
-		// every subsequent query, so a failure in the first rollup would be erased
-		// by the next one succeeding and we'd delete the buffer believing all was
-		// well. The realistic failures here (table missing, deadlock, server gone)
-		// hit every write in a rollup, so per-writer granularity catches them.
+		// Checked per writer, not once at the end, and read from wpdb's error log
+		// rather than $wpdb->last_error. Every query resets last_error, and a
+		// writer runs several (an upsert and an insert per day, in batches), so
+		// an early failure followed by a later success read as a clean write and
+		// the snapshot was deleted with rows missing from the database.
 		foreach (
 			[
 				'write_site_rollup',
@@ -1242,15 +1249,16 @@ final class Aggregator {
 				'write_visitor_load',
 			] as $writer
 		) {
-			$wpdb->last_error = '';
+			$mark = self::error_mark();
 			$this->{$writer}();
 
-			if ( '' !== (string) $wpdb->last_error ) {
+			$error = self::error_since( $mark );
+			if ( '' !== $error ) {
 				$ok = false;
 				// Keep the first one. It is the reason aggregation stopped, and
 				// without it a stalled site gives you nothing to work from.
 				if ( '' === $this->last_write_error ) {
-					$this->last_write_error = $writer . ': ' . $wpdb->last_error;
+					$this->last_write_error = $writer . ': ' . $error;
 				}
 			}
 		}
@@ -1259,13 +1267,14 @@ final class Aggregator {
 		// If they wrote outside it, a failure in Pro would leave half a flush
 		// committed and the snapshot would be replayed over the top of it.
 		if ( has_action( 'vireo_flush_rollups' ) ) {
-			$wpdb->last_error = '';
+			$mark = self::error_mark();
 			do_action( 'vireo_flush_rollups' );
 
-			if ( '' !== (string) $wpdb->last_error ) {
+			$error = self::error_since( $mark );
+			if ( '' !== $error ) {
 				$ok = false;
 				if ( '' === $this->last_write_error ) {
-					$this->last_write_error = 'vireo_flush_rollups: ' . $wpdb->last_error;
+					$this->last_write_error = 'vireo_flush_rollups: ' . $error;
 				}
 			}
 		}
@@ -1277,6 +1286,50 @@ final class Aggregator {
 		}
 
 		return $ok;
+	}
+
+	/** Position in wpdb's error log, to compare against after a writer runs. */
+	private static function error_mark(): int {
+		global $EZSQL_ERROR;
+		return is_array( $EZSQL_ERROR ) ? count( $EZSQL_ERROR ) : 0;
+	}
+
+	/**
+	 * The first database error logged since $mark, or ''. wpdb::print_error()
+	 * appends every failed query to $EZSQL_ERROR, suppressed or not. A db.php
+	 * drop-in that skips the log still sets last_error, so that is the fallback.
+	 */
+	private static function error_since( int $mark ): string {
+		global $EZSQL_ERROR, $wpdb;
+		if ( is_array( $EZSQL_ERROR ) && count( $EZSQL_ERROR ) > $mark ) {
+			$entry = array_values( array_slice( $EZSQL_ERROR, $mark, 1 ) )[0];
+			$error = (string) ( $entry['error_str'] ?? '' );
+			return '' !== $error ? $error : 'database error';
+		}
+		return (string) $wpdb->last_error;
+	}
+
+	/**
+	 * Upsert $rows in batches of INSERT_BATCH, all inside the flush transaction,
+	 * so a failed batch still rolls back the whole snapshot.
+	 *
+	 * @param string                             $table   Full table name.
+	 * @param string                             $columns Column list for the INSERT.
+	 * @param string                             $tuple   Placeholder tuple for one row.
+	 * @param array<int, array<int, int|string>> $rows    One bind list per row, matching $tuple.
+	 */
+	private static function insert_batched( string $table, string $columns, string $tuple, array $rows ): void {
+		global $wpdb;
+		foreach ( array_chunk( $rows, self::INSERT_BATCH ) as $batch ) {
+			// $values_sql is composed from literal placeholder tuples — safe for
+			// $wpdb->prepare() even though the sniffer can't prove it.
+			$values_sql = implode( ',', array_fill( 0, count( $batch ), $tuple ) );
+			$sql        = "INSERT INTO %i ({$columns}) VALUES {$values_sql}
+				ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)";
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- safe; SQL composed from literal placeholders
+			$wpdb->query( $wpdb->prepare( $sql, array_merge( [ $table ], ...$batch ) ) );
+		}
 	}
 
 	private function reset_state(): void {
@@ -1333,31 +1386,14 @@ final class Aggregator {
 		foreach ( $this->post_rollup as $date => $by_path ) {
 			$path_ids = $upserter->upsert( array_keys( $by_path ) );
 
-			$bind = [];
-			$rows = 0;
+			$rows = [];
 			foreach ( $by_path as $path => $bucket ) {
 				if ( ! isset( $path_ids[ $path ] ) ) {
 					continue;
 				}
-				$bind[] = $date;
-				$bind[] = (int) $bucket->post_id;
-				$bind[] = (int) $path_ids[ $path ];
-				$bind[] = (int) $bucket->pageviews;
-				$bind[] = (int) $bucket->visitors;
-				$rows++;
+				$rows[] = [ $date, (int) $bucket->post_id, (int) $path_ids[ $path ], (int) $bucket->pageviews, (int) $bucket->visitors ];
 			}
-			if ( $rows === 0 ) {
-				continue;
-			}
-
-			// $values_sql is composed from literal placeholder tuples — safe for
-			// $wpdb->prepare() even though the sniffer can't prove it.
-			$values_sql = implode( ',', array_fill( 0, $rows, '(%s,%d,%d,%d,%d)' ) );
-			$sql        = "INSERT INTO %i (date, post_id, path_id, pageviews, visitors) VALUES {$values_sql}
-				ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)";
-
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- safe; SQL composed from literal placeholders
-			$wpdb->query( $wpdb->prepare( $sql, array_merge( [ $table ], $bind ) ) );
+			self::insert_batched( $table, 'date, post_id, path_id, pageviews, visitors', '(%s,%d,%d,%d,%d)', $rows );
 		}
 	}
 
@@ -1373,30 +1409,14 @@ final class Aggregator {
 		foreach ( $this->referrer_rollup as $date => $by_host ) {
 			$url_ids = $upserter->upsert( array_keys( $by_host ) );
 
-			$bind = [];
-			$rows = 0;
+			$rows = [];
 			foreach ( $by_host as $host => $bucket ) {
 				if ( ! isset( $url_ids[ $host ] ) ) {
 					continue;
 				}
-				$bind[] = $date;
-				$bind[] = (int) $url_ids[ $host ];
-				$bind[] = (int) $bucket->pageviews;
-				$bind[] = (int) $bucket->visitors;
-				$rows++;
+				$rows[] = [ $date, (int) $url_ids[ $host ], (int) $bucket->pageviews, (int) $bucket->visitors ];
 			}
-			if ( $rows === 0 ) {
-				continue;
-			}
-
-			// $values_sql is composed from literal placeholder tuples — safe for
-			// $wpdb->prepare() even though the sniffer can't prove it.
-			$values_sql = implode( ',', array_fill( 0, $rows, '(%s,%d,%d,%d)' ) );
-			$sql        = "INSERT INTO %i (date, url_id, pageviews, visitors) VALUES {$values_sql}
-				ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)";
-
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- safe; SQL composed from literal placeholders
-			$wpdb->query( $wpdb->prepare( $sql, array_merge( [ $table ], $bind ) ) );
+			self::insert_batched( $table, 'date, url_id, pageviews, visitors', '(%s,%d,%d,%d)', $rows );
 		}
 	}
 
@@ -1593,29 +1613,14 @@ final class Aggregator {
 			}
 			$url_ids = $upserter->upsert( array_keys( $hosts ) );
 
-			$bind = [];
-			$rows = 0;
+			$rows = [];
 			foreach ( $by_key as $bucket ) {
 				if ( ! isset( $url_ids[ $bucket->host ] ) ) {
 					continue;
 				}
-				$bind[] = $date;
-				$bind[] = (int) $bucket->post_id;
-				$bind[] = (int) $url_ids[ $bucket->host ];
-				$bind[] = (int) $bucket->pageviews;
-				$bind[] = (int) $bucket->visitors;
-				$rows++;
+				$rows[] = [ $date, (int) $bucket->post_id, (int) $url_ids[ $bucket->host ], (int) $bucket->pageviews, (int) $bucket->visitors ];
 			}
-			if ( $rows === 0 ) {
-				continue;
-			}
-
-			$values_sql = implode( ',', array_fill( 0, $rows, '(%s,%d,%d,%d,%d)' ) );
-			$sql        = "INSERT INTO %i (date, post_id, url_id, pageviews, visitors) VALUES {$values_sql}
-				ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)";
-
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- safe; SQL composed from literal placeholders
-			$wpdb->query( $wpdb->prepare( $sql, array_merge( [ $table ], $bind ) ) );
+			self::insert_batched( $table, 'date, post_id, url_id, pageviews, visitors', '(%s,%d,%d,%d,%d)', $rows );
 		}
 	}
 
