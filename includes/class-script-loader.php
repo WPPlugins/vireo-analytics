@@ -218,12 +218,40 @@ final class Script_Loader {
 		// WP Rocket.
 		add_filter( 'rocket_delay_js_exclusions', $merge );
 		add_filter( 'rocket_exclude_defer_js', $merge );
+		add_filter( 'rocket_exclude_js', [ self::class, 'rocket_minify_exclusions' ] );
 
 		// LiteSpeed Cache.
 		add_filter( 'litespeed_optm_js_defer_exc', $merge );
 
 		// FlyingPress.
 		add_filter( 'flying_press_delay_js:exclude_keywords', $merge );
+	}
+
+	/**
+	 * Keep WP Rocket from minifying the front-end scripts.
+	 *
+	 * WP Rocket names a minified copy after the file's path alone and serves
+	 * it for as long as it exists, so the ?ver= that changes with every
+	 * release never reaches it, and it only empties that folder on a theme
+	 * update or a manual clear. A site that minified the tracker once kept
+	 * that copy through every later Vireo update, and whatever the tracker
+	 * gained since (the WP RSS Aggregator and Spotlight listeners among it)
+	 * never ran there. The files are a few KB, so serving them as shipped
+	 * costs nothing.
+	 *
+	 * Entries are regex fragments matched against the script's URL path.
+	 *
+	 * @param mixed $excluded
+	 * @return array<int, string>
+	 */
+	public static function rocket_minify_exclusions( $excluded ): array {
+		$excluded = (array) $excluded;
+		$path     = (string) wp_parse_url( VIREO_URL . 'assets/js/', PHP_URL_PATH );
+		if ( '' !== $path ) {
+			// phpcs:ignore WordPress.PHP.PregQuoteDelimiter.Missing -- WP Rocket escapes "#" itself before wrapping the list in #...#.
+			$excluded[] = preg_quote( $path ) . '(.*)\.js';
+		}
+		return $excluded;
 	}
 
 	/**

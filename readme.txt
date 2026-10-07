@@ -4,7 +4,7 @@ Tags: google-analytics-alternative, privacy-friendly, marketing-analytics, cooki
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.0
+Stable tag: 0.10.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -215,6 +215,10 @@ None of these paths send visitor data anywhere. Every one of them pulls data in.
 8. A Popular posts block built on your own, bot-filtered view counts.
 
 == Changelog ==
+
+= 0.10.1 =
+* Fixed: on sites using WP Rocket's JavaScript minification, the tracker could stay on an old copy after updates, so WP RSS Aggregator and Spotlight clicks were never counted.
+* Fixed: clicks on the padding of Spotlight's "View on Instagram" button weren't counted.
 
 = 0.10.0 =
 * Added: connected sites. Count visits to the other sites you run from this dashboard, whether or not they use WordPress: a static site, a docs site, a landing page. Each one keeps its own numbers, and a site selector on the Overview switches between them. Add a site under Settings, Tracking and paste its tag; visits are accepted only from that site's address. Free includes one connected site. Pages on a connected site are listed by address, and per-post reports, Search Console, the weekly email, the REST API and imports stay with this WordPress site.

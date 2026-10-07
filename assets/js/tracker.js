@@ -406,7 +406,10 @@
 
 			if ( flags.sl ) {
 				// The popup is rendered outside the feed, at the end of <body>.
-				if ( t.closest( '[class*="MediaPopupBox__cta"]' ) ) {
+				// Its link to Instagram is a plain button whose icon and label
+				// carry the class, so a click on its padding lands on the button.
+				var btn = t.closest( 'a, button' );
+				if ( t.closest( '[class*="MediaPopupBox__cta"]' ) || ( btn && btn.querySelector( '[class*="MediaPopupBox__cta"]' ) ) ) {
 					fire( 'spotlight_popup_link', page );
 					return;
 				}
