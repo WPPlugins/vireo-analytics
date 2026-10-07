@@ -96,6 +96,9 @@ final class Installer {
 		}
 		self::migrate_404_key();
 		self::create_tables();
+		foreach ( Sites::all() as $site ) {
+			self::create_tables( (int) $site['id'] );
+		}
 		// Run the endpoint installer too — picks up the uploads-dir migration
 		// and removes the legacy ABSPATH shim from prior versions.
 		if ( class_exists( Endpoint_Installer::class ) ) {
@@ -133,7 +136,7 @@ final class Installer {
 	 */
 	private static function migrate_404_key(): void {
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_404_stats';
+		$table = Sites::table( '404_stats', Sites::MAIN );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
@@ -187,40 +190,42 @@ final class Installer {
 		}
 	}
 
-	private static function create_tables(): void {
-		global $wpdb;
-		$charset_collate = $wpdb->get_charset_collate();
-
-		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_site_stats (
+	/**
+	 * Every table the plugin owns, as short name => column and key list.
+	 *
+	 * One definition per table, used for the main site and for each connected
+	 * site alike: Sites::table() turns the short name into the real one and
+	 * Sites::PER_SITE says which of these a connected site gets a copy of. A
+	 * table added here without a decision there is shared, which the sites
+	 * test flags.
+	 *
+	 * Static and free of WordPress calls so a test can read it.
+	 *
+	 * @return array<string,string>
+	 */
+	public static function table_definitions(): array {
+		return [
+			'site_stats' => "
 				date date NOT NULL,
 				pageviews int unsigned NOT NULL DEFAULT 0,
 				visitors int unsigned NOT NULL DEFAULT 0,
-				PRIMARY KEY  (date)
-			) {$charset_collate};"
-		);
+				PRIMARY KEY  (date)",
 
-		// What the bot filter rejected, by category. Every other analytics
-		// plugin throws this away, which leaves the site owner unable to check
-		// whether the filtering is doing anything. One row per day per
-		// category, so it stays small no matter how hard the crawlers hit.
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_bot_stats (
+			// What the bot filter rejected, by category. Every other analytics
+			// plugin throws this away, which leaves the site owner unable to check
+			// whether the filtering is doing anything. One row per day per
+			// category, so it stays small no matter how hard the crawlers hit.
+			'bot_stats' => "
 				date date NOT NULL,
 				category varchar(32) NOT NULL DEFAULT 'other',
 				hits int unsigned NOT NULL DEFAULT 0,
-				PRIMARY KEY  (date,category)
-			) {$charset_collate};"
-		);
+				PRIMARY KEY  (date,category)",
 
-		// Search Console: one row per (day, query), plus one per day with an
-		// empty query holding the site totals. The totals are stored rather
-		// than summed because Google truncates the query list and withholds
-		// rare ones, so a sum would under-report every day.
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_gsc_stats (
+			// Search Console: one row per (day, query), plus one per day with an
+			// empty query holding the site totals. The totals are stored rather
+			// than summed because Google truncates the query list and withholds
+			// rare ones, so a sum would under-report every day.
+			'gsc_stats' => "
 				date date NOT NULL,
 				query_hash char(32) NOT NULL,
 				query varchar(190) NOT NULL DEFAULT '',
@@ -228,22 +233,19 @@ final class Installer {
 				impressions int unsigned NOT NULL DEFAULT 0,
 				position_x10 int unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (date,query_hash),
-				KEY date_clicks (date,clicks)
-			) {$charset_collate};"
-		);
+				KEY date_clicks (date,clicks)",
 
-		// The same searches, broken down by the page each one landed on, so a
-		// post's own screen can say what people typed to reach it.
-		//
-		// A separate table rather than a page column on va_gsc_stats: Search
-		// Console aggregates by page differently from by site. One search that
-		// shows two of your pages counts once by query and twice by page, so
-		// rows from here never sum to the site totals and must not replace them.
-		//
-		// `page` is the URL path, normalised the way Search_Console::page_path()
-		// does it, so a post finds its rows from get_permalink() alone.
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_gsc_pages (
+			// The same searches, broken down by the page each one landed on, so a
+			// post's own screen can say what people typed to reach it.
+			//
+			// A separate table rather than a page column on va_gsc_stats: Search
+			// Console aggregates by page differently from by site. One search that
+			// shows two of your pages counts once by query and twice by page, so
+			// rows from here never sum to the site totals and must not replace them.
+			//
+			// `page` is the URL path, normalised the way Search_Console::page_path()
+			// does it, so a post finds its rows from get_permalink() alone.
+			'gsc_pages' => "
 				date date NOT NULL,
 				page_hash char(32) NOT NULL,
 				query_hash char(32) NOT NULL,
@@ -253,137 +255,100 @@ final class Installer {
 				impressions int unsigned NOT NULL DEFAULT 0,
 				position_x10 int unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (date,page_hash,query_hash),
-				KEY page_date (page_hash,date)
-			) {$charset_collate};"
-		);
+				KEY page_date (page_hash,date)",
 
-		// Notes pinned to a date, so a spike six weeks ago still has an
-		// explanation attached to it.
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_annotations (
+			// Notes pinned to a date, so a spike six weeks ago still has an
+			// explanation attached to it.
+			'annotations' => "
 				id bigint unsigned NOT NULL AUTO_INCREMENT,
 				date date NOT NULL,
 				label varchar(160) NOT NULL DEFAULT '',
 				created_by bigint unsigned NOT NULL DEFAULT 0,
 				created_at bigint unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (id),
-				KEY date (date)
-			) {$charset_collate};"
-		);
+				KEY date (date)",
 
-		// Core Web Vitals, as histograms rather than totals. These are graded
-		// on the 75th percentile, and a percentile cannot be recovered from a
-		// sum and a count: a handful of very slow loads is precisely what an
-		// average hides. One row per (day, metric, bucket) keeps the footprint
-		// flat no matter how much traffic arrives.
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_vitals_stats (
+			// Core Web Vitals, as histograms rather than totals. These are graded
+			// on the 75th percentile, and a percentile cannot be recovered from a
+			// sum and a count: a handful of very slow loads is precisely what an
+			// average hides. One row per (day, metric, bucket) keeps the footprint
+			// flat no matter how much traffic arrives.
+			'vitals_stats' => "
 				date date NOT NULL,
 				metric varchar(3) NOT NULL DEFAULT '',
 				bucket smallint unsigned NOT NULL DEFAULT 0,
 				samples int unsigned NOT NULL DEFAULT 0,
-				PRIMARY KEY  (date,metric,bucket)
-			) {$charset_collate};"
-		);
+				PRIMARY KEY  (date,metric,bucket)",
 
-
-		// Working state, not history: which (date, scope, visitor) combinations
-		// have already been counted. The aggregator flushes in batches, so an
-		// in-memory set only dedupes within one flush — a visitor whose views
-		// land in different flushes would be counted again. Retention keeps
-		// only the last couple of days here; see Retention::purge_visitor_seen().
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_visitor_seen (
+			// Working state, not history: which (date, scope, visitor) combinations
+			// have already been counted. The aggregator flushes in batches, so an
+			// in-memory set only dedupes within one flush — a visitor whose views
+			// land in different flushes would be counted again. Retention keeps
+			// only the last couple of days here; see Retention::purge_visitor_seen().
+			'visitor_seen' => "
 				date date NOT NULL,
 				dedupe_key char(32) NOT NULL,
-				PRIMARY KEY  (date,dedupe_key)
-			) {$charset_collate};"
-		);
+				PRIMARY KEY  (date,dedupe_key)",
 
-		// How many pageviews each visitor has contributed today, overall and per
-		// path, so the aggregator can stop counting one visitor past a daily cap.
-		// dedupe_key is md5 of the scope and visitor hash, like va_visitor_seen.
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_visitor_load (
+			// How many pageviews each visitor has contributed today, overall and per
+			// path, so the aggregator can stop counting one visitor past a daily cap.
+			// dedupe_key is md5 of the scope and visitor hash, like va_visitor_seen.
+			'visitor_load' => "
 				date date NOT NULL,
 				dedupe_key char(32) NOT NULL,
 				hits int unsigned NOT NULL DEFAULT 0,
-				PRIMARY KEY  (date,dedupe_key)
-			) {$charset_collate};"
-		);
+				PRIMARY KEY  (date,dedupe_key)",
 
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_paths (
+			'paths' => "
 				id int unsigned NOT NULL AUTO_INCREMENT,
 				path varchar(500) NOT NULL DEFAULT '',
 				PRIMARY KEY  (id),
-				UNIQUE KEY path (path(191))
-			) {$charset_collate};"
-		);
+				UNIQUE KEY path (path(191))",
 
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_post_stats (
+			'post_stats' => "
 				date date NOT NULL,
 				post_id bigint unsigned NOT NULL,
 				path_id int unsigned NOT NULL,
 				pageviews int unsigned NOT NULL DEFAULT 0,
 				visitors int unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (date,post_id,path_id),
-				KEY post_id (post_id)
-			) {$charset_collate};"
-		);
+				KEY post_id (post_id)",
 
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_referrer_urls (
+			'referrer_urls' => "
 				id int unsigned NOT NULL AUTO_INCREMENT,
 				url varchar(500) NOT NULL DEFAULT '',
 				PRIMARY KEY  (id),
-				UNIQUE KEY url (url(191))
-			) {$charset_collate};"
-		);
+				UNIQUE KEY url (url(191))",
 
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_referrer_stats (
+			'referrer_stats' => "
 				date date NOT NULL,
 				url_id int unsigned NOT NULL,
 				pageviews int unsigned NOT NULL DEFAULT 0,
 				visitors int unsigned NOT NULL DEFAULT 0,
-				PRIMARY KEY  (date,url_id)
-			) {$charset_collate};"
-		);
+				PRIMARY KEY  (date,url_id)",
 
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_geo_stats (
+			'geo_stats' => "
 				date date NOT NULL,
 				country_code char(2) NOT NULL DEFAULT '',
 				pageviews int unsigned NOT NULL DEFAULT 0,
 				visitors int unsigned NOT NULL DEFAULT 0,
-				PRIMARY KEY  (date,country_code)
-			) {$charset_collate};"
-		);
+				PRIMARY KEY  (date,country_code)",
 
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_device_stats (
+			'device_stats' => "
 				date date NOT NULL,
 				browser varchar(50) NOT NULL DEFAULT '',
 				os varchar(50) NOT NULL DEFAULT '',
 				device_type varchar(20) NOT NULL DEFAULT '',
 				pageviews int unsigned NOT NULL DEFAULT 0,
 				visitors int unsigned NOT NULL DEFAULT 0,
-				PRIMARY KEY  (date,browser,os,device_type)
-			) {$charset_collate};"
-		);
+				PRIMARY KEY  (date,browser,os,device_type)",
 
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_ip_cache (
+			'ip_cache' => "
 				ip_hash char(32) NOT NULL,
 				country_code char(2) NOT NULL DEFAULT '',
 				expires int unsigned NOT NULL DEFAULT 0,
-				PRIMARY KEY  (ip_hash)
-			) {$charset_collate};"
-		);
+				PRIMARY KEY  (ip_hash)",
 
-		dbDelta(
 			// `internal_ref` is the page on this site that linked to the missing
 			// one. It is the difference between a broken link you can fix and a
 			// stranger knocking on a door that was never there — and without it
@@ -393,7 +358,7 @@ final class Installer {
 			// columns themselves: (date, path, referrer, internal_ref) as a
 			// composite would be ~3069 bytes against InnoDB's 3072-byte limit,
 			// which is close enough to break on a different collation.
-			"CREATE TABLE {$wpdb->prefix}va_404_stats (
+			'404_stats' => "
 				date date NOT NULL,
 				entry_hash char(32) NOT NULL DEFAULT '',
 				path varchar(255) NOT NULL DEFAULT '',
@@ -403,48 +368,64 @@ final class Installer {
 				PRIMARY KEY  (date,entry_hash),
 				KEY date_hits (date,hits),
 				KEY path (path(100)),
-				KEY internal_ref (internal_ref(100))
-			) {$charset_collate};"
-		);
+				KEY internal_ref (internal_ref(100))",
 
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_event_stats (
+			'event_stats' => "
 				date date NOT NULL,
 				event_name varchar(100) NOT NULL DEFAULT '',
 				event_value varchar(100) NOT NULL DEFAULT '',
 				count int unsigned NOT NULL DEFAULT 0,
 				unique_count int unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (date,event_name,event_value),
-				KEY date_count (date,count)
-			) {$charset_collate};"
-		);
+				KEY date_count (date,count)",
 
-		// Hourly site rollup — written alongside daily rollup by the aggregator,
-		// purged after a short window. Powers the "Hour" toggle on the main chart.
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_hour_stats (
+			// Hourly site rollup — written alongside daily rollup by the aggregator,
+			// purged after a short window. Powers the "Hour" toggle on the main chart.
+			'hour_stats' => "
 				date date NOT NULL,
 				hour tinyint unsigned NOT NULL DEFAULT 0,
 				pageviews int unsigned NOT NULL DEFAULT 0,
 				visitors int unsigned NOT NULL DEFAULT 0,
-				PRIMARY KEY  (date,hour)
-			) {$charset_collate};"
-		);
+				PRIMARY KEY  (date,hour)",
 
-		// Per-post referrer rollup — separate from va_referrer_stats (which
-		// stays site-wide) to avoid a 100x row-count blowup on busy sites. Only
-		// written forward; historical data is not backfilled.
-		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}va_post_referrer_stats (
+			// Per-post referrer rollup — separate from va_referrer_stats (which
+			// stays site-wide) to avoid a 100x row-count blowup on busy sites. Only
+			// written forward; historical data is not backfilled.
+			'post_referrer_stats' => "
 				date date NOT NULL,
 				post_id bigint unsigned NOT NULL,
 				url_id int unsigned NOT NULL,
 				pageviews int unsigned NOT NULL DEFAULT 0,
 				visitors int unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (date,post_id,url_id),
-				KEY post_id (post_id)
-			) {$charset_collate};"
-		);
+				KEY post_id (post_id)",
+
+		];
+	}
+
+	/**
+	 * Create or update the tables for one site.
+	 *
+	 * The main site (the default) gets every table under its original name.
+	 * A connected site gets only the per-site tables, under its own names,
+	 * which is what Sites::add() calls and what the upgrade path repeats for
+	 * every connected site so a schema change reaches them all.
+	 */
+	public static function create_tables( int $site_id = Sites::MAIN ): void {
+		global $wpdb;
+		$charset_collate = $wpdb->get_charset_collate();
+
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+		foreach ( self::table_definitions() as $name => $columns ) {
+			if ( Sites::MAIN !== $site_id && ! in_array( $name, Sites::PER_SITE, true ) ) {
+				continue;
+			}
+			// dbDelta wants the literal name in the statement. It comes from
+			// Sites::table(), which only ever builds it from the prefix, a fixed
+			// list of names and an integer id.
+			dbDelta( 'CREATE TABLE ' . Sites::table( $name, $site_id ) . " (\n\t\t\t\t" . trim( $columns ) . "\n\t\t\t) {$charset_collate};" );
+		}
 	}
 
 	/**

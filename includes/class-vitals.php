@@ -19,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Vitals {
 
-	public const TABLE = 'va_vitals_stats';
+	public const TABLE = 'vitals_stats';
 
 	/** Thresholds Google grades on: at or below [0] is good, above [1] is poor. */
 	private const THRESHOLDS = [
@@ -36,7 +36,7 @@ final class Vitals {
 	public static function summary( string $start, string $end ): array {
 		global $wpdb;
 
-		$table = $wpdb->prefix . self::TABLE;
+		$table = Sites::table( self::TABLE );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe, uncacheable
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {

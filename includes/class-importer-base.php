@@ -178,7 +178,7 @@ abstract class Importer_Base {
 			return;
 		}
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_site_stats';
+		$table = \VireoAnalytics\Sites::table( 'site_stats' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
 		$wpdb->query(
 			$wpdb->prepare(
@@ -215,7 +215,7 @@ abstract class Importer_Base {
 		}
 
 		global $wpdb;
-		$table    = $wpdb->prefix . 'va_post_stats';
+		$table    = \VireoAnalytics\Sites::table( 'post_stats' );
 		$upserter = new Upserter( 'paths', 'path' );
 		$paths    = array_values( array_unique( array_column( $rows, 'path' ) ) );
 		$path_ids = $upserter->upsert( $paths );
@@ -268,7 +268,7 @@ abstract class Importer_Base {
 		}
 
 		global $wpdb;
-		$table    = $wpdb->prefix . 'va_referrer_stats';
+		$table    = \VireoAnalytics\Sites::table( 'referrer_stats' );
 		$upserter = new Upserter( 'referrer_urls', 'url' );
 		$urls     = array_values( array_unique( array_column( $rows, 'host' ) ) );
 		$url_ids  = $upserter->upsert( $urls );
@@ -328,7 +328,7 @@ abstract class Importer_Base {
 		}
 
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_geo_stats';
+		$table = \VireoAnalytics\Sites::table( 'geo_stats' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
 		$wpdb->query(
 			$wpdb->prepare(
@@ -352,7 +352,7 @@ abstract class Importer_Base {
 			return;
 		}
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_device_stats';
+		$table = \VireoAnalytics\Sites::table( 'device_stats' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
 		$wpdb->query(
 			$wpdb->prepare(
@@ -388,7 +388,7 @@ abstract class Importer_Base {
 		}
 
 		global $wpdb;
-		$table    = $wpdb->prefix . 'va_post_referrer_stats';
+		$table    = \VireoAnalytics\Sites::table( 'post_referrer_stats' );
 		$upserter = new Upserter( 'referrer_urls', 'url' );
 		$url_ids  = $upserter->upsert( array_values( array_unique( array_column( $rows, 'host' ) ) ) );
 
@@ -429,7 +429,7 @@ abstract class Importer_Base {
 	 */
 	protected function upsert_event_stats_bulk( array $rows ): void {
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_event_stats';
+		$table = \VireoAnalytics\Sites::table( 'event_stats' );
 		foreach ( $this->before_cutoff( $rows ) as $r ) {
 			// The same rule the tracker applies to a beacon's event name, so an
 			// imported "Outbound Click" merges with a recorded "outboundclick"
@@ -464,7 +464,7 @@ abstract class Importer_Base {
 	 */
 	protected function upsert_404_stats_bulk( array $rows ): void {
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_404_stats';
+		$table = \VireoAnalytics\Sites::table( '404_stats' );
 		foreach ( $this->before_cutoff( $rows ) as $r ) {
 			// clip() rather than substr(): the columns are 255 bytes, and a byte
 			// cut through a multibyte character leaves invalid UTF-8 that MySQL
@@ -525,7 +525,7 @@ abstract class Importer_Base {
 	 */
 	protected function upsert_bot_stats_bulk( array $rows ): void {
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_bot_stats';
+		$table = \VireoAnalytics\Sites::table( 'bot_stats' );
 		foreach ( $this->before_cutoff( $rows ) as $r ) {
 			if ( (int) $r['hits'] <= 0 ) {
 				continue;

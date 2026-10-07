@@ -120,14 +120,14 @@ final class Event_Detail {
 	 * @return array{count:int, unique_count:int}
 	 */
 	public function get_totals( string $name, string $start, string $end ): array {
-		$cache_key = self::CACHE_GROUP . 'tot_' . md5( $name . '|' . $start . '|' . $end );
+		$cache_key = self::CACHE_GROUP . 'tot_' . md5( Sites::current() . '|' . $name . '|' . $start . '|' . $end );
 		$cached    = get_transient( $cache_key );
 		if ( false !== $cached && is_array( $cached ) ) {
 			return $cached;
 		}
 
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_event_stats';
+		$table = Sites::table( 'event_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
 		$row = $wpdb->get_row(
@@ -158,14 +158,14 @@ final class Event_Detail {
 	 * @return array<int, array{date:string, pageviews:int, visitors:int}>
 	 */
 	public function get_daily_series( string $name, string $start, string $end ): array {
-		$cache_key = self::CACHE_GROUP . 'daily_' . md5( $name . '|' . $start . '|' . $end );
+		$cache_key = self::CACHE_GROUP . 'daily_' . md5( Sites::current() . '|' . $name . '|' . $start . '|' . $end );
 		$cached    = get_transient( $cache_key );
 		if ( false !== $cached && is_array( $cached ) ) {
 			return $cached;
 		}
 
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_event_stats';
+		$table = Sites::table( 'event_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
 		$rows = $wpdb->get_results(
@@ -222,14 +222,14 @@ final class Event_Detail {
 	 * @return array<int, array{value:string, count:int, unique_count:int}>
 	 */
 	public function get_top_values( string $name, string $start, string $end, int $limit = 20 ): array {
-		$cache_key = self::CACHE_GROUP . 'vals_' . md5( $name . '|' . $start . '|' . $end . '|' . $limit );
+		$cache_key = self::CACHE_GROUP . 'vals_' . md5( Sites::current() . '|' . $name . '|' . $start . '|' . $end . '|' . $limit );
 		$cached    = get_transient( $cache_key );
 		if ( false !== $cached && is_array( $cached ) ) {
 			return $cached;
 		}
 
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_event_stats';
+		$table = Sites::table( 'event_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
 		$rows = $wpdb->get_results(

@@ -18,7 +18,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Annotations {
 
-	public const TABLE = 'va_annotations';
+	public const TABLE = 'annotations';
 
 	private const MAX_LABEL = 160;
 
@@ -28,8 +28,7 @@ final class Annotations {
 	}
 
 	public static function table_name(): string {
-		global $wpdb;
-		return $wpdb->prefix . self::TABLE;
+		return Sites::table( self::TABLE );
 	}
 
 	/** Who may write notes. Reading is the dashboard capability. */
@@ -158,12 +157,27 @@ final class Annotations {
 		return 3 === count( $parts ) && checkdate( (int) $parts[1], (int) $parts[2], (int) $parts[0] );
 	}
 
+	/**
+	 * Put the site the dashboard was showing in context, so the note lands in
+	 * that site's table. An id that is not a connected site means the main
+	 * site; a request cannot name a site that does not exist.
+	 */
+	private static function switch_to_requested_site(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked by the caller's check_ajax_referer()
+		$site_id = isset( $_POST['site'] ) ? absint( $_POST['site'] ) : 0;
+		if ( $site_id > 0 && null === Sites::get( $site_id ) ) {
+			wp_send_json_error( [ 'message' => __( 'That site is no longer connected.', 'vireo-analytics' ) ], 404 );
+		}
+		Sites::switch_to( $site_id );
+	}
+
 	public static function ajax_add(): void {
 		check_ajax_referer( 'vireo_annotations', 'nonce' );
 
 		if ( ! self::can_write() ) {
 			wp_send_json_error( [ 'message' => __( 'You are not allowed to add notes.', 'vireo-analytics' ) ], 403 );
 		}
+		self::switch_to_requested_site();
 
 		$date  = isset( $_POST['date'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['date'] ) ) : '';
 		$label = isset( $_POST['label'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['label'] ) ) : '';
@@ -189,6 +203,7 @@ final class Annotations {
 		if ( ! self::can_write() ) {
 			wp_send_json_error( [ 'message' => __( 'You are not allowed to remove notes.', 'vireo-analytics' ) ], 403 );
 		}
+		self::switch_to_requested_site();
 
 		$id = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
 

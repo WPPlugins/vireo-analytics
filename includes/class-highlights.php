@@ -111,7 +111,7 @@ final class Highlights {
 	 */
 	public static function for_week( string $start, string $end, int $limit = 3 ): array {
 		$runs  = Import_History::all();
-		$key   = self::CACHE_GROUP . md5( $start . '|' . $end . '|' . $limit . '|' . count( $runs ) . '|' . ( $runs[0]['at'] ?? 0 ) );
+		$key   = self::CACHE_GROUP . md5( Sites::current() . '|' . $start . '|' . $end . '|' . $limit . '|' . count( $runs ) . '|' . ( $runs[0]['at'] ?? 0 ) );
 		$found = get_transient( $key );
 		if ( is_array( $found ) ) {
 			return $found;
@@ -137,7 +137,7 @@ final class Highlights {
 			return $facts;
 		}
 
-		$site = $wpdb->prefix . 'va_site_stats';
+		$site = Sites::table( 'site_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- cached by for_week()
 		$history = $wpdb->get_row(
@@ -200,7 +200,7 @@ final class Highlights {
 	 */
 	private static function post_milestone( string $start, string $end ): ?array {
 		global $wpdb;
-		$stats = $wpdb->prefix . 'va_post_stats';
+		$stats = Sites::table( 'post_stats' );
 
 		// Only posts viewed this week can have crossed anything this week, so the
 		// lifetime sums are limited to those.
@@ -262,7 +262,7 @@ final class Highlights {
 	 */
 	private static function new_referrer( string $start, string $end ): ?array {
 		global $wpdb;
-		$stats = $wpdb->prefix . 'va_referrer_stats';
+		$stats = Sites::table( 'referrer_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- cached by for_week()
 		$rows = (array) $wpdb->get_results(
@@ -276,7 +276,7 @@ final class Highlights {
 				 GROUP BY u.url',
 				$start,
 				$stats,
-				$wpdb->prefix . 'va_referrer_urls',
+				Sites::table( 'referrer_urls' ),
 				$end,
 				$stats,
 				$start,

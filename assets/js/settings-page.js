@@ -10,6 +10,38 @@
 
 	var __ = window.wp.i18n.__;
 
+	// Removing a connected site: the button only enables once the site's
+	// name has been typed back. The server checks the same thing.
+	var removeForms = document.querySelectorAll( '[data-va-confirm-remove]' );
+	for ( var f = 0; f < removeForms.length; f++ ) {
+		( function ( form ) {
+			var open   = form.querySelector( '[data-va-confirm-open]' );
+			var panel  = form.querySelector( '[data-va-confirm-panel]' );
+			var name   = form.querySelector( '[data-va-confirm-name]' );
+			var submit = form.querySelector( '[data-va-confirm-submit]' );
+			var cancel = form.querySelector( '[data-va-confirm-cancel]' );
+			if ( ! open || ! panel || ! name || ! submit ) {
+				return;
+			}
+			open.addEventListener( 'click', function () {
+				panel.hidden = false;
+				open.hidden = true;
+				name.focus();
+			} );
+			name.addEventListener( 'input', function () {
+				submit.disabled = name.value.trim() !== name.getAttribute( 'data-va-confirm-name' );
+			} );
+			if ( cancel ) {
+				cancel.addEventListener( 'click', function () {
+					panel.hidden = true;
+					open.hidden = false;
+					name.value = '';
+					submit.disabled = true;
+				} );
+			}
+		} )( removeForms[ f ] );
+	}
+
 	var cfg = window.vireoSettingsPage || null;
 	if ( ! cfg || ! cfg.ajaxUrl || ! cfg.nonce ) {
 		return;

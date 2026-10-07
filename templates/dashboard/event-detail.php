@@ -71,6 +71,7 @@ foreach ( $daily as $row ) {
 						vireo_format_day( (string) $end, 'M j, Y' )
 					)
 				);
+				echo \VireoAnalytics\Dashboard::site_subtitle(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside
 				?>
 			</div>
 		</header>

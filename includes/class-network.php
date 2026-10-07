@@ -135,7 +135,7 @@ final class Network {
 	private static function site_totals( string $start, string $end ): ?array {
 		global $wpdb;
 
-		$table = $wpdb->prefix . 'va_site_stats';
+		$table = Sites::table( 'site_stats' );
 
 		// A site on the network may not have the plugin set up yet. Its absence
 		// is not an error; it just has nothing to report.

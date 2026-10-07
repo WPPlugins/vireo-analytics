@@ -699,7 +699,19 @@
 	// Filter-chip bar — auto-submit on change so users don't have to reach
 	// for an Apply button. <noscript> keeps the fallback button visible when
 	// JS is off.
+	// The site selector posts to admin-post and comes back to the same range,
+	// so it is a plain form submit; <noscript> keeps the Switch button for JS-off.
+	function wireSiteSwitch(root) {
+		const form = root.querySelector('[data-va-site-switch]');
+		const select = form ? form.querySelector('[data-va-site-select]') : null;
+		if (!form || !select) return;
+		select.addEventListener('change', function () {
+			form.submit();
+		});
+	}
+
 	function wireFilterBar(root) {
+		wireSiteSwitch(root);
 		const bar = root.querySelector('[data-va-filter-bar]');
 		if (!bar) return;
 		bar.querySelectorAll('[data-va-filter]').forEach(function (sel) {
@@ -1291,7 +1303,7 @@
 				const id = row.getAttribute('data-va-annotation');
 
 				button.disabled = true;
-				postAdminAjax('vireo_annotation_delete', nonce, { id: id })
+				postAdminAjax('vireo_annotation_delete', nonce, { id: id, site: window.vireoDash.site || 0 })
 					.then(function (res) {
 						if (!res || !res.success) {
 							throw new Error((res && res.data && res.data.message) || '');
@@ -1325,7 +1337,7 @@
 			const submit = form.querySelector('button[type="submit"]');
 			if (submit) submit.disabled = true;
 
-			postAdminAjax('vireo_annotation_add', nonce, { date: date, label: label })
+			postAdminAjax('vireo_annotation_add', nonce, { date: date, label: label, site: window.vireoDash.site || 0 })
 				.then(function (res) {
 					if (!res || !res.success || !res.data) {
 						throw new Error((res && res.data && res.data.message) || '');

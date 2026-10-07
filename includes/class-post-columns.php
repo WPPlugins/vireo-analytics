@@ -93,7 +93,7 @@ final class Post_Columns {
 		$order = strtoupper( (string) $query->get( 'order' ) );
 		$order = 'ASC' === $order ? 'ASC' : 'DESC';
 
-		$stats = $wpdb->prefix . 'va_post_stats';
+		$stats = Sites::table( 'post_stats' );
 		$start = gmdate( 'Y-m-d', strtotime( '-30 days' ) );
 
 		// LEFT JOIN so posts with zero pageviews still appear (sorted last in DESC).
@@ -166,7 +166,7 @@ final class Post_Columns {
 		}
 
 		$post_ids = array_map( 'intval', (array) $post_ids );
-		$table    = $wpdb->prefix . 'va_post_stats';
+		$table    = Sites::table( 'post_stats' );
 		$start    = gmdate( 'Y-m-d', strtotime( '-30 days' ) );
 
 		$placeholders = implode( ',', array_fill( 0, count( $post_ids ), '%d' ) );

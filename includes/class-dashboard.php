@@ -155,6 +155,38 @@ final class Dashboard {
 		add_action( 'wp_ajax_vireo_dismiss_bot_explainer', [ $this, 'ajax_dismiss_bot_explainer' ] );
 		add_action( 'wp_ajax_vireo_save_section_order', [ $this, 'ajax_save_section_order' ] );
 		add_action( 'wp_ajax_vireo_reset_section_order', [ $this, 'ajax_reset_section_order' ] );
+
+		// The site selector: which site this user's dashboard shows.
+		add_action( 'admin_post_vireo_select_site', [ $this, 'handle_select_site' ] );
+	}
+
+	public const SELECT_SITE_NONCE = 'vireo_select_site';
+
+	/**
+	 * Remember the site a user picked and send them back to the dashboard.
+	 *
+	 * The choice is per user, so two people can look at two sites at once,
+	 * and it survives the session: the dashboard opens on whatever they last
+	 * looked at.
+	 */
+	public function handle_select_site(): void {
+		if ( ! current_user_can( 'view_vireo_analytics' ) ) {
+			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), 403 );
+		}
+		check_admin_referer( self::SELECT_SITE_NONCE );
+
+		$site_id = isset( $_POST['site_id'] ) ? absint( $_POST['site_id'] ) : 0;
+		Sites::select_for( get_current_user_id(), $site_id );
+
+		// Back to the range and filters they were on, as long as that was the
+		// dashboard; a stale or missing referer lands on the default view.
+		$referer = (string) wp_get_referer();
+		$target  = '' !== $referer && false !== strpos( $referer, 'page=' . self::PAGE_SLUG ) && false === strpos( $referer, 'view=' )
+			? $referer
+			: admin_url( 'admin.php?page=' . self::PAGE_SLUG );
+
+		wp_safe_redirect( $target );
+		exit;
 	}
 
 	/**
@@ -285,6 +317,9 @@ final class Dashboard {
 			'vireoDash',
 			[
 				'ajaxUrl'           => admin_url( 'admin-ajax.php' ),
+				// Which site the page shows, so writes made from it (notes) land
+				// in that site's table. Verified again server-side.
+				'site'              => Sites::selected_for( get_current_user_id() ),
 				'botExplainerNonce' => wp_create_nonce( self::BOT_EXPLAINER_NONCE ),
 				'sectionOrderNonce' => wp_create_nonce( self::SECTION_ORDER_NONCE ),
 				'yearReviewNonce'   => Year_Review::dismiss_nonce(),
@@ -361,22 +396,56 @@ final class Dashboard {
 			return;
 		}
 
-		// Per-referrer drill-down (same pattern as post detail).
-		if ( 'referrer' === $view && class_exists( Referrer_Detail::class ) ) {
-			Referrer_Detail::instance()->render();
-			return;
-		}
-
-		// Per-event drill-down.
-		if ( 'event' === $view && class_exists( Event_Detail::class ) ) {
-			Event_Detail::instance()->render();
-			return;
-		}
-
 		if ( 'year' === $view ) {
 			Year_Review::render();
 			return;
 		}
+
+		// Everything below reads the site this user picked: the overview and
+		// the referrer and event drill-downs. The per-post view and the year
+		// review above are this WordPress site's own and never switch.
+		// Restored at the end so nothing rendered after the page (the admin
+		// footer, a late widget) reads the wrong tables.
+		Sites::switch_to( self::site_for_view( $view, Sites::selected_for( get_current_user_id() ) ) );
+		try {
+			if ( 'referrer' === $view && class_exists( Referrer_Detail::class ) ) {
+				Referrer_Detail::instance()->render();
+			} elseif ( 'event' === $view && class_exists( Event_Detail::class ) ) {
+				Event_Detail::instance()->render();
+			} else {
+				$this->render_overview( $trusted, $view );
+			}
+		} finally {
+			Sites::restore();
+		}
+	}
+
+	/**
+	 * Which site a dashboard view reads: the user's selection, except for the
+	 * views that are about this WordPress site's posts and always read it.
+	 */
+	public static function site_for_view( string $view, int $selected ): int {
+		return in_array( $view, [ 'post', 'year' ], true ) ? Sites::MAIN : $selected;
+	}
+
+	/**
+	 * The subtitle fragment naming a connected site, '' on the main site. The
+	 * overview and the drill-downs all print it the same way.
+	 */
+	public static function site_subtitle(): string {
+		$site = Sites::get( Sites::current() );
+		if ( null === $site ) {
+			return '';
+		}
+		return ' · <span class="va-page-site">' . esc_html( $site['name'] ) . ' <code>' . esc_html( $site['origin'] ) . '</code></span>';
+	}
+
+	private function render_overview( bool $trusted, string $view ): void {
+		// Which site this is, for the selector and for the parts of the page
+		// that only make sense for this WordPress site.
+		$va_sites     = Sites::all();
+		$va_site      = Sites::get( Sites::current() );
+		$va_connected = Sites::is_connected();
 
 		[ $start, $end, $preset ] = $this->resolve_range_from_request();
 		$compare                  = $this->compare_enabled();
@@ -437,10 +506,12 @@ final class Dashboard {
 
 		// The last seven full days, the week the email reports, shown only on the
 		// default view: under any other range or filter it would answer a
-		// question nobody on that screen asked.
+		// question nobody on that screen asked. Main site only: the facts lean
+		// on post titles and the import history, neither of which a connected
+		// site has.
 		$va_highlights      = [];
 		$va_highlights_week = [];
-		if ( 'last_30' === $preset && ! ( $filters instanceof Filters && $filters->is_active() ) ) {
+		if ( ! $va_connected && 'last_30' === $preset && ! ( $filters instanceof Filters && $filters->is_active() ) ) {
 			$va_today           = vireo_bucket_date();
 			$va_highlights_week = [
 				gmdate( 'Y-m-d', (int) strtotime( $va_today . ' -7 days UTC' ) ),
@@ -459,8 +530,10 @@ final class Dashboard {
 		$va_ai         = AI_Sources::referrals( $start, $end );
 		$va_ai_crawled = AI_Sources::crawl_requests( $start, $end );
 		$va_ai_rate    = AI_Sources::exchange_rate( (int) $va_ai_crawled, (int) $va_ai['total'] );
-		$va_wpra       = Integrations::wpra_active() ? Integrations::wpra_report( $start, $end ) : null;
-		$va_spotlight  = Integrations::spotlight_active() ? Integrations::spotlight_report( $start, $end ) : null;
+		// The WP RSS Aggregator and Spotlight cards read this site's posts and
+		// events; a connected site has neither.
+		$va_wpra       = ! $va_connected && Integrations::wpra_active() ? Integrations::wpra_report( $start, $end ) : null;
+		$va_spotlight  = ! $va_connected && Integrations::spotlight_active() ? Integrations::spotlight_report( $start, $end ) : null;
 		$va_bot_share  = Bot_Stats::filtered_share( (int) $va_bots['total'], (int) ( $hero['pageviews'] ?? 0 ) );
 
 		// What the pages actually felt like to load, from the people loading
@@ -475,8 +548,9 @@ final class Dashboard {
 		$va_annotation_nonce = wp_create_nonce( 'vireo_annotations' );
 
 		// What people searched for before they arrived. Empty until Search
-		// Console is connected and has synced at least once.
-		$va_gsc         = Search_Console::summary( $start, $end );
+		// Console is connected and has synced at least once. The property is
+		// this WordPress site's, so a connected site shows nothing here.
+		$va_gsc         = $va_connected ? null : Search_Console::summary( $start, $end );
 		$va_gsc_queries = null === $va_gsc ? [] : Search_Console::top_queries( $start, $end, 10 );
 		// Which page each of those searches reached. Empty until the per-page
 		// table has data, in which case the card simply omits the line.
@@ -500,7 +574,7 @@ final class Dashboard {
 		// data lands or the user dismisses it. Controller handles the logic.
 		$va_show_onboarding    = false;
 		$va_onboarding_context = null;
-		if ( class_exists( Import_Controller::class ) ) {
+		if ( ! $va_connected && class_exists( Import_Controller::class ) ) {
 			$controller = Import_Controller::instance();
 			if ( $controller->should_show_onboarding() ) {
 				$va_show_onboarding    = true;
@@ -512,7 +586,7 @@ final class Dashboard {
 		$va_review_days = Feedback::prompt_days();
 
 		// "Your <year> in review is ready", in December and January, until dismissed.
-		$va_yir_notice = Year_Review::notice_for_user( get_current_user_id() );
+		$va_yir_notice = $va_connected ? null : Year_Review::notice_for_user( get_current_user_id() );
 
 		include VIREO_DIR . 'templates/admin/dashboard-page.php';
 	}
@@ -743,7 +817,7 @@ final class Dashboard {
 		}
 
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_site_stats';
+		$table = Sites::table( 'site_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
 		$rows = $wpdb->get_results(
@@ -812,7 +886,7 @@ final class Dashboard {
 		global $wpdb;
 
 		if ( null === $filters || ! $filters->is_active() ) {
-			$table = $wpdb->prefix . 'va_site_stats';
+			$table = Sites::table( 'site_stats' );
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- caller transient-caches
 			$row = $wpdb->get_row(
 				$wpdb->prepare(
@@ -831,7 +905,7 @@ final class Dashboard {
 		}
 
 		if ( '' !== $filters->device ) {
-			$table = $wpdb->prefix . 'va_device_stats';
+			$table = Sites::table( 'device_stats' );
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- caller transient-caches
 			$row = $wpdb->get_row(
 				$wpdb->prepare(
@@ -851,7 +925,7 @@ final class Dashboard {
 		}
 
 		if ( '' !== $filters->country ) {
-			$table = $wpdb->prefix . 'va_geo_stats';
+			$table = Sites::table( 'geo_stats' );
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- caller transient-caches
 			$row = $wpdb->get_row(
 				$wpdb->prepare(
@@ -874,8 +948,8 @@ final class Dashboard {
 			if ( 'direct' === $filters->source ) {
 				// Direct = site total - referrer total. Approximate but
 				// reasonable for the hero-stat preview.
-				$site_tbl = $wpdb->prefix . 'va_site_stats';
-				$ref_tbl  = $wpdb->prefix . 'va_referrer_stats';
+				$site_tbl = Sites::table( 'site_stats' );
+				$ref_tbl  = Sites::table( 'referrer_stats' );
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- caller transient-caches
 				$site = $wpdb->get_row(
 					$wpdb->prepare(
@@ -903,8 +977,8 @@ final class Dashboard {
 				return [ 'pageviews' => $pv, 'visitors' => $vi ];
 			}
 
-			$stats = $wpdb->prefix . 'va_referrer_stats';
-			$urls  = $wpdb->prefix . 'va_referrer_urls';
+			$stats = Sites::table( 'referrer_stats' );
+			$urls  = Sites::table( 'referrer_urls' );
 			[ $where, $where_args ] = $filters->source_where( 'u.url' );
 
 			$sql  = 'SELECT COALESCE(SUM(s.pageviews),0) AS pageviews, COALESCE(SUM(s.visitors),0) AS visitors
@@ -940,7 +1014,7 @@ final class Dashboard {
 		}
 
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_hour_stats';
+		$table = Sites::table( 'hour_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe, uncacheable
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
@@ -1011,8 +1085,8 @@ final class Dashboard {
 		}
 
 		global $wpdb;
-		$stats = $wpdb->prefix . 'va_post_stats';
-		$paths = $wpdb->prefix . 'va_paths';
+		$stats = Sites::table( 'post_stats' );
+		$paths = Sites::table( 'paths' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
 		$rows = $wpdb->get_results(
@@ -1124,8 +1198,8 @@ final class Dashboard {
 		}
 
 		global $wpdb;
-		$stats = $wpdb->prefix . 'va_referrer_stats';
-		$urls  = $wpdb->prefix . 'va_referrer_urls';
+		$stats = Sites::table( 'referrer_stats' );
+		$urls  = Sites::table( 'referrer_urls' );
 
 		// Pull up to 5x the requested limit so clustering has enough material
 		// to merge variants without dropping long-tail sources.
@@ -1257,8 +1331,8 @@ final class Dashboard {
 		}
 
 		global $wpdb;
-		$site_tbl = $wpdb->prefix . 'va_site_stats';
-		$ref_tbl  = $wpdb->prefix . 'va_referrer_stats';
+		$site_tbl = Sites::table( 'site_stats' );
+		$ref_tbl  = Sites::table( 'referrer_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above
 		$site = $wpdb->get_row(
@@ -1329,7 +1403,7 @@ final class Dashboard {
 			 JOIN %i u ON u.id = s.url_id
 			 WHERE s.date BETWEEN %s AND %s
 			 GROUP BY bucket';
-			$args = array_merge( $case_args, [ $wpdb->prefix . 'va_referrer_stats', $wpdb->prefix . 'va_referrer_urls', $start, $end ] );
+			$args = array_merge( $case_args, [ Sites::table( 'referrer_stats' ), Sites::table( 'referrer_urls' ), $start, $end ] );
 
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- transient-cached; $case is built from Filters::source_where(), whose placeholders are bound in $case_args
 			$rows = (array) $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A );
@@ -1407,7 +1481,7 @@ final class Dashboard {
 		}
 
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_geo_stats';
+		$table = Sites::table( 'geo_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
 		$rows = $wpdb->get_results(
@@ -1485,7 +1559,7 @@ final class Dashboard {
 	 */
 	public function get_404_rows( string $start, string $end, int $limit = 10, bool $with_compare = false ): array {
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_404_stats';
+		$table = Sites::table( '404_stats' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe, uncacheable
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
 			return [ 'rows' => [], 'prior_by_path' => [] ];
@@ -1564,7 +1638,7 @@ final class Dashboard {
 		}
 
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_device_stats';
+		$table = Sites::table( 'device_stats' );
 
 		$browsers = $this->device_slice( $table, 'browser', $start, $end );
 		$os       = $this->device_slice( $table, 'os', $start, $end );
@@ -1694,6 +1768,9 @@ final class Dashboard {
 	// ---------------------------------------------------------------------
 
 	private static function cache_key( string $kind, ...$parts ): string {
+		// The site in context is part of every key, or a connected site's
+		// dashboard would serve this site's cached numbers for half a minute.
+		array_unshift( $parts, 's' . Sites::current() );
 		return self::CACHE_GROUP . $kind . '_' . md5( implode( '|', array_map( 'strval', $parts ) ) );
 	}
 

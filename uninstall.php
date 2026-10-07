@@ -96,6 +96,26 @@ function vireo_uninstall(): void {
 		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $full ) );
 	}
 
+	// Connected sites: each had its own copy of the stats tables, named
+	// va_s{ID}_{table}. Found by name rather than from the option, so a site
+	// whose row was lost still has its tables removed.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- uninstall sweep
+	$site_tables = (array) $wpdb->get_col(
+		$wpdb->prepare(
+			'SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE %s',
+			$wpdb->esc_like( $wpdb->prefix . 'va_s' ) . '%'
+		)
+	);
+	foreach ( $site_tables as $full ) {
+		if ( 1 !== preg_match( '/^' . preg_quote( $wpdb->prefix, '/' ) . 'va_s\d+_[a-z0-9_]+$/', (string) $full ) ) {
+			continue;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange
+		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', (string) $full ) );
+	}
+	delete_option( 'vireo_connected_sites' );
+	delete_metadata( 'user', 0, 'vireo_selected_site', '', true );
+
 	delete_option( 'vireo_settings' );
 	delete_option( 'vireo_db_version' );
 	// Holds a WordPress.com API key on installs that ran a Jetpack import.

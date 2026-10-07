@@ -200,7 +200,7 @@ final class Import_History {
 		$dates = $wpdb->get_col(
 			$wpdb->prepare(
 				'SELECT date FROM %i WHERE pageviews > 0 OR visitors > 0 ORDER BY date',
-				$wpdb->prefix . 'va_site_stats'
+				Sites::table( 'site_stats' )
 			)
 		);
 

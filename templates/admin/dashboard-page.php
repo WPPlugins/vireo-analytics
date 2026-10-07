@@ -109,6 +109,26 @@ $toggle_compare_url = add_query_arg(
 			<div class="va-brand">
 				<img class="va-brand-mark" src="<?php echo esc_url( VIREO_URL . 'assets/img/vireo-mark.png' ); ?>" width="28" height="28" alt="">
 				<span class="va-brand-name">Vireo <span>Analytics</span></span>
+				<?php if ( ! empty( $va_sites ) ) : ?>
+					<?php
+					// Which site the page shows. Only here once a site has been
+					// connected; a single-site install never sees it.
+					?>
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="va-site-switch" data-va-site-switch>
+						<input type="hidden" name="action" value="vireo_select_site">
+						<?php wp_nonce_field( Dashboard::SELECT_SITE_NONCE ); ?>
+						<label>
+							<span class="screen-reader-text"><?php esc_html_e( 'Site', 'vireo-analytics' ); ?></span>
+							<select name="site_id" data-va-site-select>
+								<option value="0" <?php selected( ! $va_connected ); ?>><?php echo esc_html( wp_parse_url( home_url(), PHP_URL_HOST ) ?: __( 'This site', 'vireo-analytics' ) ); ?></option>
+								<?php foreach ( $va_sites as $va_other ) : ?>
+									<option value="<?php echo (int) $va_other['id']; ?>" <?php selected( $va_site && (int) $va_site['id'] === (int) $va_other['id'] ); ?>><?php echo esc_html( $va_other['name'] ); ?></option>
+								<?php endforeach; ?>
+							</select>
+						</label>
+						<noscript><button type="submit" class="button"><?php esc_html_e( 'Switch', 'vireo-analytics' ); ?></button></noscript>
+					</form>
+				<?php endif; ?>
 			</div>
 			<h1 class="va-page-title"><?php echo esc_html( $va_page_title ); ?></h1>
 			<div class="va-page-sub">
@@ -121,6 +141,7 @@ $toggle_compare_url = add_query_arg(
 						vireo_format_day( (string) $end, 'M j, Y' )
 					)
 				);
+				echo Dashboard::site_subtitle(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside
 				?>
 			</div>
 		</header>
@@ -242,7 +263,9 @@ $toggle_compare_url = add_query_arg(
 			// left free users unable to switch off a view they could already see.
 			?>
 			<div class="va-controls-end">
-				<a class="va-yir-link" href="<?php echo esc_url( Year_Review::url() ); ?>"><?php esc_html_e( 'Year in review', 'vireo-analytics' ); ?></a>
+				<?php if ( ! $va_connected ) : ?>
+					<a class="va-yir-link" href="<?php echo esc_url( Year_Review::url() ); ?>"><?php esc_html_e( 'Year in review', 'vireo-analytics' ); ?></a>
+				<?php endif; ?>
 				<a class="va-compare-toggle<?php echo $compare ? ' is-on' : ''; ?>" data-va-tab-carry href="<?php echo esc_url( $toggle_compare_url ); ?>" aria-pressed="<?php echo $compare ? 'true' : 'false'; ?>">
 					<span class="va-compare-check" aria-hidden="true"></span>
 					<span class="va-compare-label"><?php esc_html_e( 'Compare vs prior period', 'vireo-analytics' ); ?></span>
@@ -269,7 +292,7 @@ $toggle_compare_url = add_query_arg(
 			include VIREO_DIR . 'templates/admin/import-onboarding.php';
 		}
 
-		if ( ! empty( $va_review_days ) ) {
+		if ( ! empty( $va_review_days ) && ! $va_connected ) {
 			include VIREO_DIR . 'templates/dashboard/review-prompt.php';
 		}
 
@@ -293,17 +316,22 @@ $toggle_compare_url = add_query_arg(
 		 * @param array $context Range, comparison flag, computed drivers and hero
 		 *                       arrays, and the free insight line as a fallback.
 		 */
-		do_action(
-			'vireo_dashboard_after_insight_line',
-			[
-				'start'    => $start,
-				'end'      => $end,
-				'compare'  => $compare,
-				'drivers'  => $drivers,
-				'hero'     => $hero,
-				'fallback' => $insight,
-			]
-		);
+		// Not for a connected site: an add-on's panel reads its own tables,
+		// which only hold this WordPress site, and would put those numbers
+		// under the other site's name.
+		if ( ! $va_connected ) {
+			do_action(
+				'vireo_dashboard_after_insight_line',
+				[
+					'start'    => $start,
+					'end'      => $end,
+					'compare'  => $compare,
+					'drivers'  => $drivers,
+					'hero'     => $hero,
+					'fallback' => $insight,
+				]
+			);
+		}
 
 		include VIREO_DIR . 'templates/dashboard/highlights.php';
 
@@ -425,7 +453,11 @@ $toggle_compare_url = add_query_arg(
 			 *
 			 * Args: ( string $start, string $end, bool $compare ).
 			 */
-			do_action( 'vireo_overview_after_core', $start, $end, $compare );
+			// Same as the insight-line slot: add-on cards cover this WordPress
+			// site only, so a connected site's page leaves them out.
+			if ( ! $va_connected ) {
+				do_action( 'vireo_overview_after_core', $start, $end, $compare );
+			}
 		}
 		$va_panels['issues'] = trim( (string) ob_get_clean() );
 

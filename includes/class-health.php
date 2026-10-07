@@ -257,7 +257,7 @@ final class Health {
 	private static function check_data(): array {
 		global $wpdb;
 
-		$table = $wpdb->prefix . 'va_site_stats';
+		$table = Sites::table( 'site_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe, uncacheable
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {

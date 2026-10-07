@@ -110,7 +110,7 @@ final class CSV_Export {
 	 */
 	private function export_site( $fh, string $start, string $end ): void {
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_site_stats';
+		$table = Sites::table( 'site_stats' );
 
 		fputcsv( $fh, [ 'date', 'pageviews', 'visitors' ] );
 
@@ -138,8 +138,8 @@ final class CSV_Export {
 	 */
 	private function export_pages( $fh, string $start, string $end ): void {
 		global $wpdb;
-		$post_stats = $wpdb->prefix . 'va_post_stats';
-		$paths      = $wpdb->prefix . 'va_paths';
+		$post_stats = Sites::table( 'post_stats' );
+		$paths      = Sites::table( 'paths' );
 
 		fputcsv( $fh, [ 'path', 'post_id', 'pageviews', 'visitors' ] );
 
@@ -182,8 +182,8 @@ final class CSV_Export {
 	 */
 	private function export_referrers( $fh, string $start, string $end ): void {
 		global $wpdb;
-		$ref_stats = $wpdb->prefix . 'va_referrer_stats';
-		$ref_urls  = $wpdb->prefix . 'va_referrer_urls';
+		$ref_stats = Sites::table( 'referrer_stats' );
+		$ref_urls  = Sites::table( 'referrer_urls' );
 
 		fputcsv( $fh, [ 'host', 'pageviews', 'visitors' ] );
 
@@ -223,7 +223,7 @@ final class CSV_Export {
 	 */
 	private function export_countries( $fh, string $start, string $end ): void {
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_geo_stats';
+		$table = Sites::table( 'geo_stats' );
 
 		fputcsv( $fh, [ 'country_code', 'country_name', 'pageviews', 'visitors' ] );
 
@@ -263,7 +263,7 @@ final class CSV_Export {
 	 */
 	private function export_devices( $fh, string $start, string $end ): void {
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_device_stats';
+		$table = Sites::table( 'device_stats' );
 
 		fputcsv( $fh, [ 'browser', 'os', 'device_type', 'pageviews', 'visitors' ] );
 
@@ -303,7 +303,7 @@ final class CSV_Export {
 	 */
 	private function export_404s( $fh, string $start, string $end ): void {
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_404_stats';
+		$table = Sites::table( '404_stats' );
 
 		// The va_404_stats table is added in a later migration; guard against
 		// running the export on sites that haven't installed it yet.
@@ -348,7 +348,7 @@ final class CSV_Export {
 	 */
 	private function export_events( $fh, string $start, string $end ): void {
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_event_stats';
+		$table = Sites::table( 'event_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {

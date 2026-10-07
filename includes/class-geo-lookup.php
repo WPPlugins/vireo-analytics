@@ -205,7 +205,7 @@ final class Geo_Lookup {
 	public static function flush_cached_misses(): void {
 		global $wpdb;
 
-		$table = $wpdb->prefix . 'va_ip_cache';
+		$table = Sites::table( 'ip_cache' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- maintenance delete
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
@@ -310,7 +310,7 @@ final class Geo_Lookup {
 		$row = $wpdb->get_row(
 			$wpdb->prepare(
 				'SELECT country_code, expires FROM %i WHERE ip_hash = %s',
-				$wpdb->prefix . 'va_ip_cache',
+				Sites::table( 'ip_cache' ),
 				self::hash_ip( $ip )
 			)
 		);
@@ -324,7 +324,7 @@ final class Geo_Lookup {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- this IS the cache layer
 		$wpdb->replace(
-			$wpdb->prefix . 'va_ip_cache',
+			Sites::table( 'ip_cache' ),
 			[
 				'ip_hash'      => self::hash_ip( $ip ),
 				'country_code' => $country_code,
@@ -347,7 +347,7 @@ final class Geo_Lookup {
 		$wpdb->query(
 			$wpdb->prepare(
 				'DELETE FROM %i WHERE expires < %d',
-				$wpdb->prefix . 'va_ip_cache',
+				Sites::table( 'ip_cache' ),
 				time()
 			)
 		);

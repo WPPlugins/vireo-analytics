@@ -241,7 +241,7 @@ final class Popular_Posts {
 		$skip_ph  = implode( ',', array_fill( 0, count( $skip ), '%d' ) );
 		$date_sql = null === $range ? '' : 'AND s.date BETWEEN %s AND %s';
 		$params   = array_merge(
-			[ $wpdb->prefix . 'va_post_stats', $wpdb->posts ],
+			[ Sites::table( 'post_stats' ), $wpdb->posts ],
 			null === $range ? [] : $range,
 			$types,
 			$skip,
@@ -295,7 +295,7 @@ final class Popular_Posts {
 		}
 
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_post_stats';
+		$table = Sites::table( 'post_stats' );
 		if ( null === $range ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above
 			$views = $wpdb->get_var( $wpdb->prepare( 'SELECT COALESCE(SUM(pageviews),0) FROM %i WHERE post_id = %d', $table, $post_id ) );

@@ -107,7 +107,7 @@ final class Referrer_Detail {
 	 * @return array{pageviews:int,visitors:int}
 	 */
 	public function get_period_totals( string $host, string $start, string $end ): array {
-		$cache_key = self::CACHE_GROUP . 'per_' . md5( $host . '|' . $start . '|' . $end );
+		$cache_key = self::CACHE_GROUP . 'per_' . md5( Sites::current() . '|' . $host . '|' . $start . '|' . $end );
 		$cached    = get_transient( $cache_key );
 		if ( false !== $cached && is_array( $cached ) ) {
 			return $cached;
@@ -121,7 +121,7 @@ final class Referrer_Detail {
 		}
 
 		global $wpdb;
-		$stats        = $wpdb->prefix . 'va_referrer_stats';
+		$stats        = Sites::table( 'referrer_stats' );
 		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 
 		// phpcs:disable WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $placeholders is %d-only, generated above; sniffer can't trace %i + spread
@@ -154,7 +154,7 @@ final class Referrer_Detail {
 	 * @return array<int, array{date:string,pageviews:int,visitors:int}>
 	 */
 	public function get_daily_series( string $host, string $start, string $end ): array {
-		$cache_key = self::CACHE_GROUP . 'daily_' . md5( $host . '|' . $start . '|' . $end );
+		$cache_key = self::CACHE_GROUP . 'daily_' . md5( Sites::current() . '|' . $host . '|' . $start . '|' . $end );
 		$cached    = get_transient( $cache_key );
 		if ( false !== $cached && is_array( $cached ) ) {
 			return $cached;
@@ -165,7 +165,7 @@ final class Referrer_Detail {
 
 		if ( ! empty( $ids ) ) {
 			global $wpdb;
-			$stats        = $wpdb->prefix . 'va_referrer_stats';
+			$stats        = Sites::table( 'referrer_stats' );
 			$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 
 			// phpcs:disable WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $placeholders is %d-only, generated above; sniffer can't trace %i + spread
@@ -264,14 +264,14 @@ final class Referrer_Detail {
 			return [];
 		}
 
-		$cache_key = self::CACHE_GROUP . 'ids_' . md5( $host );
+		$cache_key = self::CACHE_GROUP . 'ids_' . md5( Sites::current() . '|' . $host );
 		$cached    = get_transient( $cache_key );
 		if ( is_array( $cached ) ) {
 			return $cached;
 		}
 
 		global $wpdb;
-		$urls = $wpdb->prefix . 'va_referrer_urls';
+		$urls = Sites::table( 'referrer_urls' );
 
 		// va_referrer_urls.url stores the original referrer (sometimes a bare
 		// host, sometimes a full URL). Match both literal-host rows and URLs

@@ -102,6 +102,22 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 	<?php endif; ?>
 
 	<?php
+	$va_site_flag = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'vireo_site_result' ) && isset( $_GET['vireo_site'] ) )
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified on the line above
+		? sanitize_key( wp_unslash( (string) $_GET['vireo_site'] ) )
+		: '';
+	if ( 'added' === $va_site_flag ) : ?>
+		<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Site connected. Paste its tag into the site and its visits will start showing on the dashboard.', 'vireo-analytics' ); ?></p></div>
+	<?php elseif ( 'deleted' === $va_site_flag ) : ?>
+		<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Site removed, along with everything recorded for it.', 'vireo-analytics' ); ?></p></div>
+	<?php elseif ( 'error' === $va_site_flag ) :
+		$va_site_error = get_transient( 'vireo_site_error_' . get_current_user_id() );
+		delete_transient( 'vireo_site_error_' . get_current_user_id() );
+		?>
+		<div class="notice notice-error is-dismissible"><p><?php echo esc_html( $va_site_error ? (string) $va_site_error : __( 'That did not work.', 'vireo-analytics' ) ); ?></p></div>
+	<?php endif; ?>
+
+	<?php
 	$va_purged = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'vireo_geodb_result' ) && isset( $_GET['vireo_purged'] ) )
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified on the line above
 		? max( 0, (int) $_GET['vireo_purged'] )
@@ -133,7 +149,7 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 	};
 	?>
 	<nav class="nav-tab-wrapper va-settings-tabs" data-va-tabs data-va-tabs-default="<?php echo esc_attr( Settings::DEFAULT_TAB ); ?>"
-		data-va-tabs-strip="settings-updated vireo_test_email vireo_geodb vireo_purged vireo_gsc vireo_city_db _vrn"
+		data-va-tabs-strip="settings-updated vireo_test_email vireo_geodb vireo_purged vireo_gsc vireo_city_db vireo_site _vrn"
 		role="tablist" aria-label="<?php esc_attr_e( 'Settings sections', 'vireo-analytics' ); ?>">
 		<?php foreach ( Settings::tabs() as $va_tab_id => $va_tab_label ) : ?>
 			<a class="nav-tab<?php echo $va_tab_id === $va_tab ? ' nav-tab-active' : ''; ?>"
@@ -534,6 +550,84 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 			<?php submit_button( __( 'Save settings', 'vireo-analytics' ) ); ?>
 		</div>
 	</form>
+
+	<div class="va-tab-panel"<?php $va_panel( 'tracking' ); ?>>
+		<h2 class="va-section-title" id="va-connected-sites"><?php esc_html_e( 'Connected sites', 'vireo-analytics' ); ?></h2>
+		<p class="description"><?php esc_html_e( 'Count visits to other sites you run, whether or not they use WordPress: a static site, a docs site, a landing page. Each connected site keeps its own numbers, and the dashboard switches between them. Unlike the headless front end above, its pages are not matched to posts here.', 'vireo-analytics' ); ?></p>
+		<?php
+		$va_sites          = \VireoAnalytics\Sites::all();
+		$va_sites_limit    = \VireoAnalytics\Sites::limit();
+		$va_sites_endpoint = \VireoAnalytics\Script_Loader::collect_url();
+		$va_sites_tracker  = VIREO_URL . 'assets/js/tracker.js';
+		$va_sites_vitals   = VIREO_URL . 'assets/js/vitals.js';
+		?>
+		<?php foreach ( $va_sites as $va_site ) : ?>
+			<div class="va-connected-site" id="va-site-<?php echo (int) $va_site['id']; ?>">
+				<h3 class="va-connected-site-name"><?php echo esc_html( $va_site['name'] ); ?> <code><?php echo esc_html( $va_site['origin'] ); ?></code></h3>
+				<p class="description" style="margin-top:0;"><?php esc_html_e( 'Paste this before </body> on every page of the site. The second line collects Core Web Vitals and can be left out. For a site that changes pages without reloading, add data-spa="history" to the first tag.', 'vireo-analytics' ); ?></p>
+				<pre class="va-code-block"><code><?php echo esc_html( \VireoAnalytics\Sites::snippet( $va_site, $va_sites_endpoint, $va_sites_tracker, $va_sites_vitals ) ); ?></code></pre>
+				<p class="description">
+					<?php
+					/* translators: %s: the site's address. */
+					echo esc_html( sprintf( __( 'Pageviews are accepted only when the browser sends them from %s, so the tag records nothing if it is pasted anywhere else.', 'vireo-analytics' ), $va_site['origin'] ) );
+					?>
+				</p>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="va-connected-site-remove" data-va-confirm-remove>
+					<input type="hidden" name="action" value="vireo_delete_connected_site">
+					<input type="hidden" name="site_id" value="<?php echo (int) $va_site['id']; ?>">
+					<?php wp_nonce_field( 'vireo_delete_connected_site' ); ?>
+					<button type="button" class="button-link va-connected-site-remove-open" data-va-confirm-open><?php esc_html_e( 'Remove this site…', 'vireo-analytics' ); ?></button>
+					<div class="va-connected-site-confirm" data-va-confirm-panel hidden>
+						<p>
+							<?php
+							/* translators: %s: the site's name. */
+							echo esc_html( sprintf( __( 'This deletes every number recorded for %s. There is no undo. Type the site\'s name to confirm.', 'vireo-analytics' ), $va_site['name'] ) );
+							?>
+						</p>
+						<label>
+							<span class="screen-reader-text"><?php esc_html_e( 'Site name', 'vireo-analytics' ); ?></span>
+							<input type="text" name="confirm_name" class="regular-text" autocomplete="off" data-va-confirm-name="<?php echo esc_attr( $va_site['name'] ); ?>" placeholder="<?php echo esc_attr( $va_site['name'] ); ?>">
+						</label>
+						<?php submit_button( __( 'Remove site and its data', 'vireo-analytics' ), 'delete', 'submit', false, [ 'disabled' => 'disabled', 'data-va-confirm-submit' => '1' ] ); ?>
+						<button type="button" class="button-link" data-va-confirm-cancel><?php esc_html_e( 'Keep it', 'vireo-analytics' ); ?></button>
+					</div>
+				</form>
+			</div>
+		<?php endforeach; ?>
+
+		<?php if ( count( $va_sites ) < $va_sites_limit ) : ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="va-connected-site-add">
+				<input type="hidden" name="action" value="vireo_add_connected_site">
+				<?php wp_nonce_field( 'vireo_add_connected_site' ); ?>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row"><label for="va_site_name"><?php esc_html_e( 'Site name', 'vireo-analytics' ); ?></label></th>
+						<td><input type="text" id="va_site_name" name="site_name" class="regular-text" maxlength="<?php echo (int) \VireoAnalytics\Sites::MAX_NAME; ?>" required placeholder="<?php esc_attr_e( 'Docs site', 'vireo-analytics' ); ?>"></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="va_site_origin"><?php esc_html_e( 'Site address', 'vireo-analytics' ); ?></label></th>
+						<td>
+							<input type="url" id="va_site_origin" name="site_origin" class="regular-text code" required placeholder="https://docs.example.com" spellcheck="false">
+							<p class="description"><?php esc_html_e( 'The address readers see in their browser, including https://. Visits sent from any other address are refused.', 'vireo-analytics' ); ?></p>
+						</td>
+					</tr>
+				</table>
+				<?php submit_button( __( 'Connect site', 'vireo-analytics' ), 'secondary', 'submit', false ); ?>
+			</form>
+		<?php else : ?>
+			<p class="description">
+				<?php
+				echo esc_html(
+					sprintf(
+						/* translators: %d: how many connected sites this install allows. */
+						_n( 'This install allows %d connected site.', 'This install allows %d connected sites.', $va_sites_limit, 'vireo-analytics' ),
+						$va_sites_limit
+					)
+				);
+				?>
+			</p>
+		<?php endif; ?>
+	</div>
 
 	<div class="va-tab-panel"<?php $va_panel( 'tracking' ); ?>>
 		<h2 class="va-section-title"><?php esc_html_e( 'Bot filter test', 'vireo-analytics' ); ?></h2>

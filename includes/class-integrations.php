@@ -52,6 +52,10 @@ final class Integrations {
 			return $empty;
 		}
 
+		$va_post_stats  = Sites::table( 'post_stats' );
+		$va_event_stats = Sites::table( 'event_stats' );
+		$va_site_stats  = Sites::table( 'site_stats' );
+
 		$by_name = [];
 
 		// Imported posts are ordinary posts carrying _wpra_source, one meta row
@@ -64,7 +68,7 @@ final class Integrations {
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT pm.meta_value AS source_id, SUM(s.pageviews) AS views
-				 FROM {$wpdb->prefix}va_post_stats s
+				 FROM {$va_post_stats} s
 				 INNER JOIN {$wpdb->postmeta} pm ON pm.post_id = s.post_id AND pm.meta_key = '_wpra_source'
 				 WHERE s.post_id > 0 AND s.date BETWEEN %s AND %s
 				 GROUP BY pm.meta_value",
@@ -100,7 +104,7 @@ final class Integrations {
 		$clicks = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT event_value AS name, SUM(count) AS clicks
-				 FROM {$wpdb->prefix}va_event_stats
+				 FROM {$va_event_stats}
 				 WHERE event_name = %s AND date BETWEEN %s AND %s
 				 GROUP BY event_value",
 				self::WPRA_CLICK,
@@ -112,7 +116,7 @@ final class Integrations {
 
 		$site_views = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COALESCE(SUM(pageviews), 0) FROM {$wpdb->prefix}va_site_stats WHERE date BETWEEN %s AND %s",
+				"SELECT COALESCE(SUM(pageviews), 0) FROM {$va_site_stats} WHERE date BETWEEN %s AND %s",
 				$start,
 				$end
 			)
@@ -157,12 +161,14 @@ final class Integrations {
 			return [ 'totals' => $totals, 'pages' => [] ];
 		}
 
+		$va_event_stats = Sites::table( 'event_stats' );
+
 		$in = implode( ',', array_fill( 0, count( self::SPOTLIGHT_EVENTS ), '%s' ) );
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- reporting read; $in is built from %s markers only
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT event_name, event_value AS path, SUM(count) AS n
-				 FROM {$wpdb->prefix}va_event_stats
+				 FROM {$va_event_stats}
 				 WHERE event_name IN ({$in}) AND date BETWEEN %s AND %s
 				 GROUP BY event_name, event_value",
 				...array_merge( self::SPOTLIGHT_EVENTS, [ $start, $end ] )

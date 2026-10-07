@@ -4,7 +4,7 @@ Tags: google-analytics-alternative, privacy-friendly, marketing-analytics, cooki
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.9.1
+Stable tag: 0.10.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -36,6 +36,10 @@ Over 800 known crawlers, AI trainers, SEO tools, uptime monitors and headless br
 
 If your posts live in WordPress but visitors read them on an Astro, Next.js or other front end, Vireo can count that front end too. Enter its address in Settings, paste one script tag into the front end, and each pageview is matched to the WordPress post it shows, so per-post stats and Search Console searches keep working. It's free for one front end.
 
+= Your other sites, in the same dashboard =
+
+Run a static site, a docs site or a landing page next to your WordPress site? Add it under Settings and paste one tag into it. Its visits are counted on their own, without cookies, and a site selector on the Overview switches between your sites. One connected site is free.
+
 = Everything else =
 
 * An Overview that opens with what changed since the previous period, and the pages and sources behind it.
@@ -49,6 +53,7 @@ If your posts live in WordPress but visitors read them on an Astro, Next.js or o
 * Read-only dashboard access for editors or clients, without making them administrators.
 * Multisite support, with one view across the network.
 * Headless WordPress support: count visits to the Astro, Next.js or other front end that shows your WordPress content.
+* Connected sites: count visits to your other sites, WordPress or not, from the same dashboard.
 * A warning in Site Health if recording stops, so a broken setup doesn't look like a quiet week.
 * Reports for WP RSS Aggregator and Spotlight sites: clicks through to aggregated articles per feed source, and what visitors do with Instagram feeds.
 * Translated into German, Spanish, French, Italian, Japanese, Dutch, Portuguese (Portugal and Brazil) and Russian.
@@ -210,6 +215,9 @@ None of these paths send visitor data anywhere. Every one of them pulls data in.
 8. A Popular posts block built on your own, bot-filtered view counts.
 
 == Changelog ==
+
+= 0.10.0 =
+* Added: connected sites. Count visits to the other sites you run from this dashboard, whether or not they use WordPress: a static site, a docs site, a landing page. Each one keeps its own numbers, and a site selector on the Overview switches between them. Add a site under Settings, Tracking and paste its tag; visits are accepted only from that site's address. Free includes one connected site. Pages on a connected site are listed by address, and per-post reports, Search Console, the weekly email, the REST API and imports stay with this WordPress site.
 
 = 0.9.1 =
 * Added: headless WordPress. Enter the address of the Astro, Next.js or other front end that shows your posts under Settings, Tracking, and its pages send pageviews here and are matched to the posts they show. The front end adds one script tag, which also counts Astro view transitions and other client-side page changes. Pageviews sent from any other site are refused.

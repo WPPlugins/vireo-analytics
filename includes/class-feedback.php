@@ -114,7 +114,7 @@ final class Feedback {
 		return (int) $wpdb->get_var(
 			$wpdb->prepare(
 				'SELECT COUNT(*) FROM %i WHERE pageviews > 0 AND date > %s',
-				$wpdb->prefix . 'va_site_stats',
+				Sites::table( 'site_stats' ),
 				'' !== $after ? $after : '0000-00-00'
 			)
 		);

@@ -67,6 +67,12 @@ final class Settings {
 		add_action( 'admin_post_vireo_download_geodb', [ $this, 'handle_download_geodb' ] );
 		add_action( 'admin_post_vireo_purge_excluded_countries', [ $this, 'handle_purge_excluded_countries' ] );
 
+		// Connected sites: add one, remove one. Each is its own form outside
+		// the options form, so they can carry their own nonce and never run
+		// twice the way the options sanitizer does.
+		add_action( 'admin_post_vireo_add_connected_site', [ $this, 'handle_add_connected_site' ] );
+		add_action( 'admin_post_vireo_delete_connected_site', [ $this, 'handle_delete_connected_site' ] );
+
 		// Bot-filter test AJAX. Paste a UA, hear back whether it'd be filtered.
 		add_action( 'wp_ajax_vireo_test_bot_filter', [ $this, 'handle_test_bot_filter' ] );
 	}
@@ -372,12 +378,14 @@ final class Settings {
 
 		$removed = 0;
 		if ( ! empty( $codes ) ) {
+			$va_geo_stats = Sites::table( 'geo_stats' );
+			$va_ip_cache  = Sites::table( 'ip_cache' );
 			$placeholders = implode( ',', array_fill( 0, count( $codes ), '%s' ) );
 
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- one-off maintenance action
 			$removed = (int) $wpdb->query(
 				$wpdb->prepare(
-					"DELETE FROM {$wpdb->prefix}va_geo_stats WHERE country_code IN ($placeholders)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders built from a counted array above
+					"DELETE FROM {$va_geo_stats} WHERE country_code IN ($placeholders)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders built from a counted array above
 					$codes
 				)
 			);
@@ -387,7 +395,7 @@ final class Settings {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- one-off maintenance action
 			$wpdb->query(
 				$wpdb->prepare(
-					"DELETE FROM {$wpdb->prefix}va_ip_cache WHERE country_code IN ($placeholders)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders built from a counted array above
+					"DELETE FROM {$va_ip_cache} WHERE country_code IN ($placeholders)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders built from a counted array above
 					$codes
 				)
 			);
@@ -402,6 +410,71 @@ final class Settings {
 				]
 			) . '#va-geo'
 		);
+		exit;
+	}
+
+	/**
+	 * admin-post handler for "Connect site": name and address from the form.
+	 */
+	public function handle_add_connected_site(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), 403 );
+		}
+		check_admin_referer( 'vireo_add_connected_site' );
+
+		$name   = isset( $_POST['site_name'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['site_name'] ) ) : '';
+		$origin = isset( $_POST['site_origin'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['site_origin'] ) ) : '';
+
+		$result = Sites::add( $name, $origin );
+
+		$this->redirect_after_site_change( is_wp_error( $result ) ? $result : 'added' );
+	}
+
+	/**
+	 * admin-post handler for "Remove": drops that site's tables and buffer.
+	 *
+	 * The confirmation is the form's own: the button only submits once the
+	 * person has typed the site's name back, and that name is checked here
+	 * too so a request without it does nothing.
+	 */
+	public function handle_delete_connected_site(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), 403 );
+		}
+		check_admin_referer( 'vireo_delete_connected_site' );
+
+		$site_id = isset( $_POST['site_id'] ) ? absint( $_POST['site_id'] ) : 0;
+		$typed   = isset( $_POST['confirm_name'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['confirm_name'] ) ) : '';
+		$site    = Sites::get( $site_id );
+
+		if ( null === $site ) {
+			$this->redirect_after_site_change( new \WP_Error( 'vireo_site_missing', __( 'That site is no longer connected.', 'vireo-analytics' ) ) );
+		}
+		if ( trim( $typed ) !== $site['name'] ) {
+			$this->redirect_after_site_change( new \WP_Error( 'vireo_site_confirm', __( 'Nothing was removed. Type the site\'s name exactly as shown to confirm.', 'vireo-analytics' ) ) );
+		}
+
+		Sites::delete( $site_id );
+
+		$this->redirect_after_site_change( 'deleted' );
+	}
+
+	/**
+	 * Back to the connected sites section with a result flag, or the error
+	 * message parked in a short-lived transient for the notice to read.
+	 *
+	 * @param string|\WP_Error $outcome
+	 */
+	private function redirect_after_site_change( $outcome ): void {
+		$redirect = self::url( 'tracking', [ '_vrn' => wp_create_nonce( 'vireo_site_result' ) ] );
+
+		if ( is_wp_error( $outcome ) ) {
+			set_transient( 'vireo_site_error_' . get_current_user_id(), $outcome->get_error_message(), MINUTE_IN_SECONDS );
+			wp_safe_redirect( add_query_arg( 'vireo_site', 'error', $redirect ) . '#va-connected-sites' );
+			exit;
+		}
+
+		wp_safe_redirect( add_query_arg( 'vireo_site', $outcome, $redirect ) . '#va-connected-sites' );
 		exit;
 	}
 

@@ -162,12 +162,12 @@ final class Email_Reports {
 		$prev_end   = gmdate( 'Y-m-d', (int) strtotime( '-8 days', (int) strtotime( $today ) ) );
 		$prev_start = gmdate( 'Y-m-d', (int) strtotime( '-14 days', (int) strtotime( $today ) ) );
 
-		$site = $wpdb->prefix . 'va_site_stats';
-		$post = $wpdb->prefix . 'va_post_stats';
-		$path = $wpdb->prefix . 'va_paths';
-		$ref  = $wpdb->prefix . 'va_referrer_stats';
-		$refu = $wpdb->prefix . 'va_referrer_urls';
-		$geo  = $wpdb->prefix . 'va_geo_stats';
+		$site = Sites::table( 'site_stats' );
+		$post = Sites::table( 'post_stats' );
+		$path = Sites::table( 'paths' );
+		$ref  = Sites::table( 'referrer_stats' );
+		$refu = Sites::table( 'referrer_urls' );
+		$geo  = Sites::table( 'geo_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- weekly digest, rendered once per week
 		$curr = (array) $wpdb->get_row(

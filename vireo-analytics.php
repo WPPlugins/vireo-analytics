@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Vireo Analytics
  * Description: Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking.
- * Version: 0.9.1
+ * Version: 0.10.0
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: RebelCode
@@ -17,7 +17,7 @@ declare( strict_types=1 );
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'VIREO_VERSION', '0.9.1' );
+define( 'VIREO_VERSION', '0.10.0' );
 
 /**
  * Schema version, deliberately separate from the plugin version.
@@ -90,6 +90,7 @@ add_filter(
  */
 function vireo_init(): void {
 	$includes = [
+		'class-sites',
 		'class-installer',
 		'class-bot-filter',
 		'class-bot-stats',
@@ -162,6 +163,7 @@ function vireo_init(): void {
 	}
 
 	$required_classes = [
+		'VireoAnalytics\\Sites',
 		'VireoAnalytics\\Installer',
 		'VireoAnalytics\\Bot_Filter',
 		'VireoAnalytics\\Bot_Stats',
@@ -368,6 +370,7 @@ function vireo_activate( bool $network_wide = false ): void {
 	require_once VIREO_DIR . 'includes/class-css-hash.php';
 	require_once VIREO_DIR . 'includes/class-endpoint-installer.php';
 	require_once VIREO_DIR . 'includes/class-salt-manager.php';
+	require_once VIREO_DIR . 'includes/class-sites.php';
 	require_once VIREO_DIR . 'includes/class-installer.php';
 
 	// Network activation fires this once for the whole network, not once per
@@ -400,6 +403,7 @@ function vireo_new_site( $site ): void {
 	$blog_id = is_object( $site ) ? (int) $site->blog_id : (int) $site;
 
 	switch_to_blog( $blog_id );
+	require_once VIREO_DIR . 'includes/class-sites.php';
 	require_once VIREO_DIR . 'includes/class-installer.php';
 	VireoAnalytics\Installer::activate();
 	restore_current_blog();

@@ -1269,7 +1269,7 @@ final class Import_Controller {
 
 	private function vireo_has_data(): bool {
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_site_stats';
+		$table = Sites::table( 'site_stats' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator output
 		$count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i LIMIT 1', $table ) );
 		return $count > 0;

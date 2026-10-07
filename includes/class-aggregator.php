@@ -149,8 +149,20 @@ final class Aggregator {
 	 * only meaningful for recent ranges.
 	 */
 	public function purge_hour_stats(): void {
+		$this->purge_hour_stats_site();
+		foreach ( self::site_ids() as $site_id ) {
+			Sites::switch_to( $site_id );
+			try {
+				$this->purge_hour_stats_site();
+			} finally {
+				Sites::restore();
+			}
+		}
+	}
+
+	private function purge_hour_stats_site(): void {
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_hour_stats';
+		$table = Sites::table( 'hour_stats' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe, uncacheable
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
 			return;
@@ -168,6 +180,40 @@ final class Aggregator {
 	public function run(): void {
 		update_option( 'vireo_last_aggregation_at', time(), false );
 
+		// The main site, then each connected site in its own context. Every
+		// table name a writer uses comes from Sites::table() and every buffer
+		// path from Collector::upload_dir(), both of which follow the context,
+		// so a site's records can only ever land in that site's tables.
+		$this->run_site();
+
+		foreach ( self::site_ids() as $site_id ) {
+			Sites::switch_to( $site_id );
+			try {
+				$this->run_site();
+			} finally {
+				Sites::restore();
+			}
+		}
+
+		// A site removed while a beacon was still writing can leave its
+		// directory behind, holding raw IPs that nothing would ever drain.
+		Sites::remove_orphan_dirs();
+	}
+
+	/**
+	 * Every connected site's id, in the order they were added. Separate so a
+	 * test can drive the per-site loop without the option.
+	 *
+	 * @return array<int,int>
+	 */
+	public static function site_ids(): array {
+		return array_keys( Sites::all() );
+	}
+
+	/**
+	 * Drain the buffers of the site in context.
+	 */
+	private function run_site(): void {
 		// Anything a previous run left behind: a cron that died between taking a
 		// snapshot and writing it to the DB. Those hits are still on disk (with
 		// IP and UA in them), so replay them before doing anything else rather
@@ -317,6 +363,11 @@ final class Aggregator {
 	 * leave the file alone; the next run picks it up.
 	 */
 	private function process_snapshot( string $snapshot ): bool {
+		// Start clean. State is reset after every flush, but a snapshot that
+		// could not be opened leaves the previous rollups in place, and the
+		// per-site loop must never carry one site's counts into the next.
+		$this->reset_state();
+
 		// Streaming line-by-line read of a multi-MB buffer. file_get_contents()
 		// would force the whole file into memory; WP_Filesystem has no stream
 		// API. Raw fopen/fgets is the correct tool here.
@@ -437,7 +488,7 @@ final class Aggregator {
 	 * concurrent run is left alone.
 	 */
 	private function replay_abandoned_snapshots(): void {
-		$dir = vireo_data_dir();
+		$dir = Collector::upload_dir();
 		if ( '' === $dir || ! is_dir( $dir ) ) {
 			return;
 		}
@@ -572,8 +623,9 @@ final class Aggregator {
 		}
 
 		// Add-ons can break these down per page; free keeps the site-wide
-		// number. Same arrangement as every other rollup.
-		if ( has_action( 'vireo_fold_vitals' ) ) {
+		// number. Same arrangement as every other rollup, including the main
+		// site only: see fold_pageview().
+		if ( ! Sites::is_connected() && has_action( 'vireo_fold_vitals' ) ) {
 			do_action(
 				'vireo_fold_vitals',
 				[
@@ -661,7 +713,7 @@ final class Aggregator {
 			return;
 		}
 
-		$table = $wpdb->prefix . 'va_vitals_stats';
+		$table = Sites::table( 'vitals_stats' );
 
 		if ( ! self::table_ready( $table ) ) {
 			// Nothing to do and nothing to complain about on this tick. The
@@ -706,7 +758,10 @@ final class Aggregator {
 		$goal_id      = (int) ( $payload[2] ?? 0 );
 		$value        = isset( $payload[3] ) ? (float) $payload[3] : 0.0;
 
-		if ( $goal_id <= 0 ) {
+		// Goals belong to the main site and the beacon never matches them for a
+		// connected one; a stray record is dropped rather than written to Pro's
+		// table under the wrong site.
+		if ( $goal_id <= 0 || Sites::is_connected() ) {
 			return;
 		}
 
@@ -816,7 +871,11 @@ final class Aggregator {
 		$path          = self::canonicalize_path( $raw_path );
 		$referrer_host = self::canonicalize_referrer( $raw_referrer );
 
-		if ( '' !== $site ) {
+		if ( Sites::is_connected() ) {
+			// A connected site is not this WordPress site: its pages are paths,
+			// never posts, whatever the beacon claimed.
+			$post_id = 0;
+		} elseif ( '' !== $site ) {
 			// A front-end page knows its own path and maybe its post ID, and
 			// the path is what WordPress can vouch for. Resolved here, where the
 			// rewrite rules are loaded, rather than at the beacon.
@@ -879,7 +938,11 @@ final class Aggregator {
 		// has_action() so a site without any listener does not pay to build the
 		// array once per buffered hit. Listeners accumulate in memory here and
 		// write on `vireo_flush_rollups`, which runs inside our transaction.
-		if ( has_action( 'vireo_fold_pageview' ) ) {
+		//
+		// Not for a connected site. Add-on rollups live in tables that have one
+		// copy, the main site's, and a listener that has never heard of
+		// connected sites would fold another site's visits into them.
+		if ( ! Sites::is_connected() && has_action( 'vireo_fold_pageview' ) ) {
 			do_action(
 				'vireo_fold_pageview',
 				[
@@ -952,7 +1015,7 @@ final class Aggregator {
 
 		// Until the schema upgrade has created the table (it runs on the next
 		// admin or CLI request), count everything rather than fail the flush.
-		if ( ! self::table_ready( $GLOBALS['wpdb']->prefix . 'va_visitor_load' ) ) {
+		if ( ! self::table_ready( Sites::table( 'visitor_load' ) ) ) {
 			return false;
 		}
 
@@ -983,7 +1046,7 @@ final class Aggregator {
 			$this->load[ $cache_key ] = (int) $wpdb->get_var(
 				$wpdb->prepare(
 					'SELECT hits FROM %i WHERE date = %s AND dedupe_key = %s',
-					$wpdb->prefix . 'va_visitor_load',
+					Sites::table( 'visitor_load' ),
 					$date,
 					$key
 				)
@@ -1007,7 +1070,7 @@ final class Aggregator {
 				$wpdb->prepare(
 					'INSERT INTO %i (date, dedupe_key, hits) VALUES (%s, %s, %d)
 					 ON DUPLICATE KEY UPDATE hits = hits + VALUES(hits)',
-					$wpdb->prefix . 'va_visitor_load',
+					Sites::table( 'visitor_load' ),
 					$date,
 					$key,
 					(int) $increment
@@ -1044,7 +1107,7 @@ final class Aggregator {
 		$wpdb->query(
 			$wpdb->prepare(
 				'INSERT IGNORE INTO %i (date, dedupe_key) VALUES (%s, %s)',
-				$wpdb->prefix . 'va_visitor_seen',
+				Sites::table( 'visitor_seen' ),
 				$date,
 				$dedupe_key
 			)
@@ -1284,7 +1347,8 @@ final class Aggregator {
 		// Add-on rollups join the same transaction, and the same error check.
 		// If they wrote outside it, a failure in Pro would leave half a flush
 		// committed and the snapshot would be replayed over the top of it.
-		if ( has_action( 'vireo_flush_rollups' ) ) {
+		// Nothing was folded for a connected site, so nothing is flushed.
+		if ( ! Sites::is_connected() && has_action( 'vireo_flush_rollups' ) ) {
 			$mark = self::error_mark();
 			do_action( 'vireo_flush_rollups' );
 
@@ -1375,7 +1439,7 @@ final class Aggregator {
 			return;
 		}
 
-		$table = $wpdb->prefix . 'va_site_stats';
+		$table = Sites::table( 'site_stats' );
 
 		foreach ( $this->site_rollup as $date => $bucket ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator writes, cache not applicable
@@ -1399,7 +1463,7 @@ final class Aggregator {
 		}
 
 		$upserter = new Upserter( 'paths', 'path' );
-		$table    = $wpdb->prefix . 'va_post_stats';
+		$table    = Sites::table( 'post_stats' );
 
 		foreach ( $this->post_rollup as $date => $by_path ) {
 			$path_ids = $upserter->upsert( array_keys( $by_path ) );
@@ -1422,7 +1486,7 @@ final class Aggregator {
 		}
 
 		$upserter = new Upserter( 'referrer_urls', 'url' );
-		$table    = $wpdb->prefix . 'va_referrer_stats';
+		$table    = Sites::table( 'referrer_stats' );
 
 		foreach ( $this->referrer_rollup as $date => $by_host ) {
 			$url_ids = $upserter->upsert( array_keys( $by_host ) );
@@ -1444,7 +1508,7 @@ final class Aggregator {
 			return;
 		}
 
-		$table = $wpdb->prefix . 'va_geo_stats';
+		$table = Sites::table( 'geo_stats' );
 
 		foreach ( $this->geo_rollup as $date => $by_country ) {
 			foreach ( $by_country as $country => $bucket ) {
@@ -1491,7 +1555,7 @@ final class Aggregator {
 		global $wpdb;
 
 		if ( $this->bot_rollup !== [] ) {
-			$table = $wpdb->prefix . 'va_bot_stats';
+			$table = Sites::table( 'bot_stats' );
 			foreach ( $this->bot_rollup as $date => $by_category ) {
 				foreach ( $by_category as $category => $bucket ) {
 					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator writes, cache not applicable
@@ -1517,7 +1581,7 @@ final class Aggregator {
 			return;
 		}
 
-		$table = $wpdb->prefix . 'va_event_stats';
+		$table = Sites::table( 'event_stats' );
 
 		foreach ( $this->event_rollup as $date => $by_key ) {
 			foreach ( $by_key as $bucket ) {
@@ -1547,7 +1611,7 @@ final class Aggregator {
 		// Goal_completions table is owned by the Pro Goals feature; if Pro
 		// isn't active the table doesn't exist and the rollup is moot. Guard
 		// rather than fatal so a license lapse doesn't break aggregation.
-		$table = $wpdb->prefix . 'va_goal_completions';
+		$table = Sites::table( 'goal_completions' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe, uncacheable
 		$exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) );
 		if ( $exists !== $table ) {
@@ -1583,7 +1647,7 @@ final class Aggregator {
 			return;
 		}
 
-		$table = $wpdb->prefix . 'va_hour_stats';
+		$table = Sites::table( 'hour_stats' );
 		// Older installs that haven't run the migration yet won't have this
 		// table. Skip silently rather than error-log-spam — the upgrade path
 		// creates it on next admin load.
@@ -1616,7 +1680,7 @@ final class Aggregator {
 			return;
 		}
 
-		$table = $wpdb->prefix . 'va_post_referrer_stats';
+		$table = Sites::table( 'post_referrer_stats' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe, uncacheable
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
 			return;
@@ -1648,7 +1712,7 @@ final class Aggregator {
 			return;
 		}
 
-		$table = $wpdb->prefix . 'va_device_stats';
+		$table = Sites::table( 'device_stats' );
 
 		foreach ( $this->device_rollup as $date => $by_key ) {
 			foreach ( $by_key as $bucket ) {

@@ -105,7 +105,7 @@ final class Drivers {
 	 */
 	private function get_movers( string $start, string $end, int $limit, ?Filters $filters = null ): array {
 		$frag  = $filters ? $filters->cache_fragment() : 'none';
-		$key   = self::CACHE_GROUP . 'movers_' . md5( $start . '|' . $end . '|' . $limit . '|' . $frag );
+		$key   = self::CACHE_GROUP . 'movers_' . md5( Sites::current() . '|' . $start . '|' . $end . '|' . $limit . '|' . $frag );
 		$hit   = get_transient( $key );
 		if ( is_array( $hit ) ) {
 			return $hit;
@@ -177,8 +177,8 @@ final class Drivers {
 	private function page_movers( string $cur_start, string $cur_end, string $prv_start, string $prv_end, int $depth, float $weight = 1.0 ): array {
 		global $wpdb;
 
-		$stats = $wpdb->prefix . 'va_post_stats';
-		$paths = $wpdb->prefix . 'va_paths';
+		$stats = Sites::table( 'post_stats' );
+		$paths = Sites::table( 'paths' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached by the caller
 		$rows = $wpdb->get_results(
@@ -237,8 +237,8 @@ final class Drivers {
 	private function referrer_movers( string $cur_start, string $cur_end, string $prv_start, string $prv_end, int $depth, ?Filters $filters = null, float $weight = 1.0 ): array {
 		global $wpdb;
 
-		$stats = $wpdb->prefix . 'va_referrer_stats';
-		$urls  = $wpdb->prefix . 'va_referrer_urls';
+		$stats = Sites::table( 'referrer_stats' );
+		$urls  = Sites::table( 'referrer_urls' );
 
 		$where = '';
 		$args  = [ $cur_start, $cur_end, $prv_start, $prv_end, $weight, $prv_start, $cur_end ];
@@ -456,7 +456,7 @@ final class Drivers {
 	 */
 	private function check_tracking_stopped(): string {
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_site_stats';
+		$table = Sites::table( 'site_stats' );
 
 		$today     = vireo_bucket_date();
 		$yesterday = gmdate( 'Y-m-d', strtotime( '-1 day', strtotime( $today ) ) );
@@ -496,7 +496,7 @@ final class Drivers {
 		}
 
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_geo_stats';
+		$table = Sites::table( 'geo_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- cached by caller
 		$resolved = (int) $wpdb->get_var(
@@ -517,7 +517,7 @@ final class Drivers {
 
 	private function check_404_spike( string $start, string $end ): string {
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_404_stats';
+		$table = Sites::table( '404_stats' );
 
 		[ $ps, $pe ] = Dashboard::compare_range( $start, $end );
 

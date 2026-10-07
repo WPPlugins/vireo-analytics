@@ -25,7 +25,7 @@ namespace VireoAnalytics {
 		 */
 		public static function top_events( string $start, string $end, int $limit = 10 ): array {
 			global $wpdb;
-			$table = $wpdb->prefix . 'va_event_stats';
+			$table = Sites::table( 'event_stats' );
 
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator output, callers transient-cache
 			$rows = $wpdb->get_results(
@@ -65,7 +65,7 @@ namespace VireoAnalytics {
 		 */
 		public static function events_by_value( string $start, string $end, string $name, int $limit = 10 ): array {
 			global $wpdb;
-			$table = $wpdb->prefix . 'va_event_stats';
+			$table = Sites::table( 'event_stats' );
 
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- aggregator output, callers transient-cache
 			$rows = $wpdb->get_results(

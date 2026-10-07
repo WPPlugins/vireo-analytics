@@ -141,7 +141,7 @@ final class Post_Detail {
 		}
 
 		global $wpdb;
-		$stats = $wpdb->prefix . 'va_post_stats';
+		$stats = Sites::table( 'post_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
 		$totals = $wpdb->get_row(
@@ -197,7 +197,7 @@ final class Post_Detail {
 		}
 
 		global $wpdb;
-		$stats = $wpdb->prefix . 'va_post_stats';
+		$stats = Sites::table( 'post_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
 		$row = $wpdb->get_row(
@@ -236,7 +236,7 @@ final class Post_Detail {
 		}
 
 		global $wpdb;
-		$stats = $wpdb->prefix . 'va_post_stats';
+		$stats = Sites::table( 'post_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
 		$rows = $wpdb->get_results(
@@ -300,8 +300,8 @@ final class Post_Detail {
 		}
 
 		global $wpdb;
-		$stats = $wpdb->prefix . 'va_post_referrer_stats';
-		$urls  = $wpdb->prefix . 'va_referrer_urls';
+		$stats = Sites::table( 'post_referrer_stats' );
+		$urls  = Sites::table( 'referrer_urls' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $stats ) ) !== $stats ) {
@@ -352,7 +352,7 @@ final class Post_Detail {
 	 */
 	public function get_referrer_tracking_info( int $post_id ): array {
 		global $wpdb;
-		$stats = $wpdb->prefix . 'va_post_referrer_stats';
+		$stats = Sites::table( 'post_referrer_stats' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $stats ) ) !== $stats ) {
 			return [ 'has_data' => false, 'first_seen' => null ];

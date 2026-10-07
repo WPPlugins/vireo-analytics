@@ -101,7 +101,7 @@ final class Admin_Bar {
 		}
 
 		global $wpdb;
-		$table = $wpdb->prefix . 'va_site_stats';
+		$table = Sites::table( 'site_stats' );
 		$today = vireo_bucket_date();
 		$start = gmdate( 'Y-m-d', strtotime( '-13 days', strtotime( $today ) ) );
 

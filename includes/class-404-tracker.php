@@ -22,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class NotFound_Tracker {
 
-	public const TABLE = 'va_404_stats';
+	public const TABLE = '404_stats';
 
 	private static ?self $instance = null;
 
@@ -36,8 +36,7 @@ final class NotFound_Tracker {
 	private function __construct() {}
 
 	public static function table_name(): string {
-		global $wpdb;
-		return $wpdb->prefix . self::TABLE;
+		return Sites::table( self::TABLE );
 	}
 
 	// ---------------------------------------------------------------------
@@ -57,7 +56,7 @@ final class NotFound_Tracker {
 		// definitions of the same table that disagree will fight each other on
 		// every upgrade.
 		dbDelta(
-			"CREATE TABLE {$wpdb->prefix}" . self::TABLE . " (
+			'CREATE TABLE ' . self::table_name() . " (
 				date date NOT NULL,
 				entry_hash char(32) NOT NULL DEFAULT '',
 				path varchar(255) NOT NULL DEFAULT '',
@@ -76,7 +75,7 @@ final class NotFound_Tracker {
 		global $wpdb;
 		// Table name composed from wpdb prefix + class constant; no injection surface.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.SchemaChange -- explicit schema teardown
-		$wpdb->query( 'DROP TABLE IF EXISTS ' . $wpdb->prefix . self::TABLE );
+		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', self::table_name() ) );
 	}
 
 	public static function boot(): void {

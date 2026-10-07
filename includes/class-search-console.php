@@ -23,8 +23,8 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Search_Console {
 
-	public const TABLE      = 'va_gsc_stats';
-	public const PAGE_TABLE = 'va_gsc_pages';
+	public const TABLE      = 'gsc_stats';
+	public const PAGE_TABLE = 'gsc_pages';
 	public const SCOPE      = 'https://www.googleapis.com/auth/webmasters.readonly';
 	public const CRON_HOOK  = 'vireo_gsc_sync';
 
@@ -85,8 +85,7 @@ final class Search_Console {
 	}
 
 	public static function table_name(): string {
-		global $wpdb;
-		return $wpdb->prefix . self::TABLE;
+		return Sites::table( self::TABLE );
 	}
 
 	/**
@@ -536,8 +535,7 @@ final class Search_Console {
 	}
 
 	public static function page_table_name(): string {
-		global $wpdb;
-		return $wpdb->prefix . self::PAGE_TABLE;
+		return Sites::table( self::PAGE_TABLE );
 	}
 
 	/**

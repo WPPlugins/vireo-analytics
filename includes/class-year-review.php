@@ -430,7 +430,7 @@ final class Year_Review {
 		}
 
 		global $wpdb;
-		$site_table = $wpdb->prefix . 'va_site_stats';
+		$site_table = Sites::table( 'site_stats' );
 
 		$last_day    = min( sprintf( '%04d-12-31', $year ), $today );
 		$prior_start = self::comparison_window( $year, $last_day )[0];
@@ -558,7 +558,7 @@ final class Year_Review {
 		$found = (array) $wpdb->get_col(
 			$wpdb->prepare(
 				'SELECT DISTINCT LEFT(date, 4) FROM %i WHERE pageviews > 0 OR visitors > 0',
-				$wpdb->prefix . 'va_site_stats'
+				Sites::table( 'site_stats' )
 			)
 		);
 
@@ -596,7 +596,7 @@ final class Year_Review {
 			ORDER BY pageviews DESC
 			LIMIT %d";
 		$args = array_merge(
-			[ $wpdb->prefix . 'va_post_stats', $wpdb->posts, $start, $end, $year . '-01-01 00:00:00', $year . '-12-31 23:59:59' ],
+			[ Sites::table( 'post_stats' ), $wpdb->posts, $start, $end, $year . '-01-01 00:00:00', $year . '-12-31 23:59:59' ],
 			$types,
 			[ $limit ]
 		);
@@ -646,7 +646,7 @@ final class Year_Review {
 		$has = $wpdb->get_var(
 			$wpdb->prepare(
 				'SELECT 1 FROM %i WHERE date BETWEEN %s AND %s AND pageviews > 0 LIMIT 1',
-				$wpdb->prefix . 'va_site_stats',
+				Sites::table( 'site_stats' ),
 				$year . '-01-01',
 				$year . '-12-31'
 			)

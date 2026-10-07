@@ -20,22 +20,22 @@ final class Retention {
 
 	public const CRON_HOOK = 'vireo_purge_old_data';
 
-	/** Tables that get purged by retention_days. Date column always `date`. */
+	/** Tables that get purged by retention_days. Date column always `date`. Short names, see Sites::table(). */
 	private const DAILY_TABLES = [
-		'va_site_stats',
-		'va_post_stats',
-		'va_referrer_stats',
-		'va_post_referrer_stats',
-		'va_geo_stats',
-		'va_device_stats',
-		'va_404_stats',
-		'va_event_stats',
-		'va_bot_stats',
+		'site_stats',
+		'post_stats',
+		'referrer_stats',
+		'post_referrer_stats',
+		'geo_stats',
+		'device_stats',
+		'404_stats',
+		'event_stats',
+		'bot_stats',
 		// Search Console rows were never pruned. The sync only rewrites the
 		// window it fetches, so every older day stayed forever, and the
 		// per-page table multiplies that by the number of pages a search hit.
-		'va_gsc_stats',
-		'va_gsc_pages',
+		'gsc_stats',
+		'gsc_pages',
 	];
 
 	/**
@@ -76,9 +76,39 @@ final class Retention {
 	 * when some tables haven't been installed yet (we probe each one).
 	 */
 	public function run(): void {
-		global $wpdb;
 		$settings = vireo_get_settings();
 		$days     = (int) ( $settings['retention_days'] ?? 730 );
+
+		// The main site first, then each connected site in its own context, so
+		// one retention setting reaches every copy of the tables.
+		$this->purge_site( $days );
+		foreach ( self::site_ids() as $site_id ) {
+			Sites::switch_to( $site_id );
+			try {
+				$this->purge_site( $days );
+			} finally {
+				Sites::restore();
+			}
+		}
+
+		update_option( 'vireo_retention_last_run', time(), false );
+	}
+
+	/**
+	 * Every connected site's id. Separate so a test can run the loop without
+	 * the option machinery.
+	 *
+	 * @return array<int,int>
+	 */
+	public static function site_ids(): array {
+		return array_keys( Sites::all() );
+	}
+
+	/**
+	 * Purge the site in context.
+	 */
+	private function purge_site( int $days ): void {
+		global $wpdb;
 
 		// Dedupe state is working memory, not analytics history, so it expires on
 		// its own short clock. This runs before the "never purge" check below:
@@ -95,7 +125,11 @@ final class Retention {
 		$cutoff = gmdate( 'Y-m-d', time() - ( $days * DAY_IN_SECONDS ) );
 
 		foreach ( self::DAILY_TABLES as $slug ) {
-			$table = $wpdb->prefix . $slug;
+			// Shared tables belong to the main site and were purged in its pass.
+			if ( Sites::is_connected() && ! in_array( $slug, Sites::PER_SITE, true ) ) {
+				continue;
+			}
+			$table = Sites::table( $slug );
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
 			if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
 				continue;
@@ -103,8 +137,6 @@ final class Retention {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- destructive write; no caching applies
 			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE date < %s', $table, $cutoff ) );
 		}
-
-		update_option( 'vireo_retention_last_run', time(), false );
 	}
 
 	/**
@@ -117,8 +149,8 @@ final class Retention {
 
 		// va_visitor_load holds per-visitor daily counts for the cap and ages out
 		// on the same schedule.
-		foreach ( [ 'va_visitor_seen', 'va_visitor_load' ] as $name ) {
-			$table = $wpdb->prefix . $name;
+		foreach ( [ 'visitor_seen', 'visitor_load' ] as $name ) {
+			$table = Sites::table( $name );
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
 			if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
 				continue;

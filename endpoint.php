@@ -83,6 +83,7 @@ require_once __DIR__ . '/includes/va-tz.php';
 require_once __DIR__ . '/includes/va-goals-match.php';
 require_once __DIR__ . '/includes/class-bot-filter.php';
 require_once __DIR__ . '/includes/class-headless.php';
+require_once __DIR__ . '/includes/class-sites.php';
 require_once __DIR__ . '/includes/class-salt-manager.php';
 require_once __DIR__ . '/includes/class-collector.php';
 require_once __DIR__ . '/includes/class-geo-lookup.php';

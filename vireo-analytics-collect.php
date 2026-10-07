@@ -18,21 +18,40 @@ if ( ! function_exists( 'vireo_collect_request' ) ) :
  * Main entry point. Bound to the admin-ajax action by vireo-analytics.php.
  */
 function vireo_collect_request(): void {
-	// Where did this come from? A beacon from the site's own pages carries no
-	// Origin header, or one naming this host, and is handled as it always was.
-	// One from the configured headless front end gets CORS headers and its
-	// origin travels with the hit. Any other origin is refused: a stranger's
-	// page has no business recording pageviews here.
-	$vireo_request = \VireoAnalytics\Headless::classify_request(
-		$_SERVER,
-		\VireoAnalytics\Headless::allowed_origins(),
-		\VireoAnalytics\Headless::own_hosts( $_SERVER )
-	);
-	if ( 'refused' === $vireo_request['kind'] ) {
-		vireo_respond( 403 );
-		return;
+	// A beacon naming a connected site. The key has to be one we issued and
+	// the request Origin has to be that site's registered address; either
+	// failing is a 403, like a stranger's origin below. From here on, every
+	// table name and the buffer directory resolve to that site, which is how
+	// its visits stay out of this site's numbers and vice versa.
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.NonceVerification.Recommended -- public tracker beacon, see below.
+	$vireo_site_key = isset( $_POST['site'] ) ? (string) $_POST['site'] : ( isset( $_GET['site'] ) ? (string) $_GET['site'] : '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared against a hex key by a strict regex, never stored
+	$vireo_site_key = strtolower( trim( (string) preg_replace( '/[^A-Za-z0-9]/', '', $vireo_site_key ) ) );
+	$vireo_site     = null;
+	if ( '' !== $vireo_site_key ) {
+		$vireo_site = \VireoAnalytics\Sites::find_by_key( $vireo_site_key );
+		if ( null === $vireo_site || ! \VireoAnalytics\Sites::request_matches( $_SERVER, $vireo_site ) ) {
+			vireo_respond( 403 );
+			return;
+		}
+		\VireoAnalytics\Sites::switch_to( (int) $vireo_site['id'] );
+		\VireoAnalytics\Headless::set_response_origin( (string) $vireo_site['origin'] );
+	} else {
+		// Where did this come from? A beacon from the site's own pages carries no
+		// Origin header, or one naming this host, and is handled as it always was.
+		// One from the configured headless front end gets CORS headers and its
+		// origin travels with the hit. Any other origin is refused: a stranger's
+		// page has no business recording pageviews here.
+		$vireo_request = \VireoAnalytics\Headless::classify_request(
+			$_SERVER,
+			\VireoAnalytics\Headless::allowed_origins(),
+			\VireoAnalytics\Headless::own_hosts( $_SERVER )
+		);
+		if ( 'refused' === $vireo_request['kind'] ) {
+			vireo_respond( 403 );
+			return;
+		}
+		\VireoAnalytics\Headless::set_response_origin( $vireo_request['origin'] );
 	}
-	\VireoAnalytics\Headless::set_response_origin( $vireo_request['origin'] );
 
 	// CORS preflight. The beacon is a form-encoded POST and never triggers
 	// one, but a front end that adds a header will, and an unanswered
@@ -146,6 +165,18 @@ function vireo_collect_request(): void {
 	// twice, and did it only for the minority of agents that render at all.
 	$bot_category = \VireoAnalytics\Bot_Filter::classify( $ua, $_SERVER );
 	if ( '' !== $bot_category ) {
+		// A connected site has no page request on this server to count the
+		// crawler on, so the beacon is the only place it can be seen at all.
+		// Only the ones that run scripts get this far, which the dashboard's
+		// wording for connected sites allows for.
+		if ( null !== $vireo_site ) {
+			\VireoAnalytics\Collector::append_bot(
+				[
+					'ts'       => time(),
+					'category' => $bot_category,
+				]
+			);
+		}
 		if ( ! empty( $params['nojs'] ) ) {
 			vireo_respond_pixel();
 			return;
@@ -172,7 +203,7 @@ function vireo_collect_request(): void {
 	}
 
 	if ( 'event' === $kind ) {
-		vireo_collect_event( $params, $ua, $ip );
+		vireo_collect_event( $params, $ua, $ip, null !== $vireo_site );
 		return;
 	}
 
@@ -199,7 +230,9 @@ function vireo_collect_request(): void {
 		return;
 	}
 
-	$post_id  = isset( $params['post_id'] ) ? (int) $params['post_id'] : 0;
+	// A connected site's pages are not posts here; the aggregator drops the
+	// id again regardless.
+	$post_id  = isset( $params['post_id'] ) && null === $vireo_site ? (int) $params['post_id'] : 0;
 	$referrer = isset( $params['referrer'] )
 		? (string) filter_var( trim( (string) $params['referrer'] ), FILTER_VALIDATE_URL )
 		: '';
@@ -235,8 +268,11 @@ function vireo_collect_request(): void {
 	);
 
 	// Goal matching (Pro). Rules file is written by the admin; if it doesn't
-	// exist or is empty the branch is a single isset check per request.
-	vireo_match_goals( [ 'kind' => 'page', 'ts' => time(), 'visitor_hash' => $visitor_hash, 'path' => $path ] );
+	// exist or is empty the branch is a single isset check per request. Goals
+	// are this site's, so a connected site's pages never match them.
+	if ( null === $vireo_site ) {
+		vireo_match_goals( [ 'kind' => 'page', 'ts' => time(), 'visitor_hash' => $visitor_hash, 'path' => $path ] );
+	}
 
 	// The no-JS fallback arrives as an <img>, so answer it with a real image
 	// rather than an empty 204.
@@ -253,7 +289,7 @@ function vireo_collect_request(): void {
  *
  * @param array<string, mixed> $params
  */
-function vireo_collect_event( array $params, string $ua, string $ip ): void {
+function vireo_collect_event( array $params, string $ua, string $ip, bool $connected = false ): void {
 	$raw_name = (string) ( $params['name'] ?? '' );
 	// Sanitize to a-z0-9_- (case-folded) — same constraint as sanitize_key().
 	$name = strtolower( (string) preg_replace( '/[^a-z0-9_\-]/i', '', $raw_name ) );
@@ -279,7 +315,9 @@ function vireo_collect_event( array $params, string $ua, string $ip ): void {
 		]
 	);
 
-	vireo_match_goals( [ 'kind' => 'event', 'ts' => time(), 'visitor_hash' => $visitor_hash, 'name' => $name ] );
+	if ( ! $connected ) {
+		vireo_match_goals( [ 'kind' => 'event', 'ts' => time(), 'visitor_hash' => $visitor_hash, 'name' => $name ] );
+	}
 
 	vireo_respond( $ok ? 204 : 500 );
 }

@@ -327,3 +327,36 @@
 	font-size: 12.5px;
 	color: #64748b;
 }
+
+/* Connected sites: one block per site, the removal step folded away. */
+.va-settings .va-connected-site {
+	margin: 0 0 20px;
+	padding: 14px 16px;
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	background: #fff;
+}
+.va-settings .va-connected-site-name {
+	margin: 0 0 8px;
+	font-size: 14px;
+}
+.va-settings .va-connected-site-name code {
+	font-weight: 400;
+	margin-left: 6px;
+}
+.va-settings .va-connected-site-remove {
+	margin-top: 10px;
+}
+.va-settings .va-connected-site-confirm {
+	margin-top: 8px;
+	padding: 12px 14px;
+	border: 1px solid #fecaca;
+	border-radius: 6px;
+	background: #fef2f2;
+}
+.va-settings .va-connected-site-confirm p {
+	margin: 0 0 8px;
+}
+.va-settings .va-connected-site-confirm .button-link {
+	margin-left: 8px;
+}

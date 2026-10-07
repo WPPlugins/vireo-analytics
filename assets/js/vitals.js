@@ -13,13 +13,24 @@
  * One beacon per visit, sent when the page goes away, because none of these
  * values are final until then: LCP can be superseded, CLS accumulates, and the
  * worst interaction may be the last one.
+ *
+ * On a connected site there is no inline config from WordPress, so the script
+ * tag carries `data-endpoint` and `data-site` instead, the same way the
+ * tracker's does, and the path is read from location when the beacon goes.
  */
 ( function () {
 	if ( typeof PerformanceObserver === 'undefined' ) {
 		return;
 	}
 
-	var cfg = window.vireoVitals;
+	var cfg = window.vireoVitals || null;
+	var script = document.currentScript || null;
+	if ( ! cfg && script && script.getAttribute( 'data-endpoint' ) && script.getAttribute( 'data-site' ) ) {
+		cfg = {
+			url: script.getAttribute( 'data-endpoint' ),
+			site: script.getAttribute( 'data-site' )
+		};
+	}
 	if ( ! cfg || ! cfg.url ) {
 		return;
 	}
@@ -145,7 +156,10 @@
 		var b = new URLSearchParams();
 		b.set( 'action', 'vireo_collect' );
 		b.set( 'kind', 'vitals' );
-		b.set( 'path', cfg.path );
+		b.set( 'path', cfg.path || location.pathname || '/' );
+		if ( cfg.site ) {
+			b.set( 'site', cfg.site );
+		}
 		b.set( 'lcp', String( Math.round( lcp ) ) );
 		// Sent as thousandths so it survives as an integer.
 		b.set( 'cls', String( Math.round( cls * 1000 ) ) );

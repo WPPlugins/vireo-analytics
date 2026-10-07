@@ -25,6 +25,10 @@
  * the post ID, when the page knows it, from `<meta name="vireo:post-id">`.
  * Client-side navigations count once each: `astro:page-load` after an Astro
  * view transition, and with `data-spa="history"` a pushState or popstate.
+ *
+ * A connected site (its own numbers, no post matching) uses the same tag with
+ * `data-site` carrying the key WordPress issued for it; every beacon then
+ * carries it as `site`. The endpoint only accepts it from that site's origin.
  */
 ( function () {
 	'use strict';
@@ -38,6 +42,9 @@
 		};
 		if ( script.getAttribute( 'data-post-id' ) ) {
 			cfg.postId = script.getAttribute( 'data-post-id' );
+		}
+		if ( script.getAttribute( 'data-site' ) ) {
+			cfg.site = script.getAttribute( 'data-site' );
 		}
 	}
 	if ( ! cfg || ! cfg.url ) {
@@ -196,8 +203,11 @@
 		b.set( 'action', 'vireo_collect' );
 		b.set( 'kind', 'pageview' );
 		b.set( 'path', path );
-		if ( postId ) {
+		if ( postId && ! cfg.site ) {
 			b.set( 'post_id', postId );
+		}
+		if ( cfg.site ) {
+			b.set( 'site', cfg.site );
 		}
 		b.set( 'referrer', currentReferrer( navigated ) );
 		send( b.toString() );
@@ -231,6 +241,9 @@
 		b.set( 'name', String( name ) );
 		if ( value !== undefined && value !== null ) {
 			b.set( 'value', String( value ) );
+		}
+		if ( cfg.site ) {
+			b.set( 'site', cfg.site );
 		}
 		send( b.toString() );
 	}

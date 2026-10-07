@@ -26,7 +26,7 @@ final class Upserter {
 
 	public function __construct( string $table, string $column ) {
 		global $wpdb;
-		$this->full_table   = $wpdb->prefix . 'va_' . $table;
+		$this->full_table   = Sites::table( $table );
 		$this->value_column = $column;
 	}
 

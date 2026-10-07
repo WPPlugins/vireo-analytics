@@ -373,7 +373,7 @@ final class Dashboard_Widget {
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 
 		global $wpdb;
-		$t = $wpdb->prefix . 'va_site_stats';
+		$t = Sites::table( 'site_stats' );
 
 		$today    = vireo_bucket_date();
 		$yday     = gmdate( 'Y-m-d', strtotime( '-1 day', strtotime( $today ) ) );
@@ -434,14 +434,14 @@ final class Dashboard_Widget {
 		) );
 
 		// Top pages + referrers last 7 days.
-		$post_t    = $wpdb->prefix . 'va_post_stats';
-		$paths_t   = $wpdb->prefix . 'va_paths';
+		$post_t    = Sites::table( 'post_stats' );
+		$paths_t   = Sites::table( 'paths' );
 		$top_pages = $wpdb->get_results( $wpdb->prepare(
 			'SELECT p.path AS path, SUM(ps.pageviews) AS pageviews FROM %i ps JOIN %i p ON ps.path_id = p.id WHERE ps.date BETWEEN %s AND %s GROUP BY ps.path_id ORDER BY pageviews DESC LIMIT 5',
 			$post_t, $paths_t, $w_start, $today
 		) );
-		$ref_s         = $wpdb->prefix . 'va_referrer_stats';
-		$ref_u         = $wpdb->prefix . 'va_referrer_urls';
+		$ref_s         = Sites::table( 'referrer_stats' );
+		$ref_u         = Sites::table( 'referrer_urls' );
 		$top_referrers = $wpdb->get_results( $wpdb->prepare(
 			'SELECT r.url AS url, SUM(rs.pageviews) AS pageviews FROM %i rs JOIN %i r ON rs.url_id = r.id WHERE rs.date BETWEEN %s AND %s GROUP BY rs.url_id ORDER BY pageviews DESC LIMIT 5',
 			$ref_s, $ref_u, $w_start, $today

@@ -36,6 +36,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 						vireo_format_day( (string) $end, 'M j, Y' )
 					)
 				);
+				echo \VireoAnalytics\Dashboard::site_subtitle(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside
 				?>
 			</div>
 		</header>
@@ -113,7 +114,8 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 						$title   = \VireoAnalytics\Dashboard::page_label( $title, $path );
 
 						$count     = (int) $row['pageviews'];
-						$stats_url = $post_id > 0
+						// A connected site's pages are paths, never posts here.
+						$stats_url = $post_id > 0 && ! \VireoAnalytics\Sites::is_connected()
 							? add_query_arg(
 								[ 'page' => 'vireo-analytics', 'view' => 'post', 'post_id' => $post_id, '_vrn' => \VireoAnalytics\Dashboard::view_nonce() ],
 								admin_url( 'admin.php' )

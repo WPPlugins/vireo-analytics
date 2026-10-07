@@ -25,13 +25,19 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Collector {
 
+	/** Bytes under the data tree, measured once per request. See dir_bytes(). */
+	private static ?int $dir_bytes = null;
+
 	/**
 	 * Resolve the buffer directory (under wp-content/uploads). Shares the
 	 * data dir with the aggregator buffer files; buffer files are
 	 * disambiguated by the `buffer-` filename prefix.
 	 */
 	public static function upload_dir(): string {
-		return vireo_data_dir();
+		// The main data directory, or the site-{ID} directory inside it when a
+		// connected site is in context. One directory per site is what keeps
+		// one site's visits from ever reaching another site's tables.
+		return Sites::data_dir();
 	}
 
 	/**
@@ -110,28 +116,40 @@ final class Collector {
 	}
 
 	/**
-	 * Bytes currently held by everything in the buffer directory.
+	 * Bytes currently held by every buffer file under the data directory: the
+	 * main site's and every connected site's `site-{ID}` directory together.
 	 *
 	 * The per-file cap alone does not bound disk use: each new live buffer
 	 * carries its own allowance, and snapshots and parked `.failed` files sit
-	 * alongside them. Measured once per request.
+	 * alongside them. One total for the whole tree, so adding sites does not
+	 * multiply the ceiling. Measured once per request.
 	 */
 	public static function dir_bytes(): int {
-		static $cached = null;
-		if ( null !== $cached ) {
-			return $cached;
+		if ( null !== self::$dir_bytes ) {
+			return self::$dir_bytes;
 		}
 
-		$dir = self::upload_dir();
-		if ( ! is_dir( $dir ) ) {
-			$cached = 0;
-			return $cached;
+		$base = Sites::data_dir( Sites::MAIN );
+		if ( '' === $base || ! is_dir( $base ) ) {
+			self::$dir_bytes = 0;
+			return 0;
 		}
 
-		$filenames = scandir( $dir );
+		$total = self::buffer_bytes_in( $base );
+		foreach ( (array) scandir( $base ) as $entry ) {
+			if ( 1 === preg_match( '/^site-\d+$/', (string) $entry ) ) {
+				$total += self::buffer_bytes_in( $base . '/' . $entry );
+			}
+		}
+
+		self::$dir_bytes = $total;
+		return $total;
+	}
+
+	private static function buffer_bytes_in( string $dir ): int {
+		$filenames = is_dir( $dir ) ? scandir( $dir ) : false;
 		if ( ! is_array( $filenames ) ) {
-			$cached = 0;
-			return $cached;
+			return 0;
 		}
 
 		$total = 0;
@@ -141,13 +159,12 @@ final class Collector {
 			}
 			$total += (int) @filesize( "{$dir}/{$filename}" ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged -- a file removed mid-scan counts as zero
 		}
-
-		$cached = $total;
-		return $cached;
+		return $total;
 	}
 
 	/**
-	 * Ceiling for everything the buffer directory holds, in bytes.
+	 * Ceiling for everything the data directory tree holds, in bytes, across
+	 * the main site and every connected site.
 	 *
 	 * Reached only when the aggregator has stopped draining, so the Site Health
 	 * backlog check is the thing that explains it.
@@ -426,6 +443,9 @@ final class Collector {
 			if ( ! wp_mkdir_p( $directory ) ) {
 				return false;
 			}
+			// Same guards as append_line(): a directory this creates can hold
+			// raw IPs and UAs a moment later.
+			Salt_Manager::harden_directory( $directory );
 		}
 
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable

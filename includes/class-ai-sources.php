@@ -86,8 +86,8 @@ final class AI_Sources {
 	public static function referrals( string $start, string $end ): array {
 		global $wpdb;
 
-		$stats = $wpdb->prefix . 'va_referrer_stats';
-		$urls  = $wpdb->prefix . 'va_referrer_urls';
+		$stats = Sites::table( 'referrer_stats' );
+		$urls  = Sites::table( 'referrer_urls' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- reporting read
 		$rows = $wpdb->get_results(
@@ -153,7 +153,7 @@ final class AI_Sources {
 	public static function crawl_requests( string $start, string $end ): int {
 		global $wpdb;
 
-		$table = $wpdb->prefix . 'va_bot_stats';
+		$table = Sites::table( 'bot_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- reporting read
 		return (int) $wpdb->get_var(

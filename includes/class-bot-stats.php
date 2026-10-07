@@ -17,7 +17,7 @@ final class Bot_Stats {
 	public static function summary( string $start, string $end ): array {
 		global $wpdb;
 
-		$table = $wpdb->prefix . 'va_bot_stats';
+		$table = Sites::table( 'bot_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- reporting read
 		$rows = $wpdb->get_results(
