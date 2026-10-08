@@ -148,10 +148,6 @@ final class Dashboard {
 		add_action( 'admin_menu', [ $this, 'register_menu' ], 5 );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_assets' ] );
 
-		// Bust the per-range transients whenever the aggregator flushes.
-		// Aggregator may or may not fire this yet — harmless if it doesn't.
-		add_action( 'vireo_after_flush', [ $this, 'invalidate_caches' ] );
-
 		add_action( 'wp_ajax_vireo_dismiss_bot_explainer', [ $this, 'ajax_dismiss_bot_explainer' ] );
 		add_action( 'wp_ajax_vireo_save_section_order', [ $this, 'ajax_save_section_order' ] );
 		add_action( 'wp_ajax_vireo_reset_section_order', [ $this, 'ajax_reset_section_order' ] );
@@ -1772,22 +1768,6 @@ final class Dashboard {
 		// dashboard would serve this site's cached numbers for half a minute.
 		array_unshift( $parts, 's' . Sites::current() );
 		return self::CACHE_GROUP . $kind . '_' . md5( implode( '|', array_map( 'strval', $parts ) ) );
-	}
-
-	/**
-	 * Called when the aggregator has finished flushing. Clear the whole
-	 * transient group so the next page render sees fresh numbers.
-	 *
-	 * We don't know every key — so we delete the currently-requested ones
-	 * (best effort) and let the rest expire via the 30s TTL. If object cache
-	 * is in use, transients with no hardcoded list are not bulk-deletable
-	 * without a custom implementation.
-	 */
-	public function invalidate_caches(): void {
-		// Cheap signal: bump a "generation" option that could be mixed into
-		// cache keys later. Kept as a no-op stub for now — the 30s TTL is
-		// already short enough that explicit invalidation is a nice-to-have.
-		update_option( 'vireo_dash_cache_gen', time(), false );
 	}
 
 	private static function days_between( string $start, string $end ): int {

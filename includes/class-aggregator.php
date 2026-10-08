@@ -184,7 +184,7 @@ final class Aggregator {
 		// table name a writer uses comes from Sites::table() and every buffer
 		// path from Collector::upload_dir(), both of which follow the context,
 		// so a site's records can only ever land in that site's tables.
-		$this->run_site();
+		$flushed = $this->run_site();
 
 		foreach ( self::site_ids() as $site_id ) {
 			Sites::switch_to( $site_id );
@@ -198,6 +198,12 @@ final class Aggregator {
 		// A site removed while a beacon was still writing can leave its
 		// directory behind, holding raw IPs that nothing would ever drain.
 		Sites::remove_orphan_dirs();
+
+		// Once per run and only for this site's own data: listeners such as the
+		// Pro spike detector read the main tables directly.
+		if ( $flushed ) {
+			do_action( 'vireo_after_flush' );
+		}
 	}
 
 	/**
@@ -213,7 +219,7 @@ final class Aggregator {
 	/**
 	 * Drain the buffers of the site in context.
 	 */
-	private function run_site(): void {
+	private function run_site(): bool {
 		// Anything a previous run left behind: a cron that died between taking a
 		// snapshot and writing it to the DB. Those hits are still on disk (with
 		// IP and UA in them), so replay them before doing anything else rather
@@ -226,7 +232,7 @@ final class Aggregator {
 		// allowance.
 		$live_buffers = Collector::live_buffers();
 		if ( empty( $live_buffers ) ) {
-			return;
+			return false;
 		}
 
 		$drained = 0;
@@ -265,6 +271,8 @@ final class Aggregator {
 		if ( $ok ) {
 			self::clear_stall();
 		}
+
+		return $ok;
 	}
 
 	/**

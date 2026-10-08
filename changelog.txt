@@ -2,6 +2,9 @@
 
 The full history of Vireo Analytics. The plugin's readme lists the most recent versions.
 
+= 0.10.2 =
+* Fixed: add-ons that wait for new data, such as the Pro spike alert, are now told when Vireo finishes writing it. They never were, so spike alerts never ran.
+
 = 0.10.1 =
 * Fixed: on sites using WP Rocket's JavaScript minification, the tracker could stay on an old copy after updates, so WP RSS Aggregator and Spotlight clicks were never counted.
 * Fixed: clicks on the padding of Spotlight's "View on Instagram" button weren't counted.
