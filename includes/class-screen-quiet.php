@@ -117,6 +117,12 @@ final class Screen_Quiet {
 			if ( 0 === strpos( $file, wp_normalize_path( VIREO_DIR ) ) ) {
 				return true;
 			}
+			// Pro is the other half of this interface. Its notices are ours
+			// too: stripping them hid its Freemius revenue set-up card on the
+			// Settings screen, the one place it renders.
+			if ( defined( 'VIREO_PRO_DIR' ) && 0 === strpos( $file, wp_normalize_path( VIREO_PRO_DIR ) ) ) {
+				return true;
+			}
 
 			// Core lives outside wp-content. Anything declared there is
 			// WordPress talking, not another plugin.

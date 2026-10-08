@@ -334,8 +334,12 @@ final class Geo_Lookup {
 		);
 	}
 
+	/**
+	 * Cache key for an address: a hash keyed with the site's secret, so the
+	 * cached rows cannot be turned back into addresses (see Salt_Manager).
+	 */
 	private static function hash_ip( string $ip ): string {
-		return md5( 'vireo_' . $ip );
+		return Salt_Manager::hash_ip( $ip );
 	}
 
 	/**

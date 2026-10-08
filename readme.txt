@@ -4,7 +4,7 @@ Tags: google-analytics-alternative, privacy-friendly, marketing-analytics, cooki
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.2
+Stable tag: 0.10.3
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -67,7 +67,7 @@ The free plugin is complete on its own. Vireo Pro is for sites that sell somethi
 * Shareable read-only dashboards for clients, with an expiry date and a password.
 * More connected sites, a live view, entry and exit pages, and a weekly email that explains what changed.
 
-Pro starts at $78 for the first year on one site, with a 30-day money-back guarantee. [See Vireo Pro and pricing](https://vireowp.com/pricing/).
+Pro starts at $60 for the first year on one site, with a 30-day money-back guarantee. [See Vireo Pro and pricing](https://vireowp.com/pricing/).
 
 = Privacy =
 
@@ -230,6 +230,10 @@ None of these paths send visitor data anywhere. Every one of them pulls data in.
 8. A Popular posts block built on your own, bot-filtered view counts.
 
 == Changelog ==
+
+= 0.10.3 =
+* Fixed: notices from Vireo Analytics Pro were hidden on Vireo's own screens along with other plugins' notices, so Pro's Freemius revenue set-up card never appeared on the Settings page.
+* Changed: the cache that remembers which country an address belongs to, and the fallback used to tell visitors apart, now key on a hash that cannot be reproduced without the site's own secret, instead of a plain MD5 of the address. The old cache rows are cleared on update and rebuild as visits arrive.
 
 = 0.10.2 =
 * Fixed: add-ons that wait for new data, such as the Pro spike alert, are now told when Vireo finishes writing it. They never were, so spike alerts never ran.

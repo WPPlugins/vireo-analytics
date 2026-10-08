@@ -210,6 +210,28 @@ final class Salt_Manager {
 	}
 
 	/**
+	 * A stable, keyed hash of an IP address on its own: the key for the
+	 * country-lookup cache (kept 30 days) and the fallback token for telling
+	 * visitors apart when no visitor hash exists.
+	 *
+	 * Keyed with the site's own auth salt rather than a fixed string: an
+	 * unkeyed md5 of an IPv4 address is reversible by trying all four billion
+	 * of them, so a copy of the table was a list of visitor addresses. With
+	 * the site's secret in the HMAC, the stored value says nothing about the
+	 * address to anyone without that secret. Daily salt rotation would break
+	 * the 30-day cache, which is why this uses the fixed site key, not the
+	 * rotating visitor salt.
+	 *
+	 * 32 hex characters, to fit the existing char(32) column.
+	 */
+	public static function hash_ip( string $ip ): string {
+		if ( '' === $ip ) {
+			return '';
+		}
+		return substr( hash_hmac( 'sha256', $ip, wp_salt( 'auth' ) ), 0, 32 );
+	}
+
+	/**
 	 * Drop silencing files into a directory so its contents can't be served
 	 * directly by the webserver. Safe to call repeatedly — only writes when
 	 * the guards are missing.

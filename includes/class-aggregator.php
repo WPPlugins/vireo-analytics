@@ -1283,16 +1283,14 @@ final class Aggregator {
 
 	/**
 	 * Pick a dedupe token, preferring the server-side visitor hash. Falls
-	 * back to a salted md5 of the IP. Returns '' if neither is available.
+	 * back to a hash of the IP keyed with the site's secret (see
+	 * Salt_Manager::hash_ip). Returns '' if neither is available.
 	 */
 	private function dedupe_token( string $visitor_hash, string $ip ): string {
 		if ( $visitor_hash !== '' ) {
 			return $visitor_hash;
 		}
-		if ( $ip !== '' ) {
-			return md5( 'vireo_' . $ip );
-		}
-		return '';
+		return Salt_Manager::hash_ip( $ip );
 	}
 
 	// -----------------------------------------------------------------------

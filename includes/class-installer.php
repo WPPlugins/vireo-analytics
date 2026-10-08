@@ -114,7 +114,29 @@ final class Installer {
 		if ( '' !== $current && version_compare( $current, '9', '<' ) && class_exists( Search_Console::class ) && Search_Console::configured() ) {
 			Search_Console::start_backfill( 90 );
 		}
+		// Schema 11 keys the country cache on a hash made with the site's
+		// secret instead of an unkeyed md5 of the address. The old rows would
+		// never be looked up again under the new key, and each one is a
+		// reversible fingerprint of an address, so drop them rather than let
+		// them sit out their 30 days.
+		if ( '' !== $current && version_compare( $current, '11', '<' ) ) {
+			self::purge_ip_cache();
+		}
 		update_option( 'vireo_db_version', $target, false );
+	}
+
+	/** Empty the country-lookup cache for the main site and every connected site. */
+	public static function purge_ip_cache(): void {
+		global $wpdb;
+		$site_ids = [ 0 ];
+		foreach ( Sites::all() as $site ) {
+			$site_ids[] = (int) $site['id'];
+		}
+		foreach ( $site_ids as $site_id ) {
+			$table = Sites::table( 'ip_cache', $site_id );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->query( "DELETE FROM {$table}" );
+		}
 	}
 
 	/**
