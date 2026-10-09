@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Vireo Analytics 0.3.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/vireo-analytics\n"
-"POT-Creation-Date: 2026-10-07T11:28:26+00:00\n"
+"POT-Creation-Date: 2026-10-08T23:51:29+00:00\n"
 "PO-Revision-Date: 2026-07-18T10:06:34+00:00\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: French <LL@li.org>\n"
@@ -18,8 +18,8 @@ msgstr ""
 
 #. Plugin Name of the plugin
 #: vireo-analytics.php includes/class-abilities.php:79
-#: includes/class-dashboard-widget.php:59 includes/class-dashboard.php:249
-#: includes/class-dashboard.php:250 includes/class-health.php:399
+#: includes/class-dashboard-widget.php:59 includes/class-dashboard.php:245
+#: includes/class-dashboard.php:246 includes/class-health.php:399
 msgid "Vireo Analytics"
 msgstr "Vireo Analytics"
 
@@ -530,8 +530,8 @@ msgstr ""
 "Objectifs de conversion avec nombre d'atteintes et valeur totale sur une "
 "plage de dates. Nécessite Vireo Analytics Pro."
 
-#: includes/class-abilities.php:381 includes/class-post-detail.php:54
-#: includes/class-rest-api.php:384
+#: includes/class-abilities.php:381 includes/class-pagespeed.php:218
+#: includes/class-post-detail.php:54 includes/class-rest-api.php:384
 msgid "Post not found."
 msgstr "Publication introuvable."
 
@@ -556,12 +556,12 @@ msgstr "Nombre maximal de lignes à renvoyer (1-100)."
 msgid "Pageviews today (Vireo Analytics)"
 msgstr "Pages vues aujourd'hui (Vireo Analytics)"
 
-#: includes/class-aggregator.php:460
+#: includes/class-aggregator.php:477
 msgid "Vireo Analytics is not recording."
 msgstr "Vireo Analytics n'enregistre pas."
 
 #. translators: 1: reason, 2: failure count, 3: human-readable duration
-#: includes/class-aggregator.php:464
+#: includes/class-aggregator.php:481
 #, php-format
 msgid ""
 "%1$s. %2$d attempts have failed over the last %3$s. Visits are still being "
@@ -571,7 +571,7 @@ msgstr ""
 "continuent d'être écrites sur le disque et seront comptabilisées une fois le"
 " problème résolu."
 
-#: includes/class-aggregator.php:465 includes/class-health.php:154
+#: includes/class-aggregator.php:482 includes/class-health.php:154
 msgid "Aggregation is failing"
 msgstr "L'agrégation échoue"
 
@@ -587,7 +587,8 @@ msgstr "Ajoutez une courte note pour accompagner la date."
 msgid "Could not save that note."
 msgstr "Impossible d'enregistrer cette note."
 
-#: includes/class-annotations.php:169 includes/class-settings.php:451
+#: includes/class-annotations.php:169 includes/class-pagespeed.php:228
+#: includes/class-settings.php:451
 msgid "That site is no longer connected."
 msgstr "Ce site n'est plus connecté."
 
@@ -661,7 +662,7 @@ msgstr[1] "%s commentaires"
 msgid "%s per 1,000 views"
 msgstr "%s pour 1 000 vues"
 
-#: includes/class-csv-export.php:40 includes/class-dashboard.php:174
+#: includes/class-csv-export.php:40 includes/class-dashboard.php:170
 #: includes/class-import-controller.php:548
 #: includes/class-import-controller.php:570
 #: includes/class-import-controller.php:597
@@ -670,7 +671,7 @@ msgstr "%s pour 1 000 vues"
 #: includes/class-import-controller.php:686
 #: includes/class-import-controller.php:703
 #: includes/class-import-controller.php:789
-#: includes/class-import-controller.php:893
+#: includes/class-import-controller.php:893 includes/class-pagespeed.php:713
 #: includes/class-search-console.php:898 includes/class-settings.php:316
 #: includes/class-settings.php:369 includes/class-settings.php:421
 #: includes/class-settings.php:442 includes/class-settings.php:487
@@ -731,8 +732,8 @@ msgstr "14 derniers jours"
 #: includes/class-dashboard-widget.php:116 templates/admin/import-koko.php:41
 #: templates/admin/network-page.php:101 templates/dashboard/chart.php:35
 #: templates/dashboard/chart.php:92 templates/dashboard/hero-stats.php:27
-#: templates/dashboard/post-detail.php:114
-#: templates/dashboard/referrer-detail.php:79
+#: templates/dashboard/post-detail.php:115
+#: templates/dashboard/referrer-detail.php:80
 #: templates/dashboard/year-review.php:131 assets/js/world-map.js:173
 msgid "Pageviews"
 msgstr "Pages vues"
@@ -740,8 +741,8 @@ msgstr "Pages vues"
 #: includes/class-dashboard-widget.php:117 templates/admin/import-koko.php:45
 #: templates/admin/network-page.php:100 templates/dashboard/chart.php:36
 #: templates/dashboard/chart.php:93 templates/dashboard/hero-stats.php:53
-#: templates/dashboard/post-detail.php:115
-#: templates/dashboard/referrer-detail.php:80
+#: templates/dashboard/post-detail.php:116
+#: templates/dashboard/referrer-detail.php:81
 #: templates/dashboard/year-review.php:143 assets/js/world-map.js:172
 msgid "Visitors"
 msgstr "Visiteurs"
@@ -774,7 +775,7 @@ msgstr "Voir le tableau de bord complet →"
 msgid "No data yet."
 msgstr "Aucune donnée pour l'instant."
 
-#: includes/class-dashboard-widget.php:191 includes/class-dashboard.php:1939
+#: includes/class-dashboard-widget.php:191 includes/class-dashboard.php:1937
 msgid "Home"
 msgstr "Accueil"
 
@@ -782,8 +783,8 @@ msgstr "Accueil"
 msgid "No traffic data yet."
 msgstr "Aucune donnée de trafic pour l'instant."
 
-#: includes/class-dashboard.php:71 includes/class-dashboard.php:260
-#: includes/class-dashboard.php:261
+#: includes/class-dashboard.php:71 includes/class-dashboard.php:256
+#: includes/class-dashboard.php:257
 msgid "Overview"
 msgstr "Vue d'ensemble"
 
@@ -799,109 +800,111 @@ msgstr "Vitesse des pages"
 msgid "Issues & campaigns"
 msgstr "Problèmes et campagnes"
 
-#: includes/class-dashboard.php:365 includes/class-import-controller.php:323
+#: includes/class-dashboard.php:361 includes/class-import-controller.php:323
 msgid "Starting…"
 msgstr "Démarrage…"
 
-#: includes/class-dashboard.php:366 includes/class-import-controller.php:324
+#: includes/class-dashboard.php:362 includes/class-import-controller.php:324
 msgid "Import complete."
 msgstr "Importation terminée."
 
-#: includes/class-dashboard.php:367 includes/class-import-controller.php:325
+#: includes/class-dashboard.php:363 includes/class-import-controller.php:325
 msgid "Something went wrong:"
 msgstr "Une erreur s'est produite :"
 
-#: includes/class-dashboard.php:368 includes/class-import-controller.php:326
+#: includes/class-dashboard.php:364 includes/class-import-controller.php:326
 msgid "Import cancelled."
 msgstr "Importation annulée."
 
-#: includes/class-dashboard.php:718
+#: includes/class-dashboard.php:732
 msgid "today"
 msgstr "aujourd'hui"
 
-#: includes/class-dashboard.php:719
+#: includes/class-dashboard.php:733
 msgid "yesterday"
 msgstr "hier"
 
-#: includes/class-dashboard.php:720
+#: includes/class-dashboard.php:734
 msgid "last 7 days"
 msgstr "7 derniers jours"
 
-#: includes/class-dashboard.php:721
+#: includes/class-dashboard.php:735
 msgid "last 14 days"
 msgstr "14 derniers jours"
 
-#: includes/class-dashboard.php:722
+#: includes/class-dashboard.php:736
 msgid "last 30 days"
 msgstr "30 derniers jours"
 
-#: includes/class-dashboard.php:723
+#: includes/class-dashboard.php:737
 msgid "last 90 days"
 msgstr "90 derniers jours"
 
-#: includes/class-dashboard.php:724
+#: includes/class-dashboard.php:738
 msgid "this month"
 msgstr "ce mois-ci"
 
-#: includes/class-dashboard.php:725
+#: includes/class-dashboard.php:739
 msgid "last month"
 msgstr "le mois dernier"
 
-#: includes/class-dashboard.php:726
+#: includes/class-dashboard.php:740
 msgid "year to date"
 msgstr "depuis le début de l'année"
 
 #. translators: %s: a date-range label such as "last 7 days" or "this month".
-#: includes/class-dashboard.php:731
+#: includes/class-dashboard.php:745
 #, php-format
 msgid "Traffic overview · %s"
 msgstr "Aperçu du trafic · %s"
 
 #. translators: 1: start date (short format), 2: end date (short format, with
 #. year).
-#: includes/class-dashboard.php:736
+#: includes/class-dashboard.php:750
 #, php-format
 msgid "Traffic overview · %1$s – %2$s"
 msgstr "Aperçu du trafic · %1$s – %2$s"
 
-#: includes/class-dashboard.php:1133
+#: includes/class-dashboard.php:1147
 msgid "(no path)"
 msgstr "(aucun chemin)"
 
-#: includes/class-dashboard.php:1688 includes/class-dashboard.php:1818
+#: includes/class-dashboard.php:1702 includes/class-dashboard.php:1816
 msgid "Unknown"
 msgstr "Inconnu"
 
-#: includes/class-dashboard.php:1812 templates/admin/dashboard-page.php:160
+#: includes/class-dashboard.php:1810 templates/admin/dashboard-page.php:158
+#: templates/dashboard/pagespeed.php:26
 msgid "Desktop"
 msgstr "Ordinateur"
 
-#: includes/class-dashboard.php:1814 templates/admin/dashboard-page.php:159
+#: includes/class-dashboard.php:1812 templates/admin/dashboard-page.php:157
+#: templates/dashboard/pagespeed.php:25
 msgid "Mobile"
 msgstr "Mobile"
 
-#: includes/class-dashboard.php:1816 templates/admin/dashboard-page.php:161
+#: includes/class-dashboard.php:1814 templates/admin/dashboard-page.php:159
 msgid "Tablet"
 msgstr "Tablette"
 
 #. translators: %s: signed change in visitors
-#: includes/class-dashboard.php:1837
+#: includes/class-dashboard.php:1835
 #, php-format
 msgid "%s visitor vs the prior period"
 msgid_plural "%s visitors vs the prior period"
 msgstr[0] "%s visiteur par rapport à la période précédente"
 msgstr[1] "%s visiteurs par rapport à la période précédente"
 
-#: includes/class-dashboard.php:1871
+#: includes/class-dashboard.php:1869
 msgid "No prior-period data"
 msgstr "Aucune donnée sur la période précédente"
 
-#: includes/class-dashboard.php:1871
+#: includes/class-dashboard.php:1869
 msgid "new"
 msgstr "nouveau"
 
 #. translators: 1: signed change, 2: prior-period value
-#: includes/class-dashboard.php:1886
+#: includes/class-dashboard.php:1884
 #, php-format
 msgid "%1$s vs %2$s in the prior period"
 msgstr "%1$s contre %2$s sur la période précédente"
@@ -1373,7 +1376,7 @@ msgstr "Importer depuis Plausible Analytics"
 #: includes/class-import-controller.php:252
 #: templates/admin/import-generic.php:25
 #: templates/admin/import-onboarding.php:62
-#: templates/admin/settings-page.php:864
+#: templates/admin/settings-page.php:946
 #, php-format
 msgid "Import from %s"
 msgstr "Importer depuis %s"
@@ -1576,6 +1579,151 @@ msgstr "Source n° %d"
 #: includes/class-network.php:166 includes/class-settings.php:161
 msgid "You do not have permission to access this page."
 msgstr "Vous n'avez pas l'autorisation d'accéder à cette page."
+
+#: includes/class-pagespeed.php:97 templates/admin/settings-page.php:811
+msgid ""
+"That does not look like a Google API key. It is a single line of letters, "
+"numbers, dashes and underscores, usually starting with AIza."
+msgstr ""
+"Cela ne ressemble pas à une clé d'API Google. Il s'agit d'une seule ligne de"
+" lettres, de chiffres, de tirets et de tirets bas, commençant généralement "
+"par AIza."
+
+#: includes/class-pagespeed.php:167 includes/class-pagespeed.php:235
+msgid "That is not a page address PageSpeed can test."
+msgstr "Cette adresse de page ne peut pas être testée par PageSpeed."
+
+#: includes/class-pagespeed.php:171
+msgid "Only pages on this site can be tested."
+msgstr "Seules les pages de ce site peuvent être testées."
+
+#: includes/class-pagespeed.php:221
+msgid ""
+"PageSpeed can only test pages anyone can open. Publish this post first."
+msgstr ""
+"PageSpeed ne peut tester que les pages accessibles à tous. Publiez d'abord "
+"cet article."
+
+#: includes/class-pagespeed.php:300
+msgid ""
+"PageSpeed tests need a Google API key. An administrator can add one under "
+"Settings, Search Console & API."
+msgstr ""
+"Les tests PageSpeed nécessitent une clé d'API Google. Un administrateur peut"
+" en ajouter une dans Réglages, Search Console et API."
+
+#: includes/class-pagespeed.php:307
+msgid ""
+"A test of this page is already running. Its result shows here when it "
+"finishes."
+msgstr ""
+"Un test de cette page est déjà en cours. Son résultat s'affichera ici une "
+"fois terminé."
+
+#: includes/class-pagespeed.php:359
+msgid ""
+"Google did not answer within a minute. Slow pages can take that long. Try "
+"again."
+msgstr ""
+"Google n'a pas répondu dans la minute. Les pages lentes peuvent prendre "
+"autant de temps. Veuillez réessayer."
+
+#. translators: %s: the network error, in English, from the server
+#: includes/class-pagespeed.php:366
+#, php-format
+msgid "Could not reach Google: %s"
+msgstr "Impossible de joindre Google : %s"
+
+#: includes/class-pagespeed.php:373
+msgid ""
+"PageSpeed runs on Google's servers, which cannot reach a site that is only "
+"on your computer or private network."
+msgstr ""
+"PageSpeed s'exécute sur les serveurs de Google, qui ne peuvent pas accéder à"
+" un site hébergé uniquement sur votre ordinateur ou sur un réseau privé."
+
+#: includes/class-pagespeed.php:404
+msgid ""
+"Google's limit for PageSpeed tests on this API key is used up for now. Try "
+"again later, or raise the quota in Google Cloud."
+msgstr ""
+"La limite de tests PageSpeed de Google pour cette clé d'API est épuisée pour"
+" le moment. Réessayez plus tard ou augmentez le quota dans Google Cloud."
+
+#: includes/class-pagespeed.php:408
+msgid ""
+"Google rejected the API key. Check it under Settings, Search Console & API."
+msgstr ""
+"Google a rejeté la clé d'API. Vérifiez-la dans Réglages, Search Console et "
+"API."
+
+#: includes/class-pagespeed.php:412
+msgid ""
+"Google refused the request. Check that the PageSpeed Insights API is enabled"
+" in the key's Google Cloud project and that the key's restrictions allow it."
+msgstr ""
+"Google a refusé la requête. Vérifiez que l'API PageSpeed Insights est "
+"activée dans le projet Google Cloud de la clé et que les restrictions de la "
+"clé l'autorisent."
+
+#: includes/class-pagespeed.php:416 includes/class-pagespeed.php:448
+msgid ""
+"Google's test could not load this page. Check that it is public and opens "
+"for logged-out visitors."
+msgstr ""
+"Le test de Google n'a pas pu charger cette page. Vérifiez qu'elle est "
+"publique et qu'elle s'ouvre pour les visiteurs non connectés."
+
+#: includes/class-pagespeed.php:420 includes/class-pagespeed.php:443
+msgid ""
+"PageSpeed Insights sent back a result this version of Vireo cannot read."
+msgstr ""
+"PageSpeed Insights a renvoyé un résultat que cette version de Vireo ne peut "
+"pas lire."
+
+#. translators: %d: HTTP status code
+#: includes/class-pagespeed.php:427
+#, php-format
+msgid ""
+"PageSpeed Insights returned an error (HTTP %d). Try again in a few minutes."
+msgstr ""
+"PageSpeed Insights a renvoyé une erreur (HTTP %d). Réessayez dans quelques "
+"minutes."
+
+#: includes/class-pagespeed.php:600
+msgid "Blocking time"
+msgstr "Temps de blocage"
+
+#: includes/class-pagespeed.php:602
+msgid "First content"
+msgstr "Premier contenu"
+
+#: includes/class-pagespeed.php:611
+msgid ""
+"The lab stand-in for response to clicks. A test cannot click, so it measures"
+" how long the page was too busy to respond."
+msgstr ""
+"L'équivalent en laboratoire de la réactivité aux clics. Un test ne peut pas "
+"cliquer : il mesure donc combien de temps la page est restée trop occupée "
+"pour répondre."
+
+#: includes/class-pagespeed.php:613
+msgid "How long until anything appeared."
+msgstr "Temps écoulé avant que quoi que ce soit n'apparaisse."
+
+#. translators: %s: a duration, e.g. "0.3s" or "150ms"
+#: includes/class-pagespeed.php:624
+#, php-format
+msgid "Up to %s faster"
+msgstr "Jusqu'à %s plus rapide"
+
+#: includes/class-pagespeed.php:630
+msgid "Less layout shift"
+msgstr "Moins de décalage de mise en page"
+
+#: includes/class-pagespeed.php:677
+msgid "You are not allowed to run page tests."
+msgstr "Vous n'êtes pas autorisé à lancer des tests de page."
 
 #: includes/class-popular-posts-widget.php:18
 msgid "Popular posts (Vireo)"
@@ -2103,7 +2251,7 @@ msgstr "Ce site"
 msgid "Switch"
 msgstr "Basculer"
 
-#: templates/admin/dashboard-page.php:153
+#: templates/admin/dashboard-page.php:151
 msgid ""
 "This link asked for a view that has expired, so the default range is shown "
 "instead. Dashboard links stop working after about a day. Pick a range below "
@@ -2113,29 +2261,29 @@ msgstr ""
 "affichée à la place. Les liens du tableau de bord cessent de fonctionner au "
 "bout d'environ une journée. Choisissez une plage ci-dessous pour continuer."
 
-#: templates/admin/dashboard-page.php:158
+#: templates/admin/dashboard-page.php:156
 msgid "All devices"
 msgstr "Tous les appareils"
 
-#: templates/admin/dashboard-page.php:163
+#: templates/admin/dashboard-page.php:161
 msgid "All sources"
 msgstr "Toutes les sources"
 
-#: templates/admin/dashboard-page.php:164
+#: templates/admin/dashboard-page.php:162
 #: templates/dashboard/top-referrers.php:32
 #: templates/dashboard/year-review.php:69
 msgid "Direct"
 msgstr "Direct"
 
-#: templates/admin/dashboard-page.php:165
-#: templates/dashboard/post-detail.php:241
+#: templates/admin/dashboard-page.php:163
+#: templates/dashboard/post-detail.php:257
 #: templates/dashboard/search-console.php:49
 #: templates/dashboard/top-referrers.php:33
 #: templates/dashboard/year-review.php:70
 msgid "Search"
 msgstr "Recherche"
 
-#: templates/admin/dashboard-page.php:166
+#: templates/admin/dashboard-page.php:164
 #: templates/dashboard/ai-sources.php:21
 #: templates/dashboard/top-referrers.php:34
 #: templates/dashboard/year-review.php:71
@@ -2143,99 +2291,99 @@ msgstr "Recherche"
 msgid "AI assistants"
 msgstr "Assistants IA"
 
-#: templates/admin/dashboard-page.php:167
+#: templates/admin/dashboard-page.php:165
 #: templates/dashboard/top-referrers.php:35
 #: templates/dashboard/year-review.php:72
 msgid "Social"
 msgstr "Réseaux sociaux"
 
-#: templates/admin/dashboard-page.php:168
+#: templates/admin/dashboard-page.php:166
 #: templates/dashboard/top-referrers.php:36
 #: templates/dashboard/year-review.php:73
 msgid "Referral"
 msgstr "Référents"
 
-#: templates/admin/dashboard-page.php:171
+#: templates/admin/dashboard-page.php:169
 msgid "All countries"
 msgstr "Tous les pays"
 
-#: templates/admin/dashboard-page.php:194
+#: templates/admin/dashboard-page.php:192
 msgid "Filter:"
 msgstr "Filtrer :"
 
-#: templates/admin/dashboard-page.php:197
+#: templates/admin/dashboard-page.php:195
 msgid "Device"
 msgstr "Appareil"
 
-#: templates/admin/dashboard-page.php:206
+#: templates/admin/dashboard-page.php:204
 msgid "Country"
 msgstr "Pays"
 
-#: templates/admin/dashboard-page.php:215
+#: templates/admin/dashboard-page.php:213
 msgid "Source"
 msgstr "Source"
 
-#: templates/admin/dashboard-page.php:223
-#: templates/admin/dashboard-page.php:287
+#: templates/admin/dashboard-page.php:221
+#: templates/admin/dashboard-page.php:285
 msgid "Apply"
 msgstr "Appliquer"
 
-#: templates/admin/dashboard-page.php:230
+#: templates/admin/dashboard-page.php:228
 msgid "Clear device filter"
 msgstr "Effacer le filtre d'appareil"
 
-#: templates/admin/dashboard-page.php:235
+#: templates/admin/dashboard-page.php:233
 msgid "Clear country filter"
 msgstr "Effacer le filtre de pays"
 
-#: templates/admin/dashboard-page.php:240
+#: templates/admin/dashboard-page.php:238
 msgid "Clear source filter"
 msgstr "Effacer le filtre de source"
 
-#: templates/admin/dashboard-page.php:244
+#: templates/admin/dashboard-page.php:242
 msgid "Clear all"
 msgstr "Tout effacer"
 
-#: templates/admin/dashboard-page.php:250 templates/admin/import-koko.php:50
-#: templates/dashboard/event-detail.php:79
+#: templates/admin/dashboard-page.php:248 templates/admin/import-koko.php:50
+#: templates/dashboard/event-detail.php:80
 msgid "Date range"
 msgstr "Plage de dates"
 
-#: templates/admin/dashboard-page.php:258
+#: templates/admin/dashboard-page.php:256
 msgid "Custom"
 msgstr "Personnalisée"
 
-#: templates/admin/dashboard-page.php:269
+#: templates/admin/dashboard-page.php:267
 msgid "Year in review"
 msgstr "Bilan de l'année"
 
-#: templates/admin/dashboard-page.php:273
+#: templates/admin/dashboard-page.php:271
 msgid "Compare vs prior period"
 msgstr "Comparer à la période précédente"
 
-#: templates/admin/dashboard-page.php:283
-#: templates/admin/settings-page.php:940
+#: templates/admin/dashboard-page.php:281
+#: templates/admin/settings-page.php:1022
 msgid "Start"
 msgstr "Début"
 
-#: templates/admin/dashboard-page.php:284
-#: templates/admin/settings-page.php:943
+#: templates/admin/dashboard-page.php:282
+#: templates/admin/settings-page.php:1025
 msgid "End"
 msgstr "Fin"
 
 #. translators: %s: section name, e.g. Top pages
-#: templates/admin/dashboard-page.php:379
+#: templates/admin/dashboard-page.php:377
 #, php-format
 msgid "Move %s. Drag, or focus and use the arrow keys."
 msgstr ""
 "Déplacer %s. Faites glisser, ou donnez le focus et utilisez les flèches du "
 "clavier."
 
-#: templates/admin/dashboard-page.php:398
+#: templates/admin/dashboard-page.php:396
 msgid "Reset layout"
 msgstr "Réinitialiser la disposition"
 
-#: templates/admin/dashboard-page.php:475
+#: templates/admin/dashboard-page.php:473
 msgid "Report sections"
 msgstr "Sections du rapport"
 
@@ -2402,7 +2550,7 @@ msgstr ""
 
 #: templates/admin/import-ga4.php:110 templates/admin/import-jetpack.php:106
 #: templates/admin/import-plausible.php:151
-#: templates/admin/settings-page.php:889
+#: templates/admin/settings-page.php:971
 msgid "Already imported"
 msgstr "Déjà importé"
 
@@ -3259,7 +3407,8 @@ msgstr ""
 msgid "Geo-location"
 msgstr "Géolocalisation"
 
-#: templates/admin/settings-page.php:324 templates/admin/settings-page.php:931
+#: templates/admin/settings-page.php:324
+#: templates/admin/settings-page.php:1013
 msgid "Countries"
 msgstr "Pays"
 
@@ -3795,10 +3944,102 @@ msgid "Disconnect"
 msgstr "Déconnecter"
 
 #: templates/admin/settings-page.php:800
+msgid "PageSpeed Insights"
+msgstr "PageSpeed Insights"
+
+#: templates/admin/settings-page.php:809
+msgid ""
+"API key saved. Tests now run from the dashboard and show their results "
+"there."
+msgstr ""
+"Clé API enregistrée. Les tests s'exécutent désormais depuis le tableau de "
+"bord et leurs résultats s'y affichent."
+
+#: templates/admin/settings-page.php:813
+msgid "API key removed."
+msgstr "Clé d'API supprimée."
+
+#: templates/admin/settings-page.php:817
+msgid ""
+"The Page speed tab and each post's stats have a button for Google's lab "
+"test. Without a key it opens the test on the PageSpeed Insights website. "
+"With your own free Google API key, the test runs from here and the results "
+"show on the dashboard, next to the speed your real visitors got. A test only"
+" runs when someone presses the button."
+msgstr ""
+"L'onglet Vitesse des pages et les statistiques de chaque article proposent "
+"un bouton pour le test en laboratoire de Google. Sans clé, il ouvre le test "
+"sur le site web PageSpeed Insights. Avec votre propre clé API Google "
+"gratuite, le test s'exécute depuis ici et les résultats s'affichent sur le "
+"tableau de bord, à côté de la vitesse constatée par vos visiteurs réels. Un "
+"test ne se lance que lorsque quelqu'un clique sur le bouton."
+
+#. translators: %s: link to Google Cloud console, text "Create a Google Cloud
+#. project"
+#: templates/admin/settings-page.php:830
+#, php-format
+msgid "%s, or pick one you already have. Any name works."
+msgstr "%s, ou choisissez-en un que vous avez déjà. Le nom importe peu."
+
+#: templates/admin/settings-page.php:831
+msgid "Create a Google Cloud project"
+msgstr "Créer un projet Google Cloud"
+
+#. translators: %s: link to the API's page in Google Cloud console, text
+#. "Enable the PageSpeed Insights API"
+#: templates/admin/settings-page.php:839
+#, php-format
+msgid "%s for that project."
+msgstr "%s pour ce projet."
+
+#: templates/admin/settings-page.php:840
+msgid "Enable the PageSpeed Insights API"
+msgstr "Activer l'API PageSpeed Insights"
+
+#. translators: %s: link to the Credentials page in Google Cloud console, text
+#. "Credentials"
+#: templates/admin/settings-page.php:848
+#, php-format
+msgid "On the %s page, choose Create credentials, then API key."
+msgstr "Sur la page %s, choisissez Créer des identifiants, puis Clé API."
+
+#: templates/admin/settings-page.php:849
+msgid "Credentials"
+msgstr "Identifiants"
+
+#: templates/admin/settings-page.php:853
+msgid ""
+"Open the new key. Under API restrictions, choose Restrict key, select "
+"PageSpeed Insights API, and save."
+msgstr ""
+"Ouvrez la nouvelle clé. Sous Restrictions relatives aux API, choisissez "
+"Restreindre la clé, sélectionnez API PageSpeed Insights, puis enregistrez."
+
+#: templates/admin/settings-page.php:854
+msgid "Copy the key and paste it below."
+msgstr "Copiez la clé et collez-la ci-dessous."
+
+#: templates/admin/settings-page.php:863
+msgid "Google API key (optional)"
+msgstr "Clé API Google (facultatif)"
+
+#: templates/admin/settings-page.php:866
+msgid "A key is saved."
+msgstr "Une clé est enregistrée."
+
+#: templates/admin/settings-page.php:871
+msgid "Save API key"
+msgstr "Enregistrer la clé API"
+
+#: templates/admin/settings-page.php:878
+msgid "Remove API key"
+msgstr "Supprimer la clé API"
+
+#: templates/admin/settings-page.php:882
 msgid "REST API"
 msgstr "API REST"
 
-#: templates/admin/settings-page.php:802
+#: templates/admin/settings-page.php:884
 msgid ""
 "Read-only endpoints under /wp-json/vireo-analytics/v1. Authenticate with "
 "WordPress Application Passwords or a logged-in session nonce. Requires the "
@@ -3808,23 +4049,23 @@ msgstr ""
 "Authentifiez-vous avec les mots de passe d'application WordPress ou un nonce"
 " de session connectée. Nécessite la capacité view_vireo_analytics."
 
-#: templates/admin/settings-page.php:811
+#: templates/admin/settings-page.php:893
 msgid "Base URL"
 msgstr "URL de base"
 
-#: templates/admin/settings-page.php:817
+#: templates/admin/settings-page.php:899
 msgid "Endpoints"
 msgstr "Points de terminaison"
 
-#: templates/admin/settings-page.php:832
+#: templates/admin/settings-page.php:914
 msgid "Example"
 msgstr "Exemple"
 
-#: templates/admin/settings-page.php:842
+#: templates/admin/settings-page.php:924
 msgid "Import data"
 msgstr "Importer des données"
 
-#: templates/admin/settings-page.php:844
+#: templates/admin/settings-page.php:926
 msgid ""
 "Bring your history into Vireo Analytics. Your source data is never modified."
 " An import adds to what is already stored and cannot be undone, so each "
@@ -3834,27 +4075,27 @@ msgstr ""
 "jamais modifiées. Un import s'ajoute aux données déjà stockées et ne peut "
 "pas être annulé : chaque source n'est donc importée qu'une seule fois."
 
-#: templates/admin/settings-page.php:856
+#: templates/admin/settings-page.php:938
 msgid "Found on this site"
 msgstr "Détecté sur ce site"
 
-#: templates/admin/settings-page.php:872
+#: templates/admin/settings-page.php:954
 msgid "A Google Analytics plugin is active on this site."
 msgstr "Une extension Google Analytics est active sur ce site."
 
-#: templates/admin/settings-page.php:874
+#: templates/admin/settings-page.php:956
 msgid "Active, with data stored on this site."
 msgstr "Active, avec des données stockées sur ce site."
 
-#: templates/admin/settings-page.php:876
+#: templates/admin/settings-page.php:958
 msgid "Active on this site."
 msgstr "Active sur ce site."
 
-#: templates/admin/settings-page.php:878
+#: templates/admin/settings-page.php:960
 msgid "No longer active, but its data is still stored on this site."
 msgstr "Plus active, mais ses données sont toujours stockées sur ce site."
 
-#: templates/admin/settings-page.php:905
+#: templates/admin/settings-page.php:987
 msgid ""
 "None of the analytics plugins Vireo Analytics imports from is active on this"
 " site, and none has left data here. If you have used one of these, or still "
@@ -3864,15 +4105,15 @@ msgstr ""
 " importer n'est active sur ce site, et aucune n'y a laissé de données. Si "
 "vous en avez utilisé une, ou si vous avez encore ses données ailleurs :"
 
-#: templates/admin/settings-page.php:907
+#: templates/admin/settings-page.php:989
 msgid "Vireo Analytics can also import from:"
 msgstr "Vireo Analytics peut également importer depuis :"
 
-#: templates/admin/settings-page.php:920
+#: templates/admin/settings-page.php:1002
 msgid "Export CSV"
 msgstr "Exporter en CSV"
 
-#: templates/admin/settings-page.php:922
+#: templates/admin/settings-page.php:1004
 msgid ""
 "Download your analytics as CSV for the last 30 days. Streams directly, so no"
 " external service sees it and nothing leaves your server."
@@ -3881,46 +4122,46 @@ msgstr ""
 "Diffusion directe : aucun service externe n'y accède, et rien ne quitte "
 "votre serveur."
 
-#: templates/admin/settings-page.php:928
+#: templates/admin/settings-page.php:1010
 msgid "Site totals"
 msgstr "Totaux du site"
 
-#: templates/admin/settings-page.php:929 templates/dashboard/drivers.php:121
+#: templates/admin/settings-page.php:1011 templates/dashboard/drivers.php:121
 msgid "Pages"
 msgstr "Pages"
 
-#: templates/admin/settings-page.php:930
+#: templates/admin/settings-page.php:1012
 msgid "Referrers"
 msgstr "Référents"
 
-#: templates/admin/settings-page.php:932
+#: templates/admin/settings-page.php:1014
 msgid "Devices"
 msgstr "Appareils"
 
-#: templates/admin/settings-page.php:933 templates/dashboard/404-table.php:29
+#: templates/admin/settings-page.php:1015 templates/dashboard/404-table.php:29
 msgid "Broken links"
 msgstr "Liens cassés"
 
-#: templates/admin/settings-page.php:934
+#: templates/admin/settings-page.php:1016
 msgid "Events"
 msgstr "Événements"
 
-#: templates/admin/settings-page.php:946
+#: templates/admin/settings-page.php:1028
 msgid "Type"
 msgstr "Type"
 
-#: templates/admin/settings-page.php:953
+#: templates/admin/settings-page.php:1035
 msgid "Download CSV"
 msgstr "Télécharger le CSV"
 
 #. translators: %s: link to the wordpress.org support forum, labelled "Ask in
 #. the support forum".
-#: templates/admin/settings-page.php:961
+#: templates/admin/settings-page.php:1043
 #, php-format
 msgid "Questions or a bug? %s."
 msgstr "Une question ou un bogue ? %s."
 
-#: templates/admin/settings-page.php:962
+#: templates/admin/settings-page.php:1044
 msgid "Ask in the support forum"
 msgstr "Posez votre question sur le forum d'assistance"
 
@@ -4239,76 +4480,76 @@ msgid "Fix this"
 msgstr "Corriger"
 
 #: templates/dashboard/event-detail.php:52
-#: templates/dashboard/post-detail.php:31
+#: templates/dashboard/post-detail.php:32
 #: templates/dashboard/referrer-detail.php:25
 #: templates/dashboard/year-review.php:83
 msgid "&larr; Overview"
 msgstr "&larr; Vue d'ensemble"
 
-#: templates/dashboard/event-detail.php:90
+#: templates/dashboard/event-detail.php:91
 msgid "Total count"
 msgstr "Nombre total"
 
-#: templates/dashboard/event-detail.php:96
+#: templates/dashboard/event-detail.php:97
 msgid "fires in range"
 msgstr "déclenchements sur la plage"
 
-#: templates/dashboard/event-detail.php:99
+#: templates/dashboard/event-detail.php:100
 msgid "Unique visitors"
 msgstr "Visiteurs uniques"
 
-#: templates/dashboard/event-detail.php:105
+#: templates/dashboard/event-detail.php:106
 msgid "distinct visitors"
 msgstr "visiteurs distincts"
 
-#: templates/dashboard/event-detail.php:108
+#: templates/dashboard/event-detail.php:109
 msgid "Distinct values"
 msgstr "Valeurs distinctes"
 
-#: templates/dashboard/event-detail.php:112
+#: templates/dashboard/event-detail.php:113
 msgid "in range (top 20 shown)"
 msgstr "sur la plage (20 premières affichées)"
 
-#: templates/dashboard/event-detail.php:119
+#: templates/dashboard/event-detail.php:120
 msgid "Daily counts"
 msgstr "Décomptes quotidiens"
 
-#: templates/dashboard/event-detail.php:121
-#: templates/dashboard/event-detail.php:141 templates/dashboard/events.php:67
+#: templates/dashboard/event-detail.php:122
+#: templates/dashboard/event-detail.php:142 templates/dashboard/events.php:67
 msgid "Count"
 msgstr "Nombre"
 
-#: templates/dashboard/event-detail.php:122
-#: templates/dashboard/event-detail.php:142 templates/dashboard/events.php:68
+#: templates/dashboard/event-detail.php:123
+#: templates/dashboard/event-detail.php:143 templates/dashboard/events.php:68
 msgid "Unique"
 msgstr "Uniques"
 
-#: templates/dashboard/event-detail.php:129
+#: templates/dashboard/event-detail.php:130
 msgid "No fires in this range"
 msgstr "Aucun déclenchement sur cette plage"
 
-#: templates/dashboard/event-detail.php:130
+#: templates/dashboard/event-detail.php:131
 msgid ""
 "Event counts for the selected range will plot here as they are recorded."
 msgstr ""
 "Les décomptes d'événements de la plage sélectionnée s'afficheront ici au fur"
 " et à mesure de leur enregistrement."
 
-#: templates/dashboard/event-detail.php:139
+#: templates/dashboard/event-detail.php:140
 msgid "Top values"
 msgstr "Principales valeurs"
 
-#: templates/dashboard/event-detail.php:147
+#: templates/dashboard/event-detail.php:148
 msgid "No values recorded"
 msgstr "Aucune valeur enregistrée"
 
-#: templates/dashboard/event-detail.php:148
+#: templates/dashboard/event-detail.php:149
 msgid "Fire this event with a value argument to see a breakdown."
 msgstr ""
 "Déclenchez cet événement avec un argument de valeur pour voir une "
 "ventilation."
 
-#: templates/dashboard/event-detail.php:156 templates/dashboard/events.php:93
+#: templates/dashboard/event-detail.php:157 templates/dashboard/events.php:93
 msgid "(no value)"
 msgstr "(aucune valeur)"
 
@@ -4373,86 +4614,200 @@ msgstr "Cette semaine"
 msgid "Compared with the period before"
 msgstr "Comparé à la période précédente"
 
-#: templates/dashboard/post-detail.php:49
+#: templates/dashboard/pagespeed-result.php:30
+msgid "Performance score"
+msgstr "Score de performance"
+
+#: templates/dashboard/pagespeed-result.php:55
+msgid "What Google suggests fixing first"
+msgstr "Ce que Google conseille de corriger en priorité"
+
+#: templates/dashboard/pagespeed-result.php:57
+msgid ""
+"Nothing with a measurable saving. This page passed the checks that matter "
+"most."
+msgstr ""
+"Aucune correction avec un gain mesurable. Cette page a réussi les "
+"vérifications les plus importantes."
+
+#. translators: %s: human-readable time, e.g. "3 hours"
+#: templates/dashboard/pagespeed-result.php:88
+#, php-format
+msgid "Tested as a desktop visitor %s ago."
+msgstr "Testée en tant que visiteur sur ordinateur il y a %s."
+
+#. translators: %s: human-readable time, e.g. "3 hours"
+#: templates/dashboard/pagespeed-result.php:94
+#, php-format
+msgid "Tested as a phone visitor %s ago."
+msgstr "Testée en tant que visiteur sur téléphone il y a %s."
+
+#: templates/dashboard/pagespeed-result.php:100
+msgid "Run again"
+msgstr "Relancer"
+
+#: templates/dashboard/pagespeed-result.php:103
+msgid "Full report on PageSpeed Insights"
+msgstr "Rapport complet sur PageSpeed Insights"
+
+#: templates/dashboard/pagespeed-result.php:103
+#: templates/dashboard/pagespeed.php:66
+#: templates/dashboard/review-prompt.php:39
+msgid "(opens in a new tab)"
+msgstr "(s'ouvre dans un nouvel onglet)"
+
+#: templates/dashboard/pagespeed.php:38
+msgid "Lab: one test by Google"
+msgstr "Laboratoire : un test réalisé par Google"
+
+#: templates/dashboard/pagespeed.php:44
+msgid "Device to test as"
+msgstr "Appareil à simuler"
+
+#: templates/dashboard/pagespeed.php:66
+msgid "Test this page on PageSpeed Insights"
+msgstr "Tester cette page sur PageSpeed Insights"
+
+#: templates/dashboard/pagespeed.php:73
+msgid ""
+"Add a free Google API key in Settings to see the results right here instead."
+msgstr ""
+"Ajoutez une clé API Google gratuite dans Réglages pour voir les résultats "
+"directement ici à la place."
+
+#: templates/dashboard/pagespeed.php:75
+msgid ""
+"An administrator can add a free Google API key in Settings to show the "
+"results right here instead."
+msgstr ""
+"Un administrateur peut ajouter une clé API Google gratuite dans les Réglages"
+" afin d'afficher les résultats directement ici."
+
+#: templates/dashboard/pagespeed.php:88
+msgid ""
+"Google loads this page once on its own servers, as a desktop visitor, and "
+"lists what would make it faster. It takes up to a minute."
+msgstr ""
+"Google charge cette page une fois sur ses propres serveurs, comme un "
+"visiteur sur ordinateur, et liste ce qui la rendrait plus rapide. Cela prend"
+" jusqu'à une minute."
+
+#: templates/dashboard/pagespeed.php:90
+msgid ""
+"Google loads this page once on its own servers, as a phone visitor on a slow"
+" connection, and lists what would make it faster. It takes up to a minute."
+msgstr ""
+"Google charge cette page une fois sur ses propres serveurs, comme un "
+"visiteur sur téléphone avec une connexion lente, et liste ce qui la rendrait"
+" plus rapide. Cela prend jusqu'à une minute."
+
+#: templates/dashboard/pagespeed.php:94
+msgid "Run test"
+msgstr "Lancer le test"
+
+#: templates/dashboard/post-detail.php:50
 msgid "Lifetime pageviews"
 msgstr "Pages vues cumulées"
 
 #. translators: %s: first-seen date
-#: templates/dashboard/post-detail.php:60
+#: templates/dashboard/post-detail.php:61
 #, php-format
 msgid "since %s"
 msgstr "depuis le %s"
 
-#: templates/dashboard/post-detail.php:69
+#: templates/dashboard/post-detail.php:70
 msgid "Lifetime visitors"
 msgstr "Visiteurs cumulés"
 
-#: templates/dashboard/post-detail.php:75
+#: templates/dashboard/post-detail.php:76
 msgid "unique, all-time"
 msgstr "uniques, depuis le début"
 
-#: templates/dashboard/post-detail.php:79
+#: templates/dashboard/post-detail.php:80
 msgid "Best day"
 msgstr "Meilleur jour"
 
-#: templates/dashboard/post-detail.php:94
+#: templates/dashboard/post-detail.php:95
 msgid "no traffic yet"
 msgstr "aucun trafic pour l'instant"
 
 #. translators: 1: start date, 2: end date
-#: templates/dashboard/post-detail.php:107
-#: templates/dashboard/referrer-detail.php:72
+#: templates/dashboard/post-detail.php:108
+#: templates/dashboard/referrer-detail.php:73
 #, php-format
 msgid "Daily traffic · %1$s &ndash; %2$s"
 msgstr "Trafic quotidien · %1$s &ndash; %2$s"
 
-#: templates/dashboard/post-detail.php:129
+#: templates/dashboard/post-detail.php:130
 msgid "No traffic in this range"
 msgstr "Aucun trafic sur cette plage"
 
-#: templates/dashboard/post-detail.php:130
+#: templates/dashboard/post-detail.php:131
 msgid "Pageviews for this post will plot here as they are recorded."
 msgstr ""
 "Les pages vues de cette publication s'afficheront ici au fur et à mesure de "
 "leur enregistrement."
 
-#: templates/dashboard/post-detail.php:138
+#: templates/dashboard/post-detail.php:139
 msgid "pageviews in range"
 msgstr "pages vues sur la plage"
 
-#: templates/dashboard/post-detail.php:142
+#: templates/dashboard/post-detail.php:143
 msgid "visitors in range"
 msgstr "visiteurs sur la plage"
 
-#: templates/dashboard/post-detail.php:146
+#: templates/dashboard/post-detail.php:147
 msgid "comment in range"
 msgid_plural "comments in range"
 msgstr[0] "commentaire dans la période"
 msgstr[1] "commentaires dans la période"
 
-#: templates/dashboard/post-detail.php:151
+#: templates/dashboard/post-detail.php:152
 msgid "comments per 1,000 views"
 msgstr "commentaires pour 1 000 vues"
 
+#: templates/dashboard/post-detail.php:161
+msgid "Page speed for this post"
+msgstr "Vitesse de cette publication"
+
+#: templates/dashboard/post-detail.php:163
+msgid ""
+"Speed from your real visitors is measured for the whole site, not per post."
+msgstr ""
+"La vitesse constatée chez vos visiteurs réels est mesurée pour l'ensemble du"
+" site, pas par publication."
+
+#: templates/dashboard/post-detail.php:164
+msgid "See it on the Overview"
+msgstr "Voir dans la Vue d'ensemble"
+
 #: templates/dashboard/post-detail.php:167
+msgid "This post, tested by Google"
+msgstr "Cette publication, testée par Google"
+
+#: templates/dashboard/post-detail.php:168
+msgid "Test this post with Google"
+msgstr "Testez cet article avec Google"
+
+#: templates/dashboard/post-detail.php:183
 msgid "Top referrers for this post"
 msgstr "Principaux référents pour cette publication"
 
-#: templates/dashboard/post-detail.php:172
+#: templates/dashboard/post-detail.php:188
 msgid "No referrers in this range"
 msgstr "Aucun référent sur cette plage"
 
-#: templates/dashboard/post-detail.php:173
+#: templates/dashboard/post-detail.php:189
 msgid "This post had no inbound referrers during the selected period."
 msgstr ""
 "Cette publication n'a reçu aucun référent entrant durant la période "
 "sélectionnée."
 
-#: templates/dashboard/post-detail.php:175
+#: templates/dashboard/post-detail.php:191
 msgid "Per-post referrer data is being collected"
 msgstr "Les données de référents par publication sont en cours de collecte"
 
-#: templates/dashboard/post-detail.php:177
+#: templates/dashboard/post-detail.php:193
 msgid ""
 "Referrers per individual post started tracking with a recent update. Data "
 "will appear here as new visitors arrive."
@@ -4462,20 +4817,20 @@ msgstr ""
 "visiteurs arrivent."
 
 #. translators: %s: date when per-post referrer tracking began
-#: templates/dashboard/post-detail.php:188
+#: templates/dashboard/post-detail.php:204
 #, php-format
 msgid "Referrer data for this post starts from %s."
 msgstr "Les données de référents pour cette publication commencent le %s."
 
-#: templates/dashboard/post-detail.php:224
+#: templates/dashboard/post-detail.php:240
 msgid "Searches that found this post"
 msgstr "Recherches qui ont trouvé cette publication"
 
-#: templates/dashboard/post-detail.php:228
+#: templates/dashboard/post-detail.php:244
 msgid "See what people searched for"
 msgstr "Voyez ce que les gens ont recherché"
 
-#: templates/dashboard/post-detail.php:230
+#: templates/dashboard/post-detail.php:246
 msgid ""
 "Google stopped passing search terms to websites years ago, so no analytics "
 "plugin can read them from a visit. Search Console still has them. Connect it"
@@ -4486,15 +4841,15 @@ msgstr ""
 "La Search Console les a encore. Connectez-la et cette carte affichera les "
 "recherches pour lesquelles cette publication est apparue."
 
-#: templates/dashboard/post-detail.php:231
+#: templates/dashboard/post-detail.php:247
 msgid "Connect Search Console"
 msgstr "Connecter la Search Console"
 
-#: templates/dashboard/post-detail.php:236
+#: templates/dashboard/post-detail.php:252
 msgid "No searches for this post in this range"
 msgstr "Aucune recherche pour cette publication sur cette plage"
 
-#: templates/dashboard/post-detail.php:237
+#: templates/dashboard/post-detail.php:253
 msgid ""
 "Google reports search data about three days late, so the most recent days "
 "are always empty."
@@ -4502,12 +4857,12 @@ msgstr ""
 "Google publie les données de recherche avec environ trois jours de retard, "
 "donc les jours les plus récents sont toujours vides."
 
-#: templates/dashboard/post-detail.php:242
+#: templates/dashboard/post-detail.php:258
 msgid "Clicks · position"
 msgstr "Clics · position"
 
 #. translators: %s: number of impressions
-#: templates/dashboard/post-detail.php:253
+#: templates/dashboard/post-detail.php:269
 #, php-format
 msgid "Shown %s time"
 msgid_plural "Shown %s times"
@@ -4520,29 +4875,29 @@ msgstr[1] "Affiché %s fois"
 msgid "Traffic from this referrer · %1$s to %2$s"
 msgstr "Trafic issu de ce référent · %1$s à %2$s"
 
-#: templates/dashboard/referrer-detail.php:46
+#: templates/dashboard/referrer-detail.php:47
 msgid "Pageviews in range"
 msgstr "Pages vues sur la plage"
 
-#: templates/dashboard/referrer-detail.php:55
+#: templates/dashboard/referrer-detail.php:56
 msgid "Visitors in range"
 msgstr "Visiteurs sur la plage"
 
-#: templates/dashboard/referrer-detail.php:94
+#: templates/dashboard/referrer-detail.php:95
 msgid "No traffic from this referrer in this range"
 msgstr "Aucun trafic issu de ce référent sur cette plage"
 
-#: templates/dashboard/referrer-detail.php:95
+#: templates/dashboard/referrer-detail.php:96
 msgid "Pageviews sent by this source will plot here as they are recorded."
 msgstr ""
 "Les pages vues envoyées par cette source s'afficheront ici au fur et à "
 "mesure de leur enregistrement."
 
-#: templates/dashboard/referrer-detail.php:105
+#: templates/dashboard/referrer-detail.php:106
 msgid "Top pages in this range"
 msgstr "Pages les plus vues sur cette plage"
 
-#: templates/dashboard/referrer-detail.php:106
+#: templates/dashboard/referrer-detail.php:107
 msgid ""
 "Your site's top pages for the same date range. Per-referrer page breakdown "
 "becomes exact when the schema is extended in v2."
@@ -4572,10 +4927,6 @@ msgstr[1] ""
 #: templates/dashboard/review-prompt.php:38
 msgid "Leave a review"
 msgstr "Laisser un avis"
-
-#: templates/dashboard/review-prompt.php:39
-msgid "(opens in a new tab)"
-msgstr "(s'ouvre dans un nouvel onglet)"
 
 #: templates/dashboard/review-prompt.php:41
 msgid "Not now"
@@ -4709,11 +5060,23 @@ msgstr ""
 "Aucun d'entre eux ne figure parmi les dix premiers. Filtrez par cette source"
 " pour les afficher."
 
-#: templates/dashboard/vitals.php:27
+#: templates/dashboard/vitals.php:31
 msgid "Page speed, as your readers got it"
 msgstr "La vitesse des pages, telle que vos lecteurs l'ont vécue"
 
-#: templates/dashboard/vitals.php:49
+#: templates/dashboard/vitals.php:32
+msgid "Field: your real visitors"
+msgstr "Terrain : vos visiteurs réels"
+
+#: templates/dashboard/vitals.php:36
+msgid ""
+"No speed measurements from real visits in this range yet. They appear as "
+"people load your pages."
+msgstr ""
+"Aucune mesure de vitesse issue de visites réelles sur cette période pour le "
+"moment. Elles apparaissent à mesure que des personnes chargent vos pages."
+
+#: templates/dashboard/vitals.php:58
 msgid ""
 "Three in four visits did at least this well. Google grades pages on this "
 "line rather than the average, so the slowest quarter of visits counts "
@@ -4724,7 +5087,7 @@ msgstr ""
 " lentes joue donc contre vous."
 
 #. translators: %s: formatted number of measured visits
-#: templates/dashboard/vitals.php:55
+#: templates/dashboard/vitals.php:64
 #, php-format
 msgid "Only %s real visit measured so far, so expect these to move."
 msgid_plural "Only %s real visits measured so far, so expect these to move."
@@ -4736,12 +5099,20 @@ msgstr[1] ""
 "donc encore évoluer."
 
 #. translators: %s: formatted number of measured visits
-#: templates/dashboard/vitals.php:61
+#: templates/dashboard/vitals.php:70
 #, php-format
 msgid "Measured from %s real visit, not a lab test."
 msgid_plural "Measured from %s real visits, not a lab test."
 msgstr[0] "Mesuré sur %s visite réelle, pas lors d'un test en laboratoire."
 msgstr[1] "Mesuré sur %s visites réelles, pas lors d'un test en laboratoire."
+
+#: templates/dashboard/vitals.php:80
+msgid "Your homepage, tested by Google"
+msgstr "Votre page d'accueil, testée par Google"
+
+#: templates/dashboard/vitals.php:81
+msgid "Test your homepage with Google"
+msgstr "Testez votre page d'accueil avec Google"
 
 #: templates/dashboard/wpra.php:23
 msgid "Aggregated content"
@@ -5066,6 +5437,25 @@ msgstr "Copié"
 msgid "Select the text and copy it yourself"
 msgstr "Sélectionnez le texte et copiez-le vous-même"
 
+#: assets/js/dashboard.js:1394
+msgid ""
+"No answer yet. If the test finishes, its result shows here when you reload "
+"the page in a minute."
+msgstr ""
+"Pas encore de réponse. Si le test se termine, son résultat s'affichera ici "
+"lorsque vous rechargerez la page dans une minute."
+
+#. translators: %d: seconds elapsed
+#: assets/js/dashboard.js:1430
+msgid "Testing on Google's servers, which takes up to a minute. %ds so far."
+msgstr ""
+"Test en cours sur les serveurs de Google, ce qui prend jusqu'à une minute. "
+"%ds écoulées."
+
+#: assets/js/dashboard.js:1456
+msgid "Test finished."
+msgstr "Test terminé."
+
 #: assets/js/settings-page.js:84
 msgid "Request failed."
 msgstr "Échec de la requête."
@@ -5154,184 +5544,3 @@ msgstr "pages vues"
 msgctxt "block keyword"
 msgid "counter"
 msgstr "compteur"
-
-#, php-format
-#~ msgid ""
-#~ "Astro: add the <code>%s</code> integration with this WordPress address, and "
-#~ "it loads the tracker on every page and counts view-transition navigations."
-#~ msgstr ""
-#~ "Astro : ajoutez l'intégration <code>%s</code> avec cette adresse WordPress. "
-#~ "Elle charge le traceur sur chaque page et comptabilise les navigations par "
-#~ "transition de vue."
-
-#~ msgid ""
-#~ "Brings across daily pageviews and visitors, your pages, referrers, countries"
-#~ " and devices. Everything is stored in your own database, the same as traffic"
-#~ " recorded from here on."
-#~ msgstr ""
-#~ "Récupère les pages vues et visiteurs quotidiens, vos pages, référents, pays "
-#~ "et appareils. Tout est stocké dans votre propre base de données, comme le "
-#~ "trafic enregistré à partir de maintenant."
-
-#~ msgid ""
-#~ "Koko Analytics Plus data detected — geo + device stats will also be "
-#~ "imported."
-#~ msgstr ""
-#~ "Données Koko Analytics Plus détectées : les statistiques de géolocalisation "
-#~ "et d'appareil seront également importées."
-
-#~ msgid "Also import Koko Analytics Plus (geo + device) data"
-#~ msgstr ""
-#~ "Importer aussi les données Koko Analytics Plus (géolocalisation + appareil)"
-
-#~ msgid ""
-#~ "Brings across daily pageviews and visitors, your pages, referrers, countries"
-#~ " and device types from a Plausible export. Browsers and operating systems "
-#~ "are not imported: Plausible exports them separately from device type, and "
-#~ "Vireo Analytics stores the three together, so for imported days they show as"
-#~ " Unknown."
-#~ msgstr ""
-#~ "Importe les pages vues et visiteurs quotidiens, vos pages, référents, pays "
-#~ "et types d'appareil à partir d'un export Plausible. Les navigateurs et les "
-#~ "systèmes d'exploitation ne sont pas importés : Plausible les exporte "
-#~ "séparément du type d'appareil, alors que Vireo Analytics stocke les trois "
-#~ "ensemble. Pour les jours importés, ils apparaissent donc comme Inconnu."
-
-#, php-format
-#~ msgid "Imported %1$d of %2$d days from Burst Statistics."
-#~ msgstr "%1$d jour(s) importé(s) sur %2$d depuis Burst Statistics."
-
-#, php-format
-#~ msgid "Imported %1$d of %2$d days from Independent Analytics."
-#~ msgstr "%1$d jour(s) importé(s) sur %2$d depuis Independent Analytics."
-
-#, php-format
-#~ msgid "Imported %1$d of %2$d days from SlimStat."
-#~ msgstr "%1$d jour(s) importé(s) sur %2$d depuis SlimStat."
-
-#, php-format
-#~ msgid "Imported %1$d of %2$d days from Statify."
-#~ msgstr "%1$d jour(s) importé(s) sur %2$d depuis Statify."
-
-#, php-format
-#~ msgid "Imported %1$d of %2$d days from WP Statistics."
-#~ msgstr "%1$d jour(s) importé(s) sur %2$d depuis WP Statistics."
-
-#, php-format
-#~ msgid "%s visitors vs the prior period"
-#~ msgstr "%s visiteurs par rapport à la période précédente"
-
-#, php-format
-#~ msgid ""
-#~ "Collecting data, %s views so far. Trends appear once there is a prior day to"
-#~ " compare against."
-#~ msgstr ""
-#~ "Collecte des données en cours, %s vues jusqu'ici. Les tendances apparaissent"
-#~ " dès qu'il y a une journée précédente à comparer."
-
-#, php-format
-#~ msgid "Steady, %1$s views, in line with the prior period. Top: %2$s."
-#~ msgstr "Stable, %1$s vues, conforme à la période précédente. Top : %2$s."
-
-#, php-format
-#~ msgid "Steady, %s views, in line with the prior period."
-#~ msgstr "Stable, %s vues, conforme à la période précédente."
-
-#~ msgid "Issues &amp; campaigns"
-#~ msgstr "Problèmes &amp; campagnes"
-
-#~ msgid "Broken links, custom events, campaigns and site search"
-#~ msgstr ""
-#~ "Liens cassés, événements personnalisés, campagnes et recherche sur le site"
-
-#, php-format
-#~ msgid "%1$s to %2$s, imported %3$s ago"
-#~ msgstr "%1$s au %2$s, importé il y a %3$s"
-
-#, php-format
-#~ msgid "Imported %s ago"
-#~ msgstr "Importé il y a %s"
-
-#~ msgid ""
-#~ "Running this a second time counts the same history twice. There is no undo, "
-#~ "so only run it once per source."
-#~ msgstr ""
-#~ "Une deuxième exécution compte le même historique deux fois. Il n'y a pas "
-#~ "d'annulation possible : ne la lancez qu'une fois par source."
-
-#, php-format
-#~ msgid ""
-#~ "Import complete. You can deactivate %s whenever you are ready. Vireo "
-#~ "Analytics is tracking on its own now."
-#~ msgstr ""
-#~ "Import terminé. Vous pouvez désactiver %s dès que vous le souhaitez. Vireo "
-#~ "Analytics enregistre désormais les visites tout seul."
-
-#~ msgid ""
-#~ "Running the import a second time will double-count — only do it once per "
-#~ "Koko install."
-#~ msgstr ""
-#~ "Lancer l'importation une deuxième fois comptera les données en double : ne "
-#~ "le faites qu'une seule fois par installation de Koko."
-
-#~ msgid ""
-#~ "Import complete. You can deactivate Koko Analytics from the Plugins screen "
-#~ "when you're ready — Vireo Analytics is now tracking on its own."
-#~ msgstr ""
-#~ "Importation terminée. Vous pouvez désactiver Koko Analytics depuis l'écran "
-#~ "des extensions quand vous le souhaitez : Vireo Analytics effectue désormais "
-#~ "le suivi de manière autonome."
-
-#, php-format
-#~ msgid ""
-#~ "We found Koko Analytics here with %d days of data. Bring it across in one "
-#~ "click, rather than starting at zero."
-#~ msgstr ""
-#~ "Nous avons trouvé Koko Analytics avec %d jours de données. Récupérez-les en "
-#~ "un clic plutôt que de repartir de zéro."
-
-#, php-format
-#~ msgid "%1$s pageviews and %2$s visitors across %3$s sites, %4$s to %5$s."
-#~ msgstr "%1$s pages vues et %2$s visiteurs sur %3$s sites, du %4$s au %5$s."
-
-#, php-format
-#~ msgid "Custom (%d days)"
-#~ msgstr "Personnalisée (%d jours)"
-
-#, php-format
-#~ msgid "Current usage: %1$s MB across %2$d analytics tables."
-#~ msgstr "Utilisation actuelle : %1$s Mo réparties sur %2$d tables d'analytics."
-
-#~ msgid ""
-#~ "Bring your history into Vireo Analytics. Your source data is never modified."
-#~ " Imported figures are added to what is already stored, so importing the same"
-#~ " dates twice counts them twice."
-#~ msgstr ""
-#~ "Faites entrer votre historique dans Vireo Analytics. Vos données source ne "
-#~ "sont jamais modifiées. Les chiffres importés s'ajoutent à ce qui est déjà "
-#~ "stocké, donc importer deux fois les mêmes dates les compte deux fois."
-
-#~ msgid ""
-#~ "No data found on this site for these, but the importers are here if you "
-#~ "install one of them or move the data in:"
-#~ msgstr ""
-#~ "Aucune donnée trouvée sur ce site pour celles-ci, mais les importateurs sont"
-#~ " là si vous installez l'une de ces extensions ou si vous transférez leurs "
-#~ "données ici :"
-
-#, php-format
-#~ msgid "%s requests kept out of the numbers above."
-#~ msgstr "%s requêtes exclues des chiffres ci-dessus."
-
-#~ msgid ""
-#~ "Daily traffic, %1$s to %2$s. %3$s pageviews, %4$s visitors. Use arrow keys "
-#~ "to step through each day."
-#~ msgstr ""
-#~ "Trafic quotidien, du %1$s au %2$s. %3$s pages vues, %4$s visiteurs. Utilisez"
-#~ " les flèches du clavier pour parcourir chaque jour."
-
-#~ msgid "%1$s: %2$s pageviews, %3$s visitors"
-#~ msgstr "%1$s : %2$s pages vues, %3$s visiteurs"
-
-#~ msgid ", %s pageviews in the prior period"
-#~ msgstr ", %s pages vues sur la période précédente"

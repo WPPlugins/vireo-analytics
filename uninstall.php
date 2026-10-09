@@ -136,6 +136,7 @@ function vireo_uninstall(): void {
 	delete_option( 'vireo_gsc_settings' );
 	delete_option( 'vireo_gsc_state' );
 	delete_option( 'vireo_gsc_backfill' );
+	delete_option( 'vireo_psi_settings' );
 
 	// Plausible uploads staged for import and never finished, one per run.
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- uninstall sweep, no caching layer to use
@@ -181,6 +182,16 @@ function vireo_uninstall(): void {
 			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
 			$wpdb->esc_like( '_transient_vireo_gtoken_' ) . '%',
 			$wpdb->esc_like( '_transient_timeout_vireo_gtoken_' ) . '%'
+		)
+	);
+
+	// PageSpeed results and run locks, one per page and device.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- uninstall sweep, no caching layer to use
+	$wpdb->query(
+		$wpdb->prepare(
+			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+			$wpdb->esc_like( '_transient_vireo_psi_' ) . '%',
+			$wpdb->esc_like( '_transient_timeout_vireo_psi_' ) . '%'
 		)
 	);
 

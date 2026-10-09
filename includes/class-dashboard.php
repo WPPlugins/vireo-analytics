@@ -535,6 +535,9 @@ final class Dashboard {
 		// What the pages actually felt like to load, from the people loading
 		// them. Empty until the first samples arrive.
 		$va_vitals     = Vitals::summary( $start, $end );
+		// Google's lab test of the homepage beside them, from the cache only.
+		// Nothing is fetched until someone presses the button.
+		$va_psi = PageSpeed::view( 'home', Sites::current() );
 
 		// Notes pinned to dates in this range: the chart shows that something
 		// changed, these say what.

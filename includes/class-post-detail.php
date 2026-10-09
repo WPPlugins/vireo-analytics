@@ -92,6 +92,9 @@ final class Post_Detail {
 			? Search_Console::page_queries( $va_post_url, $start, $end, 15 )
 			: [];
 
+		// Google's lab test of this post, from the cache only.
+		$va_psi = PageSpeed::view( 'post', $post_id );
+
 		include VIREO_DIR . 'templates/dashboard/post-detail.php';
 	}
 

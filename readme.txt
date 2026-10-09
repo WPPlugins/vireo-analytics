@@ -4,7 +4,7 @@ Tags: google-analytics-alternative, privacy-friendly, marketing-analytics, cooki
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.10.3
+Stable tag: 0.11.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -46,7 +46,7 @@ Run a static site, a docs site or a landing page next to your WordPress site? Ad
 * A Popular posts block, shortcode and widget built on your real, bot-filtered view counts, plus a view counter for single posts.
 * A Year in review for any year with data, including the history you imported from another tool, and weekly highlights on the Overview and in the weekly email.
 * Top pages, referrers grouped by how people arrived, countries and devices, with filters for each.
-* Core Web Vitals from your real visitors, graded at the 75th percentile the way Google grades them.
+* Core Web Vitals from your real visitors, graded at the 75th percentile the way Google grades them, with Google's PageSpeed lab test of any page one click away.
 * Notes pinned to a date, so a spike still has its explanation weeks later.
 * A weekly email digest, CSV export of any view, and a views column on the Posts screen.
 * Custom events for clicks and form submissions, and 404 tracking to find broken links.
@@ -199,6 +199,23 @@ Both Google APIs are provided by Google LLC.
 * Terms of Service: https://policies.google.com/terms
 * Privacy Policy: https://policies.google.com/privacy
 
+= Google PageSpeed Insights (optional) =
+
+The Page speed tab and each post's stats screen have a button for Google's PageSpeed Insights lab test. It works one of two ways.
+
+Without an API key (the default), the button is a link. It opens `https://pagespeed.web.dev/` in the admin's own browser, with the address of the page being tested in the link, and Google runs the test there. The plugin's server sends nothing and stores nothing.
+
+With an API key the site owner adds under Settings, the plugin calls `https://www.googleapis.com/pagespeedonline/v5/runPagespeed` from the server and shows the result on the dashboard.
+
+What is sent: the address of the page being tested, which is always a page on this site or on a connected site, the device to test as (mobile or desktop), the admin's language, and, on the API path, the site owner's API key. No visitor data and nothing about anyone reading the site.
+
+When it is sent: only when someone with access to the Vireo dashboard presses the button. Nothing runs on a schedule or on the front end. API results are kept for a day so the page can show them again without another test.
+
+PageSpeed Insights is provided by Google LLC.
+
+* Terms of Service: https://developers.google.com/terms
+* Privacy Policy: https://policies.google.com/privacy
+
 = DB-IP (optional, geolocation) =
 
 Country-level geolocation needs a local database, and Pro's city-level detail needs a second one. When a site owner presses the download button, the plugin fetches the current monthly file from `https://download.db-ip.com`.
@@ -212,7 +229,7 @@ DB-IP Lite data is provided by DB-IP under CC BY 4.0.
 * Website: https://db-ip.com/
 * Privacy Policy: https://db-ip.com/legal/privacy
 
-A site that imports nothing, connects nothing and downloads no geolocation database contacts none of these services.
+A site that imports nothing, connects nothing, adds no PageSpeed API key and downloads no geolocation database contacts none of these services from its own server.
 
 It does make one recurring request to itself: once an hour the plugin posts to its own tracking endpoint to check the fast path is still reachable, because a host rule or a CDN change can break it silently. That request never leaves your server and carries no data about anyone.
 
@@ -230,6 +247,9 @@ None of these paths send visitor data anywhere. Every one of them pulls data in.
 8. A Popular posts block built on your own, bot-filtered view counts.
 
 == Changelog ==
+
+= 0.11.0 =
+* Added: test your homepage or any post with Google's PageSpeed Insights, from the Page speed tab and each post's stats screen, on mobile or desktop. Out of the box the button opens the test on the PageSpeed Insights website. Add your own free Google API key under Settings, Search Console & API and the test runs from the dashboard instead, showing the performance score, the lab timings and the five fixes Google expects to save the most, next to your real-visitor numbers. A test runs only when you press the button, and results are kept for a day.
 
 = 0.10.3 =
 * Fixed: notices from Vireo Analytics Pro were hidden on Vireo's own screens along with other plugins' notices, so Pro's Freemius revenue set-up card never appeared on the Settings page.

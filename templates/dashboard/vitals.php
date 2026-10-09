@@ -2,7 +2,8 @@
 /**
  * Core Web Vitals for the current range.
  *
- * Locals: $va_vitals (array from Vitals::summary)
+ * Locals: $va_vitals (array from Vitals::summary), $va_psi (PageSpeed::view
+ * for the homepage, or null)
  *
  * Shows the 75th percentile, which is what these are graded on. An average
  * would read better and mean less: a page that is quick for three readers in
@@ -14,7 +15,9 @@ defined( 'ABSPATH' ) || exit;
 
 use VireoAnalytics\Vitals;
 
-if ( empty( $va_vitals ) ) {
+$va_psi = isset( $va_psi ) && is_array( $va_psi ) ? $va_psi : null;
+
+if ( empty( $va_vitals ) && null === $va_psi ) {
 	return;
 }
 
@@ -24,8 +27,14 @@ foreach ( $va_vitals as $va_metric_data ) {
 }
 ?>
 <div class="va-card va-vitals">
-	<h2 class="va-card-title"><?php esc_html_e( 'Page speed, as your readers got it', 'vireo-analytics' ); ?></h2>
+	<h2 class="va-card-title">
+		<?php esc_html_e( 'Page speed, as your readers got it', 'vireo-analytics' ); ?>
+		<span class="va-speed-source va-speed-source-field"><?php esc_html_e( 'Field: your real visitors', 'vireo-analytics' ); ?></span>
+	</h2>
 
+	<?php if ( empty( $va_vitals ) ) : ?>
+		<p class="va-vitals-footnote"><?php esc_html_e( 'No speed measurements from real visits in this range yet. They appear as people load your pages.', 'vireo-analytics' ); ?></p>
+	<?php else : ?>
 	<div class="va-vitals-grid">
 		<?php foreach ( [ 'lcp', 'inp', 'cls' ] as $va_metric ) : ?>
 			<?php
@@ -64,4 +73,13 @@ foreach ( $va_vitals as $va_metric_data ) {
 		}
 		?>
 	</p>
+	<?php endif; ?>
+
+	<?php
+	if ( null !== $va_psi ) {
+		$va_psi_title     = __( 'Your homepage, tested by Google', 'vireo-analytics' );
+		$va_psi_cta_title = __( 'Test your homepage with Google', 'vireo-analytics' );
+		include VIREO_DIR . 'templates/dashboard/pagespeed.php';
+	}
+	?>
 </div>

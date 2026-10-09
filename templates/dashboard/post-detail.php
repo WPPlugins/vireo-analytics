@@ -6,6 +6,7 @@
  *   $va_post, $va_post_url, $va_post_title, $va_back_url, $va_page_title
  *   $lifetime, $daily, $period, $start, $end, $preset
  *   $va_comments, $va_comment_rate
+ *   $va_psi (PageSpeed::view for this post)
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -154,6 +155,21 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 				</div>
 			</div>
 		</div>
+
+		<?php if ( ! empty( $va_psi ) ) : ?>
+			<div class="va-card va-post-speed">
+				<h2 class="va-card-title"><?php esc_html_e( 'Page speed for this post', 'vireo-analytics' ); ?></h2>
+				<p class="va-vitals-footnote">
+					<?php esc_html_e( 'Speed from your real visitors is measured for the whole site, not per post.', 'vireo-analytics' ); ?>
+					<a href="<?php echo esc_url( admin_url( 'admin.php?page=vireo-analytics&tab=speed' ) ); ?>"><?php esc_html_e( 'See it on the Overview', 'vireo-analytics' ); ?></a>
+				</p>
+				<?php
+				$va_psi_title     = __( 'This post, tested by Google', 'vireo-analytics' );
+				$va_psi_cta_title = __( 'Test this post with Google', 'vireo-analytics' );
+				include VIREO_DIR . 'templates/dashboard/pagespeed.php';
+				?>
+			</div>
+		<?php endif; ?>
 
 		<?php
 		// Top referrers for this specific post. Data starts flowing from the

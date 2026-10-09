@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Vireo Analytics
  * Description: Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking.
- * Version: 0.10.3
+ * Version: 0.11.0
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: RebelCode
@@ -17,7 +17,7 @@ declare( strict_types=1 );
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'VIREO_VERSION', '0.10.3' );
+define( 'VIREO_VERSION', '0.11.0' );
 
 /**
  * Schema version, deliberately separate from the plugin version.
@@ -129,6 +129,7 @@ function vireo_init(): void {
 		'class-abilities',
 		'class-health',
 		'class-vitals',
+		'class-pagespeed',
 		'class-consent',
 		'class-roles',
 		'class-annotations',
@@ -200,6 +201,7 @@ function vireo_init(): void {
 		'VireoAnalytics\\Abilities',
 		'VireoAnalytics\\Health',
 		'VireoAnalytics\\Vitals',
+		'VireoAnalytics\\PageSpeed',
 		'VireoAnalytics\\Consent',
 		'VireoAnalytics\\Roles',
 		'VireoAnalytics\\Annotations',
@@ -264,6 +266,9 @@ function vireo_init(): void {
 
 	// Search Console sync (daily cron).
 	VireoAnalytics\Search_Console::boot();
+
+	// Google's lab test for one page, on request only.
+	VireoAnalytics\PageSpeed::boot();
 
 	// Network-wide overview, multisite only.
 	VireoAnalytics\Network::boot();

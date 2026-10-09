@@ -149,7 +149,7 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 	};
 	?>
 	<nav class="nav-tab-wrapper va-settings-tabs" data-va-tabs data-va-tabs-default="<?php echo esc_attr( Settings::DEFAULT_TAB ); ?>"
-		data-va-tabs-strip="settings-updated vireo_test_email vireo_geodb vireo_purged vireo_gsc vireo_city_db vireo_site _vrn"
+		data-va-tabs-strip="settings-updated vireo_test_email vireo_geodb vireo_purged vireo_gsc vireo_psi vireo_city_db vireo_site _vrn"
 		role="tablist" aria-label="<?php esc_attr_e( 'Settings sections', 'vireo-analytics' ); ?>">
 		<?php foreach ( Settings::tabs() as $va_tab_id => $va_tab_label ) : ?>
 			<a class="nav-tab<?php echo $va_tab_id === $va_tab ? ' nav-tab-active' : ''; ?>"
@@ -794,6 +794,88 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 				<input type="hidden" name="action" value="vireo_gsc_disconnect" />
 				<?php wp_nonce_field( 'vireo_gsc_disconnect' ); ?>
 				<button type="submit" class="button"><?php esc_html_e( 'Disconnect', 'vireo-analytics' ); ?></button>
+			</form>
+		<?php endif; ?>
+
+		<h2 class="va-section-title" id="vireo-psi"><?php esc_html_e( 'PageSpeed Insights', 'vireo-analytics' ); ?></h2>
+
+		<?php
+		$va_psi_on = \VireoAnalytics\PageSpeed::has_key();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only flag after an admin-post redirect; each value maps to a fixed message
+		$va_psi_notice = isset( $_GET['vireo_psi'] ) ? sanitize_key( (string) $_GET['vireo_psi'] ) : '';
+		?>
+
+		<?php if ( 'saved' === $va_psi_notice ) : ?>
+			<div class="notice notice-success"><p><?php esc_html_e( 'API key saved. Tests now run from the dashboard and show their results there.', 'vireo-analytics' ); ?></p></div>
+		<?php elseif ( 'invalid' === $va_psi_notice ) : ?>
+			<div class="notice notice-error"><p><?php esc_html_e( 'That does not look like a Google API key. It is a single line of letters, numbers, dashes and underscores, usually starting with AIza.', 'vireo-analytics' ); ?></p></div>
+		<?php elseif ( 'removed' === $va_psi_notice ) : ?>
+			<div class="notice notice-success"><p><?php esc_html_e( 'API key removed.', 'vireo-analytics' ); ?></p></div>
+		<?php endif; ?>
+
+		<p class="description">
+			<?php esc_html_e( 'The Page speed tab and each post\'s stats have a button for Google\'s lab test. Without a key it opens the test on the PageSpeed Insights website. With your own free Google API key, the test runs from here and the results show on the dashboard, next to the speed your real visitors got. A test only runs when someone presses the button.', 'vireo-analytics' ); ?>
+		</p>
+
+		<?php
+		$va_psi_link = static function ( string $url, string $text ): string {
+			return '<a href="' . esc_url( $url ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $text ) . '</a>';
+		};
+		?>
+		<ol class="va-psi-steps">
+			<li>
+				<?php
+				printf(
+					/* translators: %s: link to Google Cloud console, text "Create a Google Cloud project" */
+					esc_html__( '%s, or pick one you already have. Any name works.', 'vireo-analytics' ),
+					$va_psi_link( 'https://console.cloud.google.com/projectcreate', __( 'Create a Google Cloud project', 'vireo-analytics' ) ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the closure
+				);
+				?>
+			</li>
+			<li>
+				<?php
+				printf(
+					/* translators: %s: link to the API's page in Google Cloud console, text "Enable the PageSpeed Insights API" */
+					esc_html__( '%s for that project.', 'vireo-analytics' ),
+					$va_psi_link( 'https://console.cloud.google.com/apis/library/pagespeedonline.googleapis.com', __( 'Enable the PageSpeed Insights API', 'vireo-analytics' ) ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the closure
+				);
+				?>
+			</li>
+			<li>
+				<?php
+				printf(
+					/* translators: %s: link to the Credentials page in Google Cloud console, text "Credentials" */
+					esc_html__( 'On the %s page, choose Create credentials, then API key.', 'vireo-analytics' ),
+					$va_psi_link( 'https://console.cloud.google.com/apis/credentials', __( 'Credentials', 'vireo-analytics' ) ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the closure
+				);
+				?>
+			</li>
+			<li><?php esc_html_e( 'Open the new key. Under API restrictions, choose Restrict key, select PageSpeed Insights API, and save.', 'vireo-analytics' ); ?></li>
+			<li><?php esc_html_e( 'Copy the key and paste it below.', 'vireo-analytics' ); ?></li>
+		</ol>
+
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="vireo_psi_save" />
+			<?php wp_nonce_field( 'vireo_psi_save' ); ?>
+
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><label for="va_psi_key"><?php esc_html_e( 'Google API key (optional)', 'vireo-analytics' ); ?></label></th>
+					<td>
+						<input type="password" id="va_psi_key" name="api_key" class="regular-text" autocomplete="off" spellcheck="false"
+							placeholder="<?php echo esc_attr( $va_psi_on ? __( 'A key is saved.', 'vireo-analytics' ) : 'AIza...' ); ?>" />
+					</td>
+				</tr>
+			</table>
+
+			<p><button type="submit" class="button button-primary"><?php esc_html_e( 'Save API key', 'vireo-analytics' ); ?></button></p>
+		</form>
+
+		<?php if ( $va_psi_on ) : ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="vireo_psi_remove" />
+				<?php wp_nonce_field( 'vireo_psi_remove' ); ?>
+				<button type="submit" class="button"><?php esc_html_e( 'Remove API key', 'vireo-analytics' ); ?></button>
 			</form>
 		<?php endif; ?>
 

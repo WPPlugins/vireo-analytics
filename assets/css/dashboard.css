@@ -2183,6 +2183,191 @@
 	color: var(--va-muted);
 }
 
+/* Field versus lab --------------------------------------------------------
+   Real-visitor numbers and Google's one-off test sit side by side and often
+   disagree. The pill says which is which wherever either appears. */
+.va-speed-source {
+	display: inline-block;
+	margin-left: 8px;
+	padding: 1px 8px;
+	border-radius: 999px;
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	text-transform: none;
+	vertical-align: 1px;
+}
+.va-speed-source-field {
+	color: var(--va-accent);
+	background: var(--va-accent-soft);
+}
+.va-speed-source-lab {
+	color: #4f46e5;
+	background: rgba(79, 70, 229, 0.1);
+}
+
+/* PageSpeed lab test ------------------------------------------------------ */
+.va-psi {
+	margin-top: 18px;
+	padding-top: 16px;
+	border-top: 1px solid var(--va-border-soft);
+}
+.va-post-speed .va-psi {
+	margin-top: 10px;
+}
+.va-psi-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 16px;
+	margin-bottom: 12px;
+}
+.va-psi-title {
+	margin: 0;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--va-text);
+}
+.va-psi-strategy {
+	display: inline-flex;
+	border: 1px solid var(--va-border);
+	border-radius: 6px;
+	overflow: hidden;
+}
+.va-psi-strategy-btn {
+	padding: 4px 12px;
+	border: 0;
+	background: var(--va-bg);
+	color: var(--va-sub);
+	font-size: 12px;
+	cursor: pointer;
+}
+.va-psi-strategy-btn + .va-psi-strategy-btn {
+	border-left: 1px solid var(--va-border);
+}
+.va-psi-strategy-btn[aria-pressed="true"] {
+	background: var(--va-accent-soft);
+	color: var(--va-accent);
+	font-weight: 600;
+}
+.va-psi-strategy-btn:disabled {
+	cursor: default;
+	opacity: 0.6;
+}
+.va-psi-empty p,
+.va-psi-note {
+	margin: 0 0 10px;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--va-sub);
+}
+.va-psi-summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: stretch;
+	gap: 10px;
+}
+.va-psi-summary .va-psi-metrics {
+	flex: 1 1 520px;
+	margin-top: 0;
+}
+.va-psi-score {
+	flex: 0 0 120px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	padding: 12px 10px;
+	border-radius: 8px;
+	border: 1px solid var(--va-border-soft);
+	background: var(--va-bg-soft);
+	text-align: center;
+}
+.va-psi-score-num {
+	font-size: 34px;
+	font-weight: 700;
+	line-height: 1;
+}
+.va-psi-score-label {
+	margin-top: 6px;
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--va-sub);
+}
+/* Lighthouse's own score bands, same colours as the metric grades. */
+.va-psi-score-good .va-psi-score-num {
+	color: #0a7c42;
+}
+.va-psi-score-needs-improvement .va-psi-score-num {
+	color: #b26a00;
+}
+.va-psi-score-poor .va-psi-score-num {
+	color: #b32d2e;
+}
+.va-psi-abbr {
+	margin-left: 2px;
+	font-weight: 500;
+	color: var(--va-muted);
+	text-decoration: none;
+}
+.va-psi-subtitle {
+	margin: 16px 0 6px;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--va-sub);
+}
+.va-psi-opps {
+	margin: 0;
+	padding-left: 20px;
+}
+.va-psi-opps li {
+	margin: 0;
+	padding: 6px 0;
+	border-bottom: 1px solid var(--va-border-soft);
+	font-size: 13px;
+	line-height: 1.4;
+}
+.va-psi-opps li:last-child {
+	border-bottom: 0;
+}
+.va-psi-opp-title {
+	color: var(--va-text);
+}
+.va-psi-opp-saving {
+	display: block;
+	font-size: 11.5px;
+	color: var(--va-muted);
+}
+.va-psi-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 14px;
+	margin: 12px 0 0;
+	font-size: 11.5px;
+	color: var(--va-muted);
+}
+.va-psi-meta .button-link {
+	font-size: 11.5px;
+}
+.va-psi-keynote {
+	margin: 10px 0 0;
+	font-size: 12px;
+	color: var(--va-muted);
+}
+.va-psi-status {
+	margin: 8px 0 0;
+	font-size: 12px;
+	color: var(--va-sub);
+}
+.va-psi-status:empty {
+	display: none;
+}
+.va-psi[aria-busy="true"] .va-psi-panel {
+	opacity: 0.55;
+}
+
 /* Slowest pages (Pro) ----------------------------------------------------- */
 .va-pv-path {
 	max-width: 34ch;

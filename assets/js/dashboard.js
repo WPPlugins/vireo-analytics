@@ -1382,4 +1382,106 @@
 		});
 	})();
 
+	/* PageSpeed lab test -------------------------------------------------------
+	 *
+	 * Runs only on a click. The request stays open while Google tests the page,
+	 * usually 20 to 40 seconds, and comes back with the rendered result. Its
+	 * errors carry a message in the body, so the reply is read whatever the
+	 * status, unlike postAdminAjax().
+	 */
+	document.querySelectorAll('[data-va-psi]').forEach(function (box) {
+		const status = box.querySelector('[data-va-psi-status]');
+		const noAnswer = __('No answer yet. If the test finishes, its result shows here when you reload the page in a minute.', 'vireo-analytics');
+		let strategy = 'mobile';
+		let running = false;
+
+		function say(message) {
+			if (status) status.textContent = message || '';
+		}
+
+		// "Tested by Google" and the lab pill only while the panel on screen
+		// holds a result; otherwise the "Test ... with Google" heading.
+		function syncHeading() {
+			const cta = box.querySelector('[data-va-psi-heading="cta"]');
+			const done = box.querySelector('[data-va-psi-heading="done"]');
+			if (!cta || !done) return;
+			const active = box.querySelector('[data-va-psi-panel="' + strategy + '"]');
+			const shown = !!(active && active.querySelector('.va-psi-result'));
+			cta.hidden = shown;
+			done.hidden = !shown;
+		}
+
+		box.querySelectorAll('[data-va-psi-strategy]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				strategy = btn.getAttribute('data-va-psi-strategy') || 'mobile';
+				box.querySelectorAll('[data-va-psi-strategy]').forEach(function (b) {
+					b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+				});
+				box.querySelectorAll('[data-va-psi-panel]').forEach(function (p) {
+					p.hidden = p.getAttribute('data-va-psi-panel') !== strategy;
+				});
+				syncHeading();
+				if (!running) say('');
+			});
+		});
+
+		box.addEventListener('click', function (e) {
+			const btn = e.target.closest('[data-va-psi-run]');
+			if (!btn || running) return;
+
+			const target = box.querySelector('[data-va-psi-panel="' + strategy + '"]');
+			if (!target) return;
+
+			running = true;
+			box.setAttribute('aria-busy', 'true');
+			box.querySelectorAll('[data-va-psi-run], [data-va-psi-strategy]').forEach(function (b) { b.disabled = true; });
+
+			const started = Date.now();
+			function tick() {
+				const secs = Math.round((Date.now() - started) / 1000);
+				/* translators: %d: seconds elapsed */
+				say(sprintf(__('Testing on Google\'s servers, which takes up to a minute. %ds so far.', 'vireo-analytics'), secs));
+			}
+			tick();
+			const timer = setInterval(tick, 1000);
+
+			const body = new URLSearchParams();
+			body.set('action', 'vireo_pagespeed_run');
+			body.set('nonce', box.getAttribute('data-va-psi-nonce') || '');
+			body.set('target', box.getAttribute('data-va-psi-target') || '');
+			body.set('id', box.getAttribute('data-va-psi-id') || '0');
+			body.set('strategy', strategy);
+			if (btn.hasAttribute('data-va-psi-force')) body.set('force', '1');
+
+			fetch(window.vireoDash.ajaxUrl, {
+				method: 'POST',
+				credentials: 'same-origin',
+				headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+				body: body.toString(),
+			})
+				.then(function (resp) {
+					return resp.json().catch(function () { return null; });
+				})
+				.then(function (res) {
+					if (res && res.success && res.data && typeof res.data.html === 'string') {
+						// Escaped server-side by the same partial the page load uses.
+						target.innerHTML = res.data.html;
+						syncHeading();
+						say(__('Test finished.', 'vireo-analytics'));
+						return;
+					}
+					say((res && res.data && res.data.message) || noAnswer);
+				})
+				.catch(function () {
+					say(noAnswer);
+				})
+				.finally(function () {
+					clearInterval(timer);
+					running = false;
+					box.removeAttribute('aria-busy');
+					box.querySelectorAll('[data-va-psi-run], [data-va-psi-strategy]').forEach(function (b) { b.disabled = false; });
+				});
+		});
+	});
+
 })();
