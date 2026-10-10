@@ -4,7 +4,7 @@ Tags: google-analytics-alternative, privacy-friendly, marketing-analytics, cooki
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.11.0
+Stable tag: 0.11.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -247,6 +247,9 @@ None of these paths send visitor data anywhere. Every one of them pulls data in.
 8. A Popular posts block built on your own, bot-filtered view counts.
 
 == Changelog ==
+
+= 0.11.1 =
+* Added: a Settings option to hide today's pageviews from the admin toolbar. It's on by default. Developers can decide per user with the `vireo_show_admin_bar` filter. Thanks to Paul Fleury for the suggestion.
 
 = 0.11.0 =
 * Added: test your homepage or any post with Google's PageSpeed Insights, from the Page speed tab and each post's stats screen, on mobile or desktop. Out of the box the button opens the test on the PageSpeed Insights website. Add your own free Google API key under Settings, Search Console & API and the test runs from the dashboard instead, showing the performance score, the lab timings and the five fixes Google expects to save the most, next to your real-visitor numbers. A test runs only when you press the button, and results are kept for a day.

@@ -219,6 +219,7 @@ final class Settings {
 				// keep working without a migration.
 				'exclude_logged_in_admins' => ! $track_admins,
 				'retention_days'           => $retention,
+				'admin_bar_enabled'        => ! empty( $input['admin_bar_enabled'] ),
 
 				'excluded_ips'             => self::sanitize_lines( $input['excluded_ips'] ?? '' ),
 				'excluded_paths'           => self::sanitize_lines( $input['excluded_paths'] ?? '' ),

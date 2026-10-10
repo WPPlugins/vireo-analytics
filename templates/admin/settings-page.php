@@ -178,6 +178,15 @@ $test_flag  = ( '' !== $test_nonce && false !== wp_verify_nonce( $test_nonce, 'v
 					</td>
 				</tr>
 				<tr>
+					<th scope="row"><?php esc_html_e( 'Toolbar', 'vireo-analytics' ); ?></th>
+					<td>
+						<label>
+							<input type="checkbox" name="vireo_settings[admin_bar_enabled]" value="1" <?php checked( ! empty( $settings['admin_bar_enabled'] ) ); ?> />
+							<?php esc_html_e( "Show today's pageviews in the admin toolbar.", 'vireo-analytics' ); ?>
+						</label>
+					</td>
+				</tr>
+				<tr>
 					<th scope="row"><label for="va_retention_days"><?php esc_html_e( 'Data retention', 'vireo-analytics' ); ?></label></th>
 					<td>
 						<?php

@@ -43,11 +43,23 @@ final class Admin_Bar {
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_assets' ] );
 	}
 
+	/**
+	 * Whether the current user should get the toolbar item. Site owners switch it
+	 * off in Settings; the `vireo_show_admin_bar` filter can decide per user.
+	 */
+	private function should_show(): bool {
+		if ( ! current_user_can( Installer::CAPABILITY ) && ! current_user_can( 'manage_options' ) ) {
+			return false;
+		}
+		$enabled = ! empty( vireo_get_settings()['admin_bar_enabled'] );
+		return (bool) apply_filters( 'vireo_show_admin_bar', $enabled, get_current_user_id() );
+	}
+
 	public function enqueue_assets(): void {
 		if ( ! is_admin_bar_showing() ) {
 			return;
 		}
-		if ( ! current_user_can( Installer::CAPABILITY ) && ! current_user_can( 'manage_options' ) ) {
+		if ( ! $this->should_show() ) {
 			return;
 		}
 		$ver = (int) @filemtime( VIREO_DIR . 'assets/css/admin-bar.css' ) ?: VIREO_VERSION;
@@ -65,7 +77,7 @@ final class Admin_Bar {
 	 * @param \WP_Admin_Bar $wp_admin_bar
 	 */
 	public function add_menu( $wp_admin_bar ): void {
-		if ( ! current_user_can( Installer::CAPABILITY ) && ! current_user_can( 'manage_options' ) ) {
+		if ( ! $this->should_show() ) {
 			return;
 		}
 

@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Vireo Analytics 0.3.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/vireo-analytics\n"
-"POT-Creation-Date: 2026-10-08T23:51:29+00:00\n"
+"POT-Creation-Date: 2026-10-10T14:32:26+00:00\n"
 "PO-Revision-Date: 2026-07-18 12:00+0000\n"
 "Last-Translator: Vireo Analytics\n"
 "Language-Team: German\n"
@@ -552,7 +552,7 @@ msgstr "Enddatum (YYYY-MM-DD). Standard: heute."
 msgid "Maximum number of rows to return (1-100)."
 msgstr "Maximale Anzahl der zurückzugebenden Zeilen (1–100)."
 
-#: includes/class-admin-bar.php:86
+#: includes/class-admin-bar.php:98
 msgid "Pageviews today (Vireo Analytics)"
 msgstr "Seitenaufrufe heute (Vireo Analytics)"
 
@@ -588,7 +588,7 @@ msgid "Could not save that note."
 msgstr "Die Notiz ließ sich nicht speichern."
 
 #: includes/class-annotations.php:169 includes/class-pagespeed.php:228
-#: includes/class-settings.php:451
+#: includes/class-settings.php:452
 msgid "That site is no longer connected."
 msgstr "Diese Website ist nicht mehr verbunden."
 
@@ -672,10 +672,10 @@ msgstr "%s pro 1.000 Aufrufe"
 #: includes/class-import-controller.php:703
 #: includes/class-import-controller.php:789
 #: includes/class-import-controller.php:893 includes/class-pagespeed.php:713
-#: includes/class-search-console.php:898 includes/class-settings.php:316
-#: includes/class-settings.php:369 includes/class-settings.php:421
-#: includes/class-settings.php:442 includes/class-settings.php:487
-#: includes/class-settings.php:549
+#: includes/class-search-console.php:898 includes/class-settings.php:317
+#: includes/class-settings.php:370 includes/class-settings.php:422
+#: includes/class-settings.php:443 includes/class-settings.php:488
+#: includes/class-settings.php:550
 msgid "Forbidden."
 msgstr "Zugriff verweigert."
 
@@ -874,12 +874,12 @@ msgid "Unknown"
 msgstr "Unbekannt"
 
 #: includes/class-dashboard.php:1810 templates/admin/dashboard-page.php:158
-#: templates/dashboard/pagespeed.php:26
+#: templates/dashboard/pagespeed.php:25
 msgid "Desktop"
 msgstr "Desktop"
 
 #: includes/class-dashboard.php:1812 templates/admin/dashboard-page.php:157
-#: templates/dashboard/pagespeed.php:25
+#: templates/dashboard/pagespeed.php:24
 msgid "Mobile"
 msgstr "Mobil"
 
@@ -1377,7 +1377,7 @@ msgstr "Import aus Plausible Analytics"
 #: includes/class-import-controller.php:252
 #: templates/admin/import-generic.php:25
 #: templates/admin/import-onboarding.php:62
-#: templates/admin/settings-page.php:946
+#: templates/admin/settings-page.php:955
 #, php-format
 msgid "Import from %s"
 msgstr "Aus %s importieren"
@@ -1579,7 +1579,7 @@ msgstr "Quelle #%d"
 msgid "You do not have permission to access this page."
 msgstr "Sie haben keine Berechtigung, auf diese Seite zuzugreifen."
 
-#: includes/class-pagespeed.php:97 templates/admin/settings-page.php:811
+#: includes/class-pagespeed.php:97 templates/admin/settings-page.php:820
 msgid ""
 "That does not look like a Google API key. It is a single line of letters, "
 "numbers, dashes and underscores, usually starting with AIza."
@@ -1853,7 +1853,7 @@ msgstr "180 Tage"
 msgid "1 year"
 msgstr "1 Jahr"
 
-#: includes/class-retention.php:208 templates/admin/settings-page.php:185
+#: includes/class-retention.php:208 templates/admin/settings-page.php:194
 msgid "2 years"
 msgstr "2 Jahre"
 
@@ -1940,15 +1940,15 @@ msgstr "Vireo Analytics – Einstellungen"
 msgid "Settings"
 msgstr "Einstellungen"
 
-#: includes/class-settings.php:265
+#: includes/class-settings.php:266
 msgid "Settings saved."
 msgstr "Einstellungen gespeichert."
 
-#: includes/class-settings.php:306
+#: includes/class-settings.php:307
 msgid "Vireo Analytics:"
 msgstr "Vireo Analytics:"
 
-#: includes/class-settings.php:307
+#: includes/class-settings.php:308
 msgid ""
 "Geo-location database is missing. Countries will show as unknown until you "
 "install it."
@@ -1956,46 +1956,46 @@ msgstr ""
 "Die Geolokalisierungs-Datenbank fehlt. Länder werden als unbekannt "
 "angezeigt, bis Sie sie installieren."
 
-#: includes/class-settings.php:308
+#: includes/class-settings.php:309
 msgid "Setup instructions"
 msgstr "Einrichtungsanleitung"
 
-#: includes/class-settings.php:454
+#: includes/class-settings.php:455
 msgid "Nothing was removed. Type the site's name exactly as shown to confirm."
 msgstr ""
 "Es wurde nichts entfernt. Gib den Namen der Website genau wie angezeigt ein,"
 " um zu bestätigen."
 
-#: includes/class-settings.php:559
+#: includes/class-settings.php:560
 msgid "Filtered as bot."
 msgstr "Als Bot gefiltert."
 
-#: includes/class-settings.php:560
+#: includes/class-settings.php:561
 msgid "Empty User-Agent is treated as a bot by Bot_Filter::is_bot_request."
 msgstr ""
 "Ein leerer User-Agent wird von Bot_Filter::is_bot_request als Bot behandelt."
 
-#: includes/class-settings.php:579
+#: includes/class-settings.php:580
 msgid "Filtered as bot. This request would NOT be tracked."
 msgstr "Als Bot gefiltert. Diese Anfrage würde NICHT erfasst."
 
-#: includes/class-settings.php:580
+#: includes/class-settings.php:581
 msgid "Would be tracked. This request passes the bot filter."
 msgstr "Würde erfasst. Diese Anfrage passiert den Bot-Filter."
 
 #. translators: %s: substring of the User-Agent that matched the bot regex.
-#: includes/class-settings.php:586
+#: includes/class-settings.php:587
 #, php-format
 msgid "Matched the bot-UA pattern: %s"
 msgstr "Stimmt mit dem Bot-UA-Muster überein: %s"
 
-#: includes/class-settings.php:589
+#: includes/class-settings.php:590
 msgid "Matched via heuristic (e.g. empty UA) rather than the UA regex."
 msgstr ""
 "Übereinstimmung über eine Heuristik (z. B. leerer UA) statt über die UA-"
 "Regex."
 
-#: includes/class-settings.php:590
+#: includes/class-settings.php:591
 msgid ""
 "No bot-UA pattern matched, and no Cloudflare bot signals would fire for a "
 "typical request."
@@ -2003,7 +2003,7 @@ msgstr ""
 "Kein Bot-UA-Muster stimmte überein, und für eine typische Anfrage würden "
 "keine Cloudflare-Bot-Signale ausgelöst."
 
-#: includes/class-settings.php:626
+#: includes/class-settings.php:627
 msgid ""
 "The front-end address was not saved. Enter the full address of the site, "
 "starting with http:// or https://, for example https://www.example.com."
@@ -2363,12 +2363,12 @@ msgid "Compare vs prior period"
 msgstr "Mit Vorzeitraum vergleichen"
 
 #: templates/admin/dashboard-page.php:281
-#: templates/admin/settings-page.php:1022
+#: templates/admin/settings-page.php:1031
 msgid "Start"
 msgstr "Start"
 
 #: templates/admin/dashboard-page.php:282
-#: templates/admin/settings-page.php:1025
+#: templates/admin/settings-page.php:1034
 msgid "End"
 msgstr "Ende"
 
@@ -2434,15 +2434,15 @@ msgstr ""
 "benutzerdefinierten Ereignisse. Alles wird in deiner eigenen Datenbank "
 "gespeichert, genau wie der Traffic, der ab jetzt erfasst wird."
 
-#: templates/admin/import-ga4.php:46 templates/admin/settings-page.php:704
+#: templates/admin/import-ga4.php:46 templates/admin/settings-page.php:713
 msgid "How to get the key file"
 msgstr "So bekommst du die Schlüsseldatei"
 
-#: templates/admin/import-ga4.php:47 templates/admin/settings-page.php:705
+#: templates/admin/import-ga4.php:47 templates/admin/settings-page.php:714
 msgid "In Google Cloud Console"
 msgstr "In der Google Cloud Console"
 
-#: templates/admin/import-ga4.php:49 templates/admin/settings-page.php:707
+#: templates/admin/import-ga4.php:49 templates/admin/settings-page.php:716
 msgid "Create a project, or open one you already have."
 msgstr "Ein Projekt erstellen oder ein vorhandenes öffnen."
 
@@ -2464,7 +2464,7 @@ msgstr ""
 "Dessen Adresse endet auf .iam.gserviceaccount.com, und diese Adresse wird im"
 " nächsten Schritt gebraucht."
 
-#: templates/admin/import-ga4.php:52 templates/admin/settings-page.php:710
+#: templates/admin/import-ga4.php:52 templates/admin/settings-page.php:719
 msgid ""
 "Open the service account, go to Keys, add a key, and choose JSON. The file "
 "downloads once and Google will not give it to you again."
@@ -2506,11 +2506,11 @@ msgstr ""
 "bleibt in deiner Datenbank und wird nur verwendet, um Google nach deinen "
 "eigenen Daten zu fragen. Er wird nirgendwo sonst hin gesendet."
 
-#: templates/admin/import-ga4.php:69 templates/admin/settings-page.php:752
+#: templates/admin/import-ga4.php:69 templates/admin/settings-page.php:761
 msgid "Service account key (JSON)"
 msgstr "Dienstkontoschlüssel (JSON)"
 
-#: templates/admin/import-ga4.php:71 templates/admin/settings-page.php:755
+#: templates/admin/import-ga4.php:71 templates/admin/settings-page.php:764
 msgid "A key is saved. Leave this empty to keep it."
 msgstr "Ein Schlüssel ist gespeichert. Leer lassen, um ihn zu behalten."
 
@@ -2545,7 +2545,7 @@ msgstr ""
 
 #: templates/admin/import-ga4.php:110 templates/admin/import-jetpack.php:106
 #: templates/admin/import-plausible.php:151
-#: templates/admin/settings-page.php:971
+#: templates/admin/settings-page.php:980
 msgid "Already imported"
 msgstr "Bereits importiert"
 
@@ -3214,18 +3214,26 @@ msgstr ""
 "verfälscht."
 
 #: templates/admin/settings-page.php:181
+msgid "Toolbar"
+msgstr "Werkzeugleiste"
+
+#: templates/admin/settings-page.php:185
+msgid "Show today's pageviews in the admin toolbar."
+msgstr "Die heutigen Seitenaufrufe in der Admin-Werkzeugleiste anzeigen."
+
+#: templates/admin/settings-page.php:190
 msgid "Data retention"
 msgstr "Datenaufbewahrung"
 
 #. translators: %d: number of days.
-#: templates/admin/settings-page.php:199
+#: templates/admin/settings-page.php:208
 #, php-format
 msgid "Custom (%d day)"
 msgid_plural "Custom (%d days)"
 msgstr[0] "Benutzerdefiniert (%d Tag)"
 msgstr[1] "Benutzerdefiniert (%d Tage)"
 
-#: templates/admin/settings-page.php:205
+#: templates/admin/settings-page.php:214
 msgid ""
 "Rows in daily rollup tables older than this are purged by a daily cron job."
 msgstr ""
@@ -3233,40 +3241,40 @@ msgstr ""
 "sind, werden durch einen täglichen Cron-Job gelöscht."
 
 #. translators: 1: disk usage in MB, 2: number of tables.
-#: templates/admin/settings-page.php:209
+#: templates/admin/settings-page.php:218
 #, php-format
 msgid "Current usage: %1$s MB across %2$d analytics table."
 msgid_plural "Current usage: %1$s MB across %2$d analytics tables."
 msgstr[0] "Aktuelle Nutzung: %1$s MB in %2$d Analytics-Tabelle."
 msgstr[1] "Aktuelle Nutzung: %1$s MB in %2$d Analytics-Tabellen."
 
-#: templates/admin/settings-page.php:216
+#: templates/admin/settings-page.php:225
 msgid "Who can see the numbers"
 msgstr "Wer die Zahlen sehen kann"
 
-#: templates/admin/settings-page.php:220
+#: templates/admin/settings-page.php:229
 msgid "Roles with access"
 msgstr "Rollen mit Zugriff"
 
-#: templates/admin/settings-page.php:228
+#: templates/admin/settings-page.php:237
 msgid "Roles that can view analytics"
 msgstr "Rollen, die Analytics einsehen können"
 
-#: templates/admin/settings-page.php:236
+#: templates/admin/settings-page.php:245
 msgid "Administrator"
 msgstr "Administrator"
 
-#: templates/admin/settings-page.php:238
+#: templates/admin/settings-page.php:247
 msgid "(always)"
 msgstr "(immer)"
 
-#: templates/admin/settings-page.php:239
+#: templates/admin/settings-page.php:248
 msgid "Administrators can always read the dashboard. This cannot be changed."
 msgstr ""
 "Administratoren können das Dashboard immer lesen. Das lässt sich nicht "
 "ändern."
 
-#: templates/admin/settings-page.php:255
+#: templates/admin/settings-page.php:264
 msgid ""
 "Lets someone read the dashboard without making them an administrator. "
 "Changing settings, running imports and everything destructive still needs "
@@ -3276,11 +3284,11 @@ msgstr ""
 "machen. Einstellungen ändern, Importe ausführen und alles Destruktive "
 "erfordert weiterhin volle Administratorrechte."
 
-#: templates/admin/settings-page.php:263
+#: templates/admin/settings-page.php:272
 msgid "Headless front end"
 msgstr "Headless-Front-End"
 
-#: templates/admin/settings-page.php:264
+#: templates/admin/settings-page.php:273
 msgid ""
 "If this WordPress site is only the editor and another site (Astro, Next.js, "
 "anything else) shows the pages to readers, enter that site's address. Its "
@@ -3293,11 +3301,11 @@ msgstr ""
 "senden, und jeder Aufruf wird dem WordPress-Beitrag zugeordnet, den er "
 "anzeigt."
 
-#: templates/admin/settings-page.php:272
+#: templates/admin/settings-page.php:281
 msgid "Front-end site address"
 msgstr "Adresse der Front-End-Website"
 
-#: templates/admin/settings-page.php:275
+#: templates/admin/settings-page.php:284
 msgid ""
 "The address readers see in their browser, including https://. One site; "
 "pageviews sent from any other address are refused. Leave empty if this "
@@ -3308,11 +3316,11 @@ msgstr ""
 "werden abgelehnt. Lass das Feld leer, wenn diese WordPress-Website ihre "
 "Seiten selbst ausliefert."
 
-#: templates/admin/settings-page.php:280
+#: templates/admin/settings-page.php:289
 msgid "Add to the front end"
 msgstr "Zum Front-End hinzufügen"
 
-#: templates/admin/settings-page.php:282
+#: templates/admin/settings-page.php:291
 msgid ""
 "Paste this before </body> on every page. Pages that know their WordPress "
 "post can add <meta name=\"vireo:post-id\" content=\"123\">; for a site that "
@@ -3324,7 +3332,7 @@ msgstr ""
 "Tag data-spa=\"history\" hinzu."
 
 #. translators: %s: the URL beacons are sent to.
-#: templates/admin/settings-page.php:287
+#: templates/admin/settings-page.php:296
 #, php-format
 msgid ""
 "Pageviews are sent to %s. Pages are matched to posts by their path, so a "
@@ -3336,11 +3344,11 @@ msgstr ""
 "beibehält, braucht also nichts weiter; der Filter vireo_headless_post_id "
 "ordnet alles zu, was davon abweicht."
 
-#: templates/admin/settings-page.php:293
+#: templates/admin/settings-page.php:302
 msgid "What this cannot see"
 msgstr "Was hier nicht erfasst wird"
 
-#: templates/admin/settings-page.php:295
+#: templates/admin/settings-page.php:304
 msgid ""
 "Crawlers and AI bots are counted when they request a page from this "
 "WordPress site. Requests they make to the front end never reach it, so the "
@@ -3352,7 +3360,7 @@ msgstr ""
 "nie, daher decken die Crawler-Zahlen im Dashboard nur WordPress ab; die Logs"
 " deines Front-End-Hosts enthalten den Rest."
 
-#: templates/admin/settings-page.php:296
+#: templates/admin/settings-page.php:305
 msgid ""
 "Connect Search Console for the front-end address, since that is the site "
 "Google indexes. Core Web Vitals are not collected from the front end in this"
@@ -3362,11 +3370,11 @@ msgstr ""
 "Website, die Google indexiert. Core Web Vitals werden in dieser Version "
 "nicht aus dem Frontend erfasst."
 
-#: templates/admin/settings-page.php:302
+#: templates/admin/settings-page.php:311
 msgid "Exclusions"
 msgstr "Ausschlüsse"
 
-#: templates/admin/settings-page.php:303
+#: templates/admin/settings-page.php:312
 msgid ""
 "Skip pageviews from known bots, your own IPs, or internal paths. Bot UAs are"
 " filtered automatically; these rules run on top."
@@ -3375,20 +3383,20 @@ msgstr ""
 "überspringen. Bot-UAs werden automatisch gefiltert; diese Regeln kommen "
 "zusätzlich hinzu."
 
-#: templates/admin/settings-page.php:306
+#: templates/admin/settings-page.php:315
 msgid "Excluded IPs / CIDR"
 msgstr "Ausgeschlossene IPs / CIDR"
 
-#: templates/admin/settings-page.php:309
+#: templates/admin/settings-page.php:318
 msgid "One entry per line. IPv4, IPv6, and CIDR ranges are supported."
 msgstr ""
 "Ein Eintrag pro Zeile. IPv4, IPv6 und CIDR-Bereiche werden unterstützt."
 
-#: templates/admin/settings-page.php:313
+#: templates/admin/settings-page.php:322
 msgid "Excluded paths"
 msgstr "Ausgeschlossene Pfade"
 
-#: templates/admin/settings-page.php:316
+#: templates/admin/settings-page.php:325
 msgid ""
 "One path pattern per line. Use <code>*</code> for any chars except "
 "<code>/</code>, <code>**</code> for any chars."
@@ -3396,21 +3404,21 @@ msgstr ""
 "Ein Pfadmuster pro Zeile. Verwenden Sie <code>*</code> für beliebige Zeichen"
 " außer <code>/</code> und <code>**</code> für beliebige Zeichen."
 
-#: templates/admin/settings-page.php:321
+#: templates/admin/settings-page.php:330
 msgid "Geo-location"
 msgstr "Geolokalisierung"
 
-#: templates/admin/settings-page.php:324
-#: templates/admin/settings-page.php:1013
+#: templates/admin/settings-page.php:333
+#: templates/admin/settings-page.php:1022
 msgid "Countries"
 msgstr "Länder"
 
-#: templates/admin/settings-page.php:329
+#: templates/admin/settings-page.php:338
 msgid "Resolving"
 msgstr "Wird aufgelöst"
 
 #. translators: %s: the visitor country code the host reported, e.g. US.
-#: templates/admin/settings-page.php:333
+#: templates/admin/settings-page.php:342
 #, php-format
 msgid ""
 "Your host or CDN already tells us each visitor's country (it reported %s for"
@@ -3420,15 +3428,15 @@ msgstr ""
 "Anfrage wurde %s gemeldet), daher werden Länder automatisch aufgelöst. Keine"
 " Datenbank erforderlich."
 
-#: templates/admin/settings-page.php:339
+#: templates/admin/settings-page.php:348
 msgid "Installed"
 msgstr "Installiert"
 
-#: templates/admin/settings-page.php:340
+#: templates/admin/settings-page.php:349
 msgid "Country lookups run against the local database on this server."
 msgstr "Länderabfragen erfolgen gegen die lokale Datenbank auf diesem Server."
 
-#: templates/admin/settings-page.php:343
+#: templates/admin/settings-page.php:352
 msgid ""
 "Geolocation by <a href=\"https://db-ip.com\" target=\"_blank\" "
 "rel=\"noopener\">DB-IP</a>."
@@ -3436,11 +3444,11 @@ msgstr ""
 "Geolokalisierung durch <a href=\"https://db-ip.com\" target=\"_blank\" "
 "rel=\"noopener\">DB-IP</a>."
 
-#: templates/admin/settings-page.php:349
+#: templates/admin/settings-page.php:358
 msgid "Not resolving"
 msgstr "Wird nicht aufgelöst"
 
-#: templates/admin/settings-page.php:350
+#: templates/admin/settings-page.php:359
 msgid ""
 "Every visitor is recorded as unknown until a country source is available. "
 "The one-click database below fixes it."
@@ -3448,11 +3456,11 @@ msgstr ""
 "Jeder Besucher wird als unbekannt erfasst, bis eine Länderquelle verfügbar "
 "ist. Die Ein-Klick-Datenbank unten behebt das."
 
-#: templates/admin/settings-page.php:353
+#: templates/admin/settings-page.php:362
 msgid "Download country database"
 msgstr "Länderdatenbank herunterladen"
 
-#: templates/admin/settings-page.php:356
+#: templates/admin/settings-page.php:365
 msgid ""
 "Free, no account, installed for you. Data by <a href=\"https://db-ip.com\" "
 "target=\"_blank\" rel=\"noopener\">DB-IP</a> (CC BY 4.0)."
@@ -3460,11 +3468,11 @@ msgstr ""
 "Kostenlos, kein Konto, für Sie installiert. Daten von <a href=\"https://db-"
 "ip.com\" target=\"_blank\" rel=\"noopener\">DB-IP</a> (CC BY 4.0)."
 
-#: templates/admin/settings-page.php:360
+#: templates/admin/settings-page.php:369
 msgid "Prefer MaxMind GeoLite2? (manual)"
 msgstr "Lieber MaxMind GeoLite2? (manuell)"
 
-#: templates/admin/settings-page.php:362
+#: templates/admin/settings-page.php:371
 msgid ""
 "Create a free account at <a "
 "href=\"https://www.maxmind.com/en/geolite2/signup\" target=\"_blank\" "
@@ -3474,7 +3482,7 @@ msgstr ""
 "href=\"https://www.maxmind.com/en/geolite2/signup\" target=\"_blank\" "
 "rel=\"noopener\">maxmind.com</a> und erzeugen Sie einen Lizenzschlüssel."
 
-#: templates/admin/settings-page.php:363
+#: templates/admin/settings-page.php:372
 msgid ""
 "Download <code>GeoLite2-Country.mmdb</code> (the Country edition is enough)."
 msgstr ""
@@ -3482,12 +3490,12 @@ msgstr ""
 "genügt)."
 
 #. translators: %s: filesystem path.
-#: templates/admin/settings-page.php:367
+#: templates/admin/settings-page.php:376
 #, php-format
 msgid "Upload it to <code>%s/</code> on this server."
 msgstr "Laden Sie sie nach <code>%s/</code> auf diesem Server hoch."
 
-#: templates/admin/settings-page.php:371
+#: templates/admin/settings-page.php:380
 msgid ""
 "MaxMind requires an account and prohibits automatic downloads, which is why "
 "it is manual."
@@ -3495,11 +3503,11 @@ msgstr ""
 "MaxMind erfordert ein Konto und verbietet automatische Downloads, weshalb "
 "dies manuell erfolgt."
 
-#: templates/admin/settings-page.php:378
+#: templates/admin/settings-page.php:387
 msgid "Countries to treat as junk"
 msgstr "Als Junk zu behandelnde Länder"
 
-#: templates/admin/settings-page.php:382
+#: templates/admin/settings-page.php:391
 msgid ""
 "One two-letter country code per line. Traffic from these countries is "
 "discarded instead of counted, the same as an excluded IP. Bots that announce"
@@ -3510,7 +3518,7 @@ msgstr ""
 "sich zu erkennen geben, werden bereits gefiltert; das hier ist für den "
 "Traffic, der das nicht tut."
 
-#: templates/admin/settings-page.php:385
+#: templates/admin/settings-page.php:394
 msgid ""
 "Needs the country to be known, so it requires either a host that resolves it"
 " or the database above."
@@ -3518,7 +3526,7 @@ msgstr ""
 "Setzt voraus, dass das Land bekannt ist, also entweder einen Host, der es "
 "auflöst, oder die Datenbank oben."
 
-#: templates/admin/settings-page.php:388
+#: templates/admin/settings-page.php:397
 msgid ""
 "Excluding a country stops it being counted from now on. It does not remove "
 "what was counted before, so a report covering earlier dates still shows it."
@@ -3528,12 +3536,12 @@ msgstr ""
 " weiterhin."
 
 #. translators: %s: comma-separated list of two-letter country codes.
-#: templates/admin/settings-page.php:408
+#: templates/admin/settings-page.php:417
 #, php-format
 msgid "Remove stored data for %s"
 msgstr "Gespeicherte Daten für %s entfernen"
 
-#: templates/admin/settings-page.php:414
+#: templates/admin/settings-page.php:423
 msgid ""
 "Clears them from the countries report. Pageview and visitor totals keep "
 "those visits, because nothing else records which country a visit came from."
@@ -3542,11 +3550,11 @@ msgstr ""
 "Besucher behalten diese Besuche, weil nirgends sonst erfasst wird, aus "
 "welchem Land ein Besuch kam."
 
-#: templates/admin/settings-page.php:433
+#: templates/admin/settings-page.php:442
 msgid "Auto-events"
 msgstr "Automatische Ereignisse"
 
-#: templates/admin/settings-page.php:434
+#: templates/admin/settings-page.php:443
 msgid ""
 "Automatically track common interactions without writing custom JS. Each "
 "option enables a delegated listener on the page that fires an event through "
@@ -3556,41 +3564,41 @@ msgstr ""
 "schreiben. Jede Option aktiviert einen delegierten Listener auf der Seite, "
 "der ein Ereignis über die Standard-Pipeline auslöst."
 
-#: templates/admin/settings-page.php:437
+#: templates/admin/settings-page.php:446
 msgid "File downloads"
 msgstr "Datei-Downloads"
 
-#: templates/admin/settings-page.php:441
+#: templates/admin/settings-page.php:450
 msgid "Record clicks on links to files (PDF, ZIP, DOC, MP3, MP4, etc.)."
 msgstr "Klicks auf Links zu Dateien (PDF, ZIP, DOC, MP3, MP4 usw.) erfassen."
 
-#: templates/admin/settings-page.php:443
+#: templates/admin/settings-page.php:452
 msgid "Fires a \"download\" event with the filename as the value."
 msgstr "Löst ein „download“-Ereignis mit dem Dateinamen als Wert aus."
 
-#: templates/admin/settings-page.php:447
+#: templates/admin/settings-page.php:456
 msgid "Form submissions"
 msgstr "Formularübermittlungen"
 
-#: templates/admin/settings-page.php:451
+#: templates/admin/settings-page.php:460
 msgid "Record every form submit."
 msgstr "Jede Formularübermittlung erfassen."
 
-#: templates/admin/settings-page.php:453
+#: templates/admin/settings-page.php:462
 msgid "Fires a \"form_submit\" event with the form id, name, or action URL."
 msgstr ""
 "Löst ein „form_submit“-Ereignis mit der Formular-ID, dem Namen oder der "
 "Action-URL aus."
 
-#: templates/admin/settings-page.php:457
+#: templates/admin/settings-page.php:466
 msgid "Email links"
 msgstr "E-Mail-Links"
 
-#: templates/admin/settings-page.php:461
+#: templates/admin/settings-page.php:470
 msgid "Record clicks on mailto: links."
 msgstr "Klicks auf mailto:-Links erfassen."
 
-#: templates/admin/settings-page.php:463
+#: templates/admin/settings-page.php:472
 msgid ""
 "The address is masked (only the @domain part is logged) to avoid storing raw"
 " PII."
@@ -3598,23 +3606,23 @@ msgstr ""
 "Die Adresse wird maskiert (nur der @Domain-Teil wird protokolliert), um das "
 "Speichern personenbezogener Rohdaten zu vermeiden."
 
-#: templates/admin/settings-page.php:467
+#: templates/admin/settings-page.php:476
 msgid "Phone links"
 msgstr "Telefon-Links"
 
-#: templates/admin/settings-page.php:471
+#: templates/admin/settings-page.php:480
 msgid "Record clicks on tel: links."
 msgstr "Klicks auf tel:-Links erfassen."
 
-#: templates/admin/settings-page.php:476
+#: templates/admin/settings-page.php:485
 msgid "Outbound links"
 msgstr "Ausgehende Links"
 
-#: templates/admin/settings-page.php:480
+#: templates/admin/settings-page.php:489
 msgid "Record clicks on links to external domains."
 msgstr "Klicks auf Links zu externen Domains erfassen."
 
-#: templates/admin/settings-page.php:483
+#: templates/admin/settings-page.php:492
 msgid ""
 "Handled by the Pro Outbound Tracker (dedicated table + richer reporting). "
 "This Free-tier handler is disabled to prevent double-counting."
@@ -3623,15 +3631,15 @@ msgstr ""
 "Berichte). Dieser Handler der Free-Version ist deaktiviert, um doppelte "
 "Zählungen zu verhindern."
 
-#: templates/admin/settings-page.php:485
+#: templates/admin/settings-page.php:494
 msgid "Fires an \"outbound\" event with the external host as the value."
 msgstr "Löst ein „outbound“-Ereignis mit dem externen Host als Wert aus."
 
-#: templates/admin/settings-page.php:496
+#: templates/admin/settings-page.php:505
 msgid "Weekly email digest"
 msgstr "Wöchentliche E-Mail-Zusammenfassung"
 
-#: templates/admin/settings-page.php:497
+#: templates/admin/settings-page.php:506
 msgid ""
 "A plain, data-only snapshot of the last seven days: top pages, referrers, "
 "and country mix. No LLM, no external calls."
@@ -3639,50 +3647,50 @@ msgstr ""
 "Eine reine Datenübersicht der letzten sieben Tage: Top-Seiten, Referrer und "
 "Länderverteilung. Kein LLM, keine externen Aufrufe."
 
-#: templates/admin/settings-page.php:500
+#: templates/admin/settings-page.php:509
 msgid "Enable"
 msgstr "Aktivieren"
 
-#: templates/admin/settings-page.php:504
+#: templates/admin/settings-page.php:513
 msgid "Send the weekly digest"
 msgstr "Wöchentliche Zusammenfassung senden"
 
-#: templates/admin/settings-page.php:509
+#: templates/admin/settings-page.php:518
 msgid "Recipients"
 msgstr "Empfänger"
 
 #. translators: %s: site admin email.
-#: templates/admin/settings-page.php:515
+#: templates/admin/settings-page.php:524
 #, php-format
 msgid "One email per line. Leave blank to fall back to the site admin (%s)."
 msgstr ""
 "Eine E-Mail-Adresse pro Zeile. Leer lassen, um auf den Website-Administrator"
 " (%s) zurückzugreifen."
 
-#: templates/admin/settings-page.php:521 templates/dashboard/chart.php:72
+#: templates/admin/settings-page.php:530 templates/dashboard/chart.php:72
 msgid "Day"
 msgstr "Tag"
 
-#: templates/admin/settings-page.php:531 templates/dashboard/chart.php:76
+#: templates/admin/settings-page.php:540 templates/dashboard/chart.php:76
 #: templates/dashboard/chart.php:78
 msgid "Hour"
 msgstr "Stunde"
 
 #. translators: %s: site timezone string.
-#: templates/admin/settings-page.php:541
+#: templates/admin/settings-page.php:550
 #, php-format
 msgid "Site timezone (%s)."
 msgstr "Zeitzone der Website (%s)."
 
-#: templates/admin/settings-page.php:550
+#: templates/admin/settings-page.php:559
 msgid "Save settings"
 msgstr "Einstellungen speichern"
 
-#: templates/admin/settings-page.php:555
+#: templates/admin/settings-page.php:564
 msgid "Connected sites"
 msgstr "Verbundene Websites"
 
-#: templates/admin/settings-page.php:556
+#: templates/admin/settings-page.php:565
 msgid ""
 "Count visits to other sites you run, whether or not they use WordPress: a "
 "static site, a docs site, a landing page. Each connected site keeps its own "
@@ -3695,7 +3703,7 @@ msgstr ""
 "Dashboard wechselt zwischen ihnen. Anders als beim Headless-Frontend oben "
 "werden ihre Seiten hier nicht Beiträgen zugeordnet."
 
-#: templates/admin/settings-page.php:567
+#: templates/admin/settings-page.php:576
 msgid ""
 "Paste this before </body> on every page of the site. The second line "
 "collects Core Web Vitals and can be left out. For a site that changes pages "
@@ -3707,7 +3715,7 @@ msgstr ""
 "hinzu."
 
 #. translators: %s: the site's address.
-#: templates/admin/settings-page.php:572
+#: templates/admin/settings-page.php:581
 #, php-format
 msgid ""
 "Pageviews are accepted only when the browser sends them from %s, so the tag "
@@ -3716,12 +3724,12 @@ msgstr ""
 "Seitenaufrufe werden nur akzeptiert, wenn der Browser sie von %s sendet. Der"
 " Tag erfasst also nichts, wenn er anderswo eingefügt wird."
 
-#: templates/admin/settings-page.php:579
+#: templates/admin/settings-page.php:588
 msgid "Remove this site…"
 msgstr "Diese Website entfernen…"
 
 #. translators: %s: the site's name.
-#: templates/admin/settings-page.php:584
+#: templates/admin/settings-page.php:593
 #, php-format
 msgid ""
 "This deletes every number recorded for %s. There is no undo. Type the site's"
@@ -3730,27 +3738,27 @@ msgstr ""
 "Dadurch werden alle für %s erfassten Zahlen gelöscht. Das lässt sich nicht "
 "rückgängig machen. Gib zur Bestätigung den Namen der Website ein."
 
-#: templates/admin/settings-page.php:588 templates/admin/settings-page.php:604
+#: templates/admin/settings-page.php:597 templates/admin/settings-page.php:613
 msgid "Site name"
 msgstr "Name der Website"
 
-#: templates/admin/settings-page.php:591
+#: templates/admin/settings-page.php:600
 msgid "Remove site and its data"
 msgstr "Website und ihre Daten entfernen"
 
-#: templates/admin/settings-page.php:592
+#: templates/admin/settings-page.php:601
 msgid "Keep it"
 msgstr "Behalten"
 
-#: templates/admin/settings-page.php:605
+#: templates/admin/settings-page.php:614
 msgid "Docs site"
 msgstr "Dokumentations-Website"
 
-#: templates/admin/settings-page.php:608
+#: templates/admin/settings-page.php:617
 msgid "Site address"
 msgstr "Adresse der Website"
 
-#: templates/admin/settings-page.php:611
+#: templates/admin/settings-page.php:620
 msgid ""
 "The address readers see in their browser, including https://. Visits sent "
 "from any other address are refused."
@@ -3758,23 +3766,23 @@ msgstr ""
 "Die Adresse, die Leser in ihrem Browser sehen, einschließlich https://. "
 "Besuche, die von einer anderen Adresse gesendet werden, werden abgelehnt."
 
-#: templates/admin/settings-page.php:615
+#: templates/admin/settings-page.php:624
 msgid "Connect site"
 msgstr "Website verbinden"
 
 #. translators: %d: how many connected sites this install allows.
-#: templates/admin/settings-page.php:623
+#: templates/admin/settings-page.php:632
 #, php-format
 msgid "This install allows %d connected site."
 msgid_plural "This install allows %d connected sites."
 msgstr[0] "Diese Installation erlaubt %d verbundene Website."
 msgstr[1] "Diese Installation erlaubt %d verbundene Websites."
 
-#: templates/admin/settings-page.php:633
+#: templates/admin/settings-page.php:642
 msgid "Bot filter test"
 msgstr "Bot-Filter-Test"
 
-#: templates/admin/settings-page.php:635
+#: templates/admin/settings-page.php:644
 msgid ""
 "Paste a User-Agent to see whether Vireo Analytics would filter it as a bot. "
 "Useful when debugging why a visitor (or monitoring tool) isn't showing up in"
@@ -3784,34 +3792,34 @@ msgstr ""
 "filtern würde. Nützlich bei der Fehlersuche, warum ein Besucher (oder ein "
 "Monitoring-Tool) nicht in den Statistiken erscheint."
 
-#: templates/admin/settings-page.php:640
+#: templates/admin/settings-page.php:649
 msgid "Test User-Agent"
 msgstr "User-Agent testen"
 
-#: templates/admin/settings-page.php:650
+#: templates/admin/settings-page.php:659
 msgid "Test email"
 msgstr "Test-E-Mail"
 
 #. translators: %s: current user email.
-#: templates/admin/settings-page.php:655
+#: templates/admin/settings-page.php:664
 #, php-format
 msgid "Sends the current digest to %s right now (bypasses the schedule)."
 msgstr ""
 "Sendet die aktuelle Zusammenfassung sofort an %s (umgeht den Zeitplan)."
 
-#: templates/admin/settings-page.php:661
+#: templates/admin/settings-page.php:670
 msgid "Send test email"
 msgstr "Test-E-Mail senden"
 
-#: templates/admin/settings-page.php:666
+#: templates/admin/settings-page.php:675
 msgid "Search Console"
 msgstr "Search Console"
 
-#: templates/admin/settings-page.php:684
+#: templates/admin/settings-page.php:693
 msgid "Search Console connected. The first sync runs shortly."
 msgstr "Search Console verbunden. Die erste Synchronisierung läuft in Kürze."
 
-#: templates/admin/settings-page.php:689
+#: templates/admin/settings-page.php:698
 msgid ""
 "The last week is in. Older history is loading in the background a couple of "
 "weeks at a time, and should be complete in a few minutes."
@@ -3819,15 +3827,15 @@ msgstr ""
 "Die letzte Woche ist da. Ältere Daten werden im Hintergrund jeweils für ein "
 "paar Wochen nachgeladen und sollten in wenigen Minuten vollständig sein."
 
-#: templates/admin/settings-page.php:691
+#: templates/admin/settings-page.php:700
 msgid "Search Console data refreshed."
 msgstr "Search-Console-Daten aktualisiert."
 
-#: templates/admin/settings-page.php:696
+#: templates/admin/settings-page.php:705
 msgid "Search Console disconnected."
 msgstr "Search Console getrennt."
 
-#: templates/admin/settings-page.php:700
+#: templates/admin/settings-page.php:709
 msgid ""
 "Brings in the searches people ran before they arrived. Google strips the "
 "query from the referrer, so this is the only place it exists. Uses the same "
@@ -3839,11 +3847,11 @@ msgstr ""
 "hier. Verwendet denselben Dienstkontoschlüssel-Typ wie der Analytics-Import,"
 " mit reinem Lesezugriff."
 
-#: templates/admin/settings-page.php:708
+#: templates/admin/settings-page.php:717
 msgid "Under APIs and services, enable the Google Search Console API."
 msgstr "Unter APIs und Dienste die Google Search Console API aktivieren."
 
-#: templates/admin/settings-page.php:709
+#: templates/admin/settings-page.php:718
 msgid ""
 "Under IAM and admin, then Service accounts, create a service account. Its "
 "address ends in .iam.gserviceaccount.com. You need that address for the next"
@@ -3853,11 +3861,11 @@ msgstr ""
 "Dessen Adresse endet auf .iam.gserviceaccount.com. Diese Adresse wird im "
 "nächsten Schritt gebraucht."
 
-#: templates/admin/settings-page.php:712
+#: templates/admin/settings-page.php:721
 msgid "In Search Console"
 msgstr "In Search Console"
 
-#: templates/admin/settings-page.php:714
+#: templates/admin/settings-page.php:723
 msgid ""
 "Open Settings, then Users and permissions, and add the service account "
 "address with Restricted access."
@@ -3865,7 +3873,7 @@ msgstr ""
 "Einstellungen öffnen, dann Nutzer und Berechtigungen, und die Dienstkonto-"
 "Adresse mit eingeschränktem Zugriff hinzufügen."
 
-#: templates/admin/settings-page.php:715
+#: templates/admin/settings-page.php:724
 msgid ""
 "Copy the property exactly as Search Console lists it. A domain property "
 "looks like sc-domain:example.com. A URL-prefix property is the full address "
@@ -3878,7 +3886,7 @@ msgstr ""
 "eventuellen abschließenden Schrägstrich. Beides sind unterschiedliche "
 "Property-Typen, und die falsche liefert nichts zurück."
 
-#: templates/admin/settings-page.php:717
+#: templates/admin/settings-page.php:726
 msgid ""
 "Then open the downloaded file in a text editor and paste all of it, braces "
 "included, into the box below."
@@ -3887,19 +3895,19 @@ msgstr ""
 " mit den geschweiften Klammern, in das Feld unten einfügen."
 
 #. translators: %s: error message from Google
-#: templates/admin/settings-page.php:726
+#: templates/admin/settings-page.php:735
 #, php-format
 msgid "The last sync failed: %s"
 msgstr "Die letzte Synchronisierung ist fehlgeschlagen: %s"
 
 #. translators: 1: human-readable duration, 2: first date, 3: last date
-#: templates/admin/settings-page.php:737
+#: templates/admin/settings-page.php:746
 #, php-format
 msgid "Last refreshed %1$s ago, covering %2$s to %3$s."
 msgstr "Zuletzt aktualisiert vor %1$s, für den Zeitraum %2$s bis %3$s."
 
 #. translators: %s: service account email address
-#: templates/admin/settings-page.php:761
+#: templates/admin/settings-page.php:770
 #, php-format
 msgid ""
 "Add %s as a user on the property in Search Console, with Restricted access."
@@ -3907,11 +3915,11 @@ msgstr ""
 "%s als Nutzer der Property in Search Console hinzufügen, mit eingeschränktem"
 " Zugriff."
 
-#: templates/admin/settings-page.php:770
+#: templates/admin/settings-page.php:779
 msgid "Property"
 msgstr "Property"
 
-#: templates/admin/settings-page.php:776
+#: templates/admin/settings-page.php:785
 msgid ""
 "Copy it exactly as Search Console shows it. A domain property looks like sc-"
 "domain:example.com."
@@ -3919,23 +3927,23 @@ msgstr ""
 "Genau so kopieren, wie Search Console sie zeigt. Eine Domain-Property sieht "
 "aus wie sc-domain:example.com."
 
-#: templates/admin/settings-page.php:782
+#: templates/admin/settings-page.php:791
 msgid "Save Search Console settings"
 msgstr "Search-Console-Einstellungen speichern"
 
-#: templates/admin/settings-page.php:790
+#: templates/admin/settings-page.php:799
 msgid "Fetch the last 90 days"
 msgstr "Die letzten 90 Tage abrufen"
 
-#: templates/admin/settings-page.php:796
+#: templates/admin/settings-page.php:805
 msgid "Disconnect"
 msgstr "Trennen"
 
-#: templates/admin/settings-page.php:800
+#: templates/admin/settings-page.php:809
 msgid "PageSpeed Insights"
 msgstr "PageSpeed Insights"
 
-#: templates/admin/settings-page.php:809
+#: templates/admin/settings-page.php:818
 msgid ""
 "API key saved. Tests now run from the dashboard and show their results "
 "there."
@@ -3943,11 +3951,11 @@ msgstr ""
 "API-Schlüssel gespeichert. Tests laufen jetzt über das Dashboard und zeigen "
 "ihre Ergebnisse dort an."
 
-#: templates/admin/settings-page.php:813
+#: templates/admin/settings-page.php:822
 msgid "API key removed."
 msgstr "API-Schlüssel entfernt."
 
-#: templates/admin/settings-page.php:817
+#: templates/admin/settings-page.php:826
 msgid ""
 "The Page speed tab and each post's stats have a button for Google's lab "
 "test. Without a key it opens the test on the PageSpeed Insights website. "
@@ -3965,39 +3973,39 @@ msgstr ""
 
 #. translators: %s: link to Google Cloud console, text "Create a Google Cloud
 #. project"
-#: templates/admin/settings-page.php:830
+#: templates/admin/settings-page.php:839
 #, php-format
 msgid "%s, or pick one you already have. Any name works."
 msgstr "%s, oder wähle ein vorhandenes Projekt. Der Name ist beliebig."
 
-#: templates/admin/settings-page.php:831
+#: templates/admin/settings-page.php:840
 msgid "Create a Google Cloud project"
 msgstr "Google-Cloud-Projekt erstellen"
 
 #. translators: %s: link to the API's page in Google Cloud console, text
 #. "Enable the PageSpeed Insights API"
-#: templates/admin/settings-page.php:839
+#: templates/admin/settings-page.php:848
 #, php-format
 msgid "%s for that project."
 msgstr "%s für dieses Projekt."
 
-#: templates/admin/settings-page.php:840
+#: templates/admin/settings-page.php:849
 msgid "Enable the PageSpeed Insights API"
 msgstr "PageSpeed Insights API aktivieren"
 
 #. translators: %s: link to the Credentials page in Google Cloud console, text
 #. "Credentials"
-#: templates/admin/settings-page.php:848
+#: templates/admin/settings-page.php:857
 #, php-format
 msgid "On the %s page, choose Create credentials, then API key."
 msgstr ""
 "Wähle auf der Seite %s „Anmeldedaten erstellen“ und dann „API-Schlüssel“."
 
-#: templates/admin/settings-page.php:849
+#: templates/admin/settings-page.php:858
 msgid "Credentials"
 msgstr "Anmeldedaten"
 
-#: templates/admin/settings-page.php:853
+#: templates/admin/settings-page.php:862
 msgid ""
 "Open the new key. Under API restrictions, choose Restrict key, select "
 "PageSpeed Insights API, and save."
@@ -4005,31 +4013,31 @@ msgstr ""
 "Öffne den neuen Schlüssel. Wähle unter „API-Einschränkungen“ die Option "
 "„Schlüssel einschränken“, wähle „PageSpeed Insights API“ und speichere."
 
-#: templates/admin/settings-page.php:854
+#: templates/admin/settings-page.php:863
 msgid "Copy the key and paste it below."
 msgstr "Kopiere den Schlüssel und füge ihn unten ein."
 
-#: templates/admin/settings-page.php:863
+#: templates/admin/settings-page.php:872
 msgid "Google API key (optional)"
 msgstr "Google-API-Schlüssel (optional)"
 
-#: templates/admin/settings-page.php:866
+#: templates/admin/settings-page.php:875
 msgid "A key is saved."
 msgstr "Ein Schlüssel ist gespeichert."
 
-#: templates/admin/settings-page.php:871
+#: templates/admin/settings-page.php:880
 msgid "Save API key"
 msgstr "API-Schlüssel speichern"
 
-#: templates/admin/settings-page.php:878
+#: templates/admin/settings-page.php:887
 msgid "Remove API key"
 msgstr "API-Schlüssel entfernen"
 
-#: templates/admin/settings-page.php:882
+#: templates/admin/settings-page.php:891
 msgid "REST API"
 msgstr "REST-API"
 
-#: templates/admin/settings-page.php:884
+#: templates/admin/settings-page.php:893
 msgid ""
 "Read-only endpoints under /wp-json/vireo-analytics/v1. Authenticate with "
 "WordPress Application Passwords or a logged-in session nonce. Requires the "
@@ -4040,23 +4048,23 @@ msgstr ""
 "Nonce einer angemeldeten Sitzung. Erfordert die Berechtigung "
 "view_vireo_analytics."
 
-#: templates/admin/settings-page.php:893
+#: templates/admin/settings-page.php:902
 msgid "Base URL"
 msgstr "Basis-URL"
 
-#: templates/admin/settings-page.php:899
+#: templates/admin/settings-page.php:908
 msgid "Endpoints"
 msgstr "Endpunkte"
 
-#: templates/admin/settings-page.php:914
+#: templates/admin/settings-page.php:923
 msgid "Example"
 msgstr "Beispiel"
 
-#: templates/admin/settings-page.php:924
+#: templates/admin/settings-page.php:933
 msgid "Import data"
 msgstr "Daten importieren"
 
-#: templates/admin/settings-page.php:926
+#: templates/admin/settings-page.php:935
 msgid ""
 "Bring your history into Vireo Analytics. Your source data is never modified."
 " An import adds to what is already stored and cannot be undone, so each "
@@ -4067,29 +4075,29 @@ msgstr ""
 "und lässt sich nicht rückgängig machen, daher wird jede Quelle nur einmal "
 "importiert."
 
-#: templates/admin/settings-page.php:938
+#: templates/admin/settings-page.php:947
 msgid "Found on this site"
 msgstr "Auf dieser Website gefunden"
 
-#: templates/admin/settings-page.php:954
+#: templates/admin/settings-page.php:963
 msgid "A Google Analytics plugin is active on this site."
 msgstr "Auf dieser Website ist ein Google-Analytics-Plugin aktiv."
 
-#: templates/admin/settings-page.php:956
+#: templates/admin/settings-page.php:965
 msgid "Active, with data stored on this site."
 msgstr "Aktiv, mit auf dieser Website gespeicherten Daten."
 
-#: templates/admin/settings-page.php:958
+#: templates/admin/settings-page.php:967
 msgid "Active on this site."
 msgstr "Auf dieser Website aktiv."
 
-#: templates/admin/settings-page.php:960
+#: templates/admin/settings-page.php:969
 msgid "No longer active, but its data is still stored on this site."
 msgstr ""
 "Nicht mehr aktiv, aber die Daten sind weiterhin auf dieser Website "
 "gespeichert."
 
-#: templates/admin/settings-page.php:987
+#: templates/admin/settings-page.php:996
 msgid ""
 "None of the analytics plugins Vireo Analytics imports from is active on this"
 " site, and none has left data here. If you have used one of these, or still "
@@ -4099,15 +4107,15 @@ msgstr ""
 "dieser Website aktiv, und keines hat hier Daten hinterlassen. Falls du eines"
 " davon verwendet hast oder seine Daten noch anderswo vorliegen:"
 
-#: templates/admin/settings-page.php:989
+#: templates/admin/settings-page.php:998
 msgid "Vireo Analytics can also import from:"
 msgstr "Vireo Analytics kann außerdem importieren aus:"
 
-#: templates/admin/settings-page.php:1002
+#: templates/admin/settings-page.php:1011
 msgid "Export CSV"
 msgstr "CSV exportieren"
 
-#: templates/admin/settings-page.php:1004
+#: templates/admin/settings-page.php:1013
 msgid ""
 "Download your analytics as CSV for the last 30 days. Streams directly, so no"
 " external service sees it and nothing leaves your server."
@@ -4116,46 +4124,46 @@ msgstr ""
 "direkt, sodass kein externer Dienst sie sieht und nichts deinen Server "
 "verlässt."
 
-#: templates/admin/settings-page.php:1010
+#: templates/admin/settings-page.php:1019
 msgid "Site totals"
 msgstr "Website-Summen"
 
-#: templates/admin/settings-page.php:1011 templates/dashboard/drivers.php:121
+#: templates/admin/settings-page.php:1020 templates/dashboard/drivers.php:121
 msgid "Pages"
 msgstr "Seiten"
 
-#: templates/admin/settings-page.php:1012
+#: templates/admin/settings-page.php:1021
 msgid "Referrers"
 msgstr "Verweisquellen"
 
-#: templates/admin/settings-page.php:1014
+#: templates/admin/settings-page.php:1023
 msgid "Devices"
 msgstr "Geräte"
 
-#: templates/admin/settings-page.php:1015 templates/dashboard/404-table.php:29
+#: templates/admin/settings-page.php:1024 templates/dashboard/404-table.php:29
 msgid "Broken links"
 msgstr "Defekte Links"
 
-#: templates/admin/settings-page.php:1016
+#: templates/admin/settings-page.php:1025
 msgid "Events"
 msgstr "Ereignisse"
 
-#: templates/admin/settings-page.php:1028
+#: templates/admin/settings-page.php:1037
 msgid "Type"
 msgstr "Typ"
 
-#: templates/admin/settings-page.php:1035
+#: templates/admin/settings-page.php:1044
 msgid "Download CSV"
 msgstr "CSV herunterladen"
 
 #. translators: %s: link to the wordpress.org support forum, labelled "Ask in
 #. the support forum".
-#: templates/admin/settings-page.php:1043
+#: templates/admin/settings-page.php:1052
 #, php-format
 msgid "Questions or a bug? %s."
 msgstr "Fragen oder ein Fehler? %s."
 
-#: templates/admin/settings-page.php:1044
+#: templates/admin/settings-page.php:1053
 msgid "Ask in the support forum"
 msgstr "Frag im Support-Forum nach"
 
@@ -4640,31 +4648,31 @@ msgid "Full report on PageSpeed Insights"
 msgstr "Vollständiger Bericht auf PageSpeed Insights"
 
 #: templates/dashboard/pagespeed-result.php:103
-#: templates/dashboard/pagespeed.php:66
+#: templates/dashboard/pagespeed.php:72
 #: templates/dashboard/review-prompt.php:39
 msgid "(opens in a new tab)"
 msgstr "(öffnet in einem neuen Tab)"
 
-#: templates/dashboard/pagespeed.php:38
+#: templates/dashboard/pagespeed.php:45
 msgid "Lab: one test by Google"
 msgstr "Labor: ein Test von Google"
 
-#: templates/dashboard/pagespeed.php:44
+#: templates/dashboard/pagespeed.php:50
 msgid "Device to test as"
 msgstr "Gerät für den Test"
 
-#: templates/dashboard/pagespeed.php:66
+#: templates/dashboard/pagespeed.php:72
 msgid "Test this page on PageSpeed Insights"
 msgstr "Diese Seite mit PageSpeed Insights testen"
 
-#: templates/dashboard/pagespeed.php:73
+#: templates/dashboard/pagespeed.php:79
 msgid ""
 "Add a free Google API key in Settings to see the results right here instead."
 msgstr ""
 "Füge in den Einstellungen einen kostenlosen Google-API-Schlüssel hinzu, um "
 "die Ergebnisse stattdessen direkt hier zu sehen."
 
-#: templates/dashboard/pagespeed.php:75
+#: templates/dashboard/pagespeed.php:81
 msgid ""
 "An administrator can add a free Google API key in Settings to show the "
 "results right here instead."
@@ -4672,7 +4680,7 @@ msgstr ""
 "Ein Administrator kann in den Einstellungen einen kostenlosen Google-API-"
 "Schlüssel hinzufügen, um die Ergebnisse stattdessen direkt hier anzuzeigen."
 
-#: templates/dashboard/pagespeed.php:88
+#: templates/dashboard/pagespeed.php:94
 msgid ""
 "Google loads this page once on its own servers, as a desktop visitor, and "
 "lists what would make it faster. It takes up to a minute."
@@ -4681,7 +4689,7 @@ msgstr ""
 "Besucher, und listet auf, was sie schneller machen würde. Das dauert bis zu "
 "einer Minute."
 
-#: templates/dashboard/pagespeed.php:90
+#: templates/dashboard/pagespeed.php:96
 msgid ""
 "Google loads this page once on its own servers, as a phone visitor on a slow"
 " connection, and lists what would make it faster. It takes up to a minute."
@@ -4690,7 +4698,7 @@ msgstr ""
 "Besucher mit langsamer Verbindung, und listet auf, was sie schneller machen "
 "würde. Das dauert bis zu einer Minute."
 
-#: templates/dashboard/pagespeed.php:94
+#: templates/dashboard/pagespeed.php:100
 msgid "Run test"
 msgstr "Test starten"
 
@@ -5432,13 +5440,13 @@ msgstr ""
 " hier, sobald du die Seite in einer Minute neu lädst."
 
 #. translators: %d: seconds elapsed
-#: assets/js/dashboard.js:1430
+#: assets/js/dashboard.js:1443
 msgid "Testing on Google's servers, which takes up to a minute. %ds so far."
 msgstr ""
 "Der Test läuft auf den Servern von Google und dauert bis zu einer Minute. "
 "Bisher %ds."
 
-#: assets/js/dashboard.js:1456
+#: assets/js/dashboard.js:1470
 msgid "Test finished."
 msgstr "Test abgeschlossen."
 

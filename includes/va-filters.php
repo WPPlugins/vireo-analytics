@@ -656,6 +656,7 @@ function vireo_get_settings(): array {
 		// General.
 		'track_logged_in_admins'   => false,
 		'retention_days'           => 730,
+		'admin_bar_enabled'        => true,
 
 		// Exclusions.
 		'excluded_ips'             => '',
