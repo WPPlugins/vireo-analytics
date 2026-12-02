@@ -1,8 +1,9 @@
 <?php
 /**
  * Plugin Name: Vireo Analytics
+ * Plugin URI: https://vireowp.com/
  * Description: Privacy-first WordPress analytics. Clean dashboard, no cookies, no consent banners, no third-party tracking.
- * Version: 0.11.1
+ * Version: 0.32.1
  * Requires at least: 6.9
  * Requires PHP: 7.4
  * Author: RebelCode
@@ -17,7 +18,7 @@ declare( strict_types=1 );
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'VIREO_VERSION', '0.11.1' );
+define( 'VIREO_VERSION', '0.32.1' );
 
 /**
  * Schema version, deliberately separate from the plugin version.
@@ -32,7 +33,7 @@ define( 'VIREO_VERSION', '0.11.1' );
  * Bump this whenever Installer::create_tables() changes. It has nothing to do
  * with what users see.
  */
-define( 'VIREO_DB_VERSION', '11' );
+define( 'VIREO_DB_VERSION', '18' );
 define( 'VIREO_FILE', __FILE__ );
 define( 'VIREO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'VIREO_URL', plugin_dir_url( __FILE__ ) );
@@ -58,25 +59,44 @@ if ( ! function_exists( 'vireo_plugin_url' ) ) {
 
 
 
+// Loads each VireoAnalytics class on first use; see vireo_boot_groups().
+require_once __DIR__ . '/includes/autoload.php';
 // Shared filter / TZ helpers used by the tracker endpoint too; load early.
 require_once __DIR__ . '/includes/va-filters.php';
+require_once __DIR__ . '/includes/va-referrers.php';
 require_once __DIR__ . '/includes/va-tz.php';
 // Goal matcher — depends on Collector (loaded below in vireo_init). The functions
 // are defined behind function_exists guards so loading order doesn't matter.
 require_once __DIR__ . '/includes/va-goals-match.php';
+// The offline endpoint's reader, which Collect_Config shares so Site Health
+// judges the copy by the same rules the endpoint does.
+require_once __DIR__ . '/includes/va-collect-offline.php';
+// MCP server. Loaded here rather than in vireo_init() so Pro, which loads on
+// plugins_loaded as well, finds the class whichever plugin WordPress ran first.
+require_once __DIR__ . '/includes/class-mcp.php';
 
 /**
  * Custom `vireo_every_minute` cron schedule. Registered unconditionally at
  * file-load time so it's available during activation (before our Aggregator
  * class is instantiated on plugins_loaded).
+ *
+ * The label is only translated once WordPress is ready to load a text
+ * domain. WooCommerce's bundled Jetpack Connection calls wp_schedule_event()
+ * during plugins_loaded, which runs this filter before after_setup_theme, and
+ * a __() there makes WordPress log a "translation loading triggered too
+ * early" notice on the first load after WooCommerce activates. The label only
+ * ever shows in cron UIs, so the plain string loses nothing.
  */
 add_filter(
 	'cron_schedules',
-	static function ( array $schedules ): array {
+	static function ( $schedules ): array {
+		$schedules = (array) $schedules;
 		if ( ! isset( $schedules['vireo_every_minute'] ) ) {
 			$schedules['vireo_every_minute'] = [
 				'interval' => 60,
-				'display'  => __( 'Every minute (Vireo Analytics)', 'vireo-analytics' ),
+				'display'  => did_action( 'after_setup_theme' )
+					? __( 'Every minute (Vireo Analytics)', 'vireo-analytics' )
+					: 'Every minute (Vireo Analytics)',
 			];
 		}
 		return $schedules;
@@ -84,150 +104,176 @@ add_filter(
 );
 
 /**
- * Bootstrap the plugin once WP has loaded. Guards against mid-deploy states
- * where an include file is briefly missing — we log once and bail rather than
- * fataling the whole admin.
+ * What each request context boots, in boot order. The one place to add a class.
+ *
+ * Each entry is `Class::method`, or a bare class name for a file whose hooks
+ * register when it loads. Classes that register no hooks of their own aren't
+ * listed: the autoloader (includes/autoload.php) loads them on first use.
+ *
+ * - always: every request. Cron handlers that have to be bound wherever
+ *   WP-Cron runs, and what renders or records in any context: blocks,
+ *   shortcodes, form plugins, post changes.
+ * - front: any request outside wp-admin. Tracker, 404s, public dashboard.
+ * - admin: wp-admin, admin-ajax and admin-post. Boots cron too.
+ * - cron: WP-Cron and the jobs it runs. Also boots just before wp-cron.php
+ *   runs its jobs, for ALTERNATE_WP_CRON, where it starts inside a front-end
+ *   request.
+ * - rest: on rest_api_init, whatever context fires it.
+ * - abilities: when the Abilities API builds its registry.
+ * - cli: WP-CLI, which boots every group.
+ *
+ * @return array<string,string[]>
+ */
+function vireo_boot_groups(): array {
+	return [
+		'always'    => [
+			// Aggregator registers the every-minute schedule that ensure_cron()
+			// validates against, so it comes first.
+			'Aggregator::instance',
+			'Installer::ensure_cron',
+			// Rewrites the copy of the settings endpoint.php reads without a database
+			// when an option changes, which can happen in any context, and after the
+			// salt rotation and flush cron jobs.
+			'Collect_Config::boot',
+			'Translations::boot',
+			'Consent::boot',
+			'Auto_Annotations::boot',
+			'Popular_Posts::boot',
+			'Most_Viewed_Query::boot',
+			'Post_Counter::boot',
+			'Report_Shortcodes::boot',
+			'Opt_Out::boot',
+			'Form_Events::boot',
+			'Salt_Manager::instance',
+		],
+		'front'     => [
+			'Public_Dashboard::boot',
+			'Admin_Bar::instance',
+			'Redirects_404::boot',
+			'NotFound_Tracker::boot',
+			'Script_Loader::instance',
+		],
+		'admin'     => [
+			'Visit_Check::boot',
+			'Annotations::boot',
+			'Search_Console::boot',
+			'MaxMind_Updater::boot',
+			'PageSpeed::boot',
+			'AI_Scan::boot',
+			'Network::boot',
+			'Feedback::boot',
+			'First_Week::boot',
+			'Shortcode_Builder::boot',
+			'Backup::boot',
+			'Reset::boot',
+			'Privacy::boot',
+			'Year_Review::boot',
+			'Bfcm_Notice::boot',
+			'Settings::instance',
+			'Admin_Bar::instance',
+			'Post_Columns::instance',
+			'Editor_Panel::instance',
+			'CSV_Export::instance',
+			'Dashboard::instance',
+			'Saved_Views::instance',
+			'Screen_Quiet::instance',
+			'Dashboard_Widget::instance',
+			'Import_Controller::instance',
+			'Redirects_404::boot',
+			// Its constructor opts the tracker out of delay-JS optimizers,
+			// whose settings screens read those filters here.
+			'Script_Loader::instance',
+		],
+		'cron'      => [
+			'Geo_Lookup',
+			'Health::boot',
+			'Search_Console::boot',
+			'MaxMind_Updater::boot',
+			'Email_Reports::instance',
+			'Retention::instance',
+		],
+		'rest'      => [
+			// Site Health runs its async tests over REST.
+			'Health::boot',
+			'REST_API::instance',
+			// The MCP server over the abilities, on Vireo's own prefixed copy of
+			// the adapter. It initialises on rest_api_init at priority 15.
+			'Mcp::boot',
+		],
+		'abilities' => [
+			'Abilities::instance',
+		],
+		'cli'       => [
+			'Maintenance_Commands::boot',
+		],
+	];
+}
+
+/**
+ * Boot one group from vireo_boot_groups(), once per request.
+ *
+ * Guards against mid-deploy states where an include file is briefly missing:
+ * we log once and skip the group rather than fataling the whole site.
+ */
+function vireo_boot_group( string $group ): bool {
+	static $booted = [];
+	static $logged = [];
+
+	if ( isset( $booted[ $group ] ) ) {
+		return $booted[ $group ];
+	}
+	$booted[ $group ] = false;
+
+	$entries = vireo_boot_groups()[ $group ] ?? [];
+	$calls   = [];
+	foreach ( $entries as $entry ) {
+		$parts = explode( '::', $entry, 2 );
+		$class = 'VireoAnalytics\\' . $parts[0];
+		$path  = vireo_class_file( $class );
+		$why   = '';
+		if ( ! file_exists( $path ) ) {
+			$why = 'Missing include: ' . basename( $path ) . ' — skipping init (likely mid-deploy).';
+		} elseif ( ! class_exists( $class ) ) {
+			$why = "Missing class: {$class} — skipping init.";
+		}
+		if ( '' !== $why ) {
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG && ! isset( $logged[ $why ] ) ) {
+				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				error_log( '[vireo-analytics] ' . $why );
+				$logged[ $why ] = true;
+			}
+			return false;
+		}
+		if ( isset( $parts[1] ) ) {
+			$calls[] = [ $class, $parts[1] ];
+		}
+	}
+
+	$booted[ $group ] = true;
+	foreach ( $calls as $call ) {
+		call_user_func( $call );
+	}
+	return true;
+}
+
+/**
+ * Bootstrap the plugin once WP has loaded: the groups this request needs now,
+ * and hooks that boot the rest if their context turns up later.
  */
 function vireo_init(): void {
-	$includes = [
-		'class-sites',
-		'class-installer',
-		'class-bot-filter',
-		'class-bot-stats',
-		'class-ai-sources',
-		'class-integrations',
-		'class-css-hash',
-		'class-ua-parser',
-		'class-geo-lookup',
-		'class-endpoint-installer',
-		'class-collector',
-		'class-upserter',
-		'class-aggregator',
-		'class-salt-manager',
-		'class-settings',
-		'class-admin-bar',
-		'class-post-columns',
-		'class-csv-export',
-		'class-email-reports',
-		'class-dashboard',
-		'class-screen-quiet',
-		'class-dashboard-sections',
-		'class-drivers',
-		'class-insights',
-		'class-dashboard-widget',
-		'class-import-controller',
-		'class-import-history',
-		'class-404-tracker',
-		'class-script-loader',
-		'class-events',
-		'class-filters',
-		'class-post-detail',
-		'class-referrer-detail',
-		'class-retention',
-		'class-event-detail',
-		'class-rest-api',
-		'class-abilities',
-		'class-health',
-		'class-vitals',
-		'class-pagespeed',
-		'class-consent',
-		'class-roles',
-		'class-annotations',
-		'class-google-auth',
-		'class-search-console',
-		'class-network',
-		'class-feedback',
-		'class-mainwp',
-		'class-year-review',
-		'class-highlights',
-		'class-headless',
-		'class-popular-posts',
-		'class-popular-posts-widget',
-		'class-comment-stats',
-	];
+	// Defines the vireo_track_event() helper other plugins call.
+	$events = VIREO_DIR . 'includes/class-events.php';
+	if ( ! file_exists( $events ) ) {
+		return;
+	}
+	require_once $events;
 
-	static $missing_logged = [];
-	foreach ( $includes as $slug ) {
-		$path = VIREO_DIR . 'includes/' . $slug . '.php';
-		if ( ! file_exists( $path ) ) {
-			if ( defined( 'WP_DEBUG' ) && WP_DEBUG && ! isset( $missing_logged[ $slug ] ) ) {
-				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-				error_log( "[vireo-analytics] Missing include: {$slug}.php — skipping init (likely mid-deploy)." );
-				$missing_logged[ $slug ] = true;
-			}
-			return;
-		}
+	if ( ! file_exists( vireo_class_file( 'VireoAnalytics\\Installer' ) ) || ! class_exists( 'VireoAnalytics\\Installer' ) ) {
+		return;
 	}
 
-	foreach ( $includes as $slug ) {
-		require_once VIREO_DIR . 'includes/' . $slug . '.php';
-	}
-
-	$required_classes = [
-		'VireoAnalytics\\Sites',
-		'VireoAnalytics\\Installer',
-		'VireoAnalytics\\Bot_Filter',
-		'VireoAnalytics\\Bot_Stats',
-		'VireoAnalytics\\AI_Sources',
-		'VireoAnalytics\\CSS_Hash',
-		'VireoAnalytics\\UA_Parser',
-		'VireoAnalytics\\Geo_Lookup',
-		'VireoAnalytics\\Endpoint_Installer',
-		'VireoAnalytics\\Collector',
-		'VireoAnalytics\\Upserter',
-		'VireoAnalytics\\Aggregator',
-		'VireoAnalytics\\Salt_Manager',
-		'VireoAnalytics\\Settings',
-		'VireoAnalytics\\Admin_Bar',
-		'VireoAnalytics\\Post_Columns',
-		'VireoAnalytics\\CSV_Export',
-		'VireoAnalytics\\Email_Reports',
-		'VireoAnalytics\\Dashboard',
-		'VireoAnalytics\\Dashboard_Sections',
-		'VireoAnalytics\\Drivers',
-		'VireoAnalytics\\Insights',
-		'VireoAnalytics\\Dashboard_Widget',
-		'VireoAnalytics\\Import_Controller',
-		'VireoAnalytics\\Import_History',
-		'VireoAnalytics\\NotFound_Tracker',
-		'VireoAnalytics\\Script_Loader',
-		'VireoAnalytics\\Events',
-		'VireoAnalytics\\Filters',
-		'VireoAnalytics\\Post_Detail',
-		'VireoAnalytics\\Referrer_Detail',
-		'VireoAnalytics\\Retention',
-		'VireoAnalytics\\Event_Detail',
-		'VireoAnalytics\\REST_API',
-		'VireoAnalytics\\Abilities',
-		'VireoAnalytics\\Health',
-		'VireoAnalytics\\Vitals',
-		'VireoAnalytics\\PageSpeed',
-		'VireoAnalytics\\Consent',
-		'VireoAnalytics\\Roles',
-		'VireoAnalytics\\Annotations',
-		'VireoAnalytics\\Google_Auth',
-		'VireoAnalytics\\Search_Console',
-		'VireoAnalytics\\Network',
-		'VireoAnalytics\\Feedback',
-		'VireoAnalytics\\MainWP',
-		'VireoAnalytics\\Year_Review',
-		'VireoAnalytics\\Highlights',
-		'VireoAnalytics\\Headless',
-		'VireoAnalytics\\Popular_Posts',
-		'VireoAnalytics\\Popular_Posts_Widget',
-		'VireoAnalytics\\Comment_Stats',
-	];
-	static $class_logged = [];
-	foreach ( $required_classes as $cls ) {
-		if ( ! class_exists( $cls ) ) {
-			if ( defined( 'WP_DEBUG' ) && WP_DEBUG && ! isset( $class_logged[ $cls ] ) ) {
-				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-				error_log( "[vireo-analytics] Missing class: {$cls} — skipping init." );
-				$class_logged[ $cls ] = true;
-			}
-			return;
-		}
-	}
+	$cli  = defined( 'WP_CLI' ) && WP_CLI;
+	$cron = defined( 'DOING_CRON' ) && DOING_CRON;
 
 	// Upgrade path — pick up new tables added after initial activation without
 	// forcing a deactivate/reactivate. Admin-only so we don't take the extra
@@ -240,74 +286,69 @@ function vireo_init(): void {
 	// there would mean not recording until they did. The extra condition is a
 	// read of the same autoloaded option, so it costs nothing on the millions
 	// of requests where it is already set.
-	if ( is_admin() || ( defined( 'WP_CLI' ) && WP_CLI ) || '' === (string) get_option( 'vireo_db_version', '' ) ) {
+	//
+	// Cron requests run it too. The aggregator folds visits on cron, and a
+	// rollup whose table the upgrade has not created yet is dropped rather
+	// than failing the flush. Waiting for an admin visit after an update that
+	// landed overnight dropped every time-on-page report until someone opened
+	// wp-admin, and started bounce counting a day later than it needed to.
+	if ( is_admin() || $cli || $cron || '' === (string) get_option( 'vireo_db_version', '' ) ) {
 		VireoAnalytics\Installer::maybe_upgrade();
 	}
 
-	// Aggregator registers the cron hook + custom schedule; must instantiate
-	// on every request so WP finds the handler when the cron event fires.
-	VireoAnalytics\Aggregator::instance();
+	if ( ! vireo_boot_group( 'always' ) ) {
+		return;
+	}
 
-	// ...and put the flush event back if it has gone missing. Has to come after
-	// the Aggregator, which is what registers the every-minute schedule that
-	// wp_schedule_event() validates against.
-	VireoAnalytics\Installer::ensure_cron();
+	if ( $cli ) {
+		foreach ( array_keys( vireo_boot_groups() ) as $group ) {
+			vireo_boot_group( $group );
+		}
+	} else {
+		if ( ! is_admin() ) {
+			vireo_boot_group( 'front' );
+		}
+		if ( is_admin() ) {
+			vireo_boot_group( 'admin' );
+		}
+		if ( is_admin() || $cron ) {
+			vireo_boot_group( 'cron' );
+		}
 
-	// Site Health integration. Answers "is this recording right now" on demand,
-	// which is the question nothing could answer when three sites went silent.
-	VireoAnalytics\Health::boot();
-
-	// Declare consent-API compliance so consent plugins stop treating this as
-	// an unknown quantity.
-	VireoAnalytics\Consent::boot();
-
-	// Chart notes: add/remove handlers.
-	VireoAnalytics\Annotations::boot();
-
-	// Search Console sync (daily cron).
-	VireoAnalytics\Search_Console::boot();
-
-	// Google's lab test for one page, on request only.
-	VireoAnalytics\PageSpeed::boot();
-
-	// Network-wide overview, multisite only.
-	VireoAnalytics\Network::boot();
-
-	// wordpress.org support and review links, and the one-time review request.
-	VireoAnalytics\Feedback::boot();
-	// Aggregates for a MainWP dashboard, over MainWP Child's signed channel.
-	VireoAnalytics\MainWP::boot();
-	// Popular posts block, shortcode and widget, and the view count display.
-	VireoAnalytics\Popular_Posts::boot();
-
-	VireoAnalytics\Year_Review::boot();
-
-	// Salt_Manager registers the daily rotation cron handler. Same reasoning —
-	// the hook callback must be bound on every request.
-	VireoAnalytics\Salt_Manager::instance();
-
-	// Admin-side wiring. All of these are admin-only and no-op on the front
-	// end; instantiating unconditionally keeps the wiring simple.
-	VireoAnalytics\Settings::instance();
-	VireoAnalytics\Admin_Bar::instance();
-	VireoAnalytics\Post_Columns::instance();
-	VireoAnalytics\CSV_Export::instance();
-	VireoAnalytics\Email_Reports::instance();
-	VireoAnalytics\Dashboard::instance();
-	VireoAnalytics\Screen_Quiet::instance();
-	VireoAnalytics\Dashboard_Widget::instance();
-	VireoAnalytics\Import_Controller::instance();
-	VireoAnalytics\NotFound_Tracker::boot();
-	VireoAnalytics\Script_Loader::instance();
-	VireoAnalytics\Post_Detail::instance();
-	VireoAnalytics\Referrer_Detail::instance();
-	VireoAnalytics\Retention::instance();
-	VireoAnalytics\Event_Detail::instance();
-	VireoAnalytics\REST_API::instance();
-
-	// Abilities API integration. The class only binds its registration hooks;
-	// they no-op when the Abilities API (WP 6.9+ / feature plugin) is absent.
-	VireoAnalytics\Abilities::instance();
+		// wp-cron.php asks for the ready jobs right before it runs them. Under
+		// ALTERNATE_WP_CRON it starts inside a front-end request, after this
+		// has run, so DOING_CRON is only defined by then. The same filter runs
+		// on ordinary page views too, to decide whether to spawn cron at all,
+		// which is why it checks.
+		add_filter(
+			'pre_get_ready_cron_jobs',
+			static function ( $jobs ) {
+				if ( wp_doing_cron() ) {
+					vireo_boot_group( 'cron' );
+				}
+				return $jobs;
+			},
+			0
+		);
+		// Priority 0, so callbacks the group adds at the default priority run in
+		// this same pass of the hook.
+		add_action(
+			'rest_api_init',
+			static function (): void {
+				vireo_boot_group( 'rest' );
+			},
+			0
+		);
+		foreach ( [ 'wp_abilities_api_categories_init', 'wp_abilities_api_init' ] as $hook ) {
+			add_action(
+				$hook,
+				static function (): void {
+					vireo_boot_group( 'abilities' );
+				},
+				0
+			);
+		}
+	}
 
 	// Boot Pro features if the Pro build is installed. The loader handles
 	// its own license check + graceful no-op when files are missing, so
@@ -370,7 +411,9 @@ add_action( 'wp_ajax_nopriv_vireo_collect', 'vireo_collect_ajax' );
 /**
  * Activation — create tables, schedule cron, prepare the data directory.
  */
-function vireo_activate( bool $network_wide = false ): void {
+function vireo_activate( $network_wide = false ): void {
+	// WordPress passes null on PHP 7.4 single-site activation; strict_types would fatal on a bool parameter.
+	$network_wide = (bool) $network_wide;
 	require_once VIREO_DIR . 'includes/class-bot-filter.php';
 	require_once VIREO_DIR . 'includes/class-css-hash.php';
 	require_once VIREO_DIR . 'includes/class-endpoint-installer.php';

@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  * `unserialize` with `allowed_classes => false` is already safe.
  *
  * Line shape for pageviews:
- *   [ 'p', ts, path, post_id, new_visitor, unique_pageview, referrer, ua, ip, visitor_hash ]
+ *   [ 'p', ts, path, post_id, new_visitor, unique_pageview, referrer, ua, ip, visitor_hash, country, site, datacenter ]
  *
  * `visitor_hash` was added after the initial scaffold (server-side uniqueness
  * rollout). Older buffer lines without it still parse — Aggregator falls back
@@ -25,8 +25,18 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Collector {
 
+	/**
+	 * Longest active time one view can report, in seconds. Past half an hour
+	 * the tab was left open, not read. Here rather than on the aggregator
+	 * because the endpoint clamps with it and loads this class, not that one.
+	 */
+	public const MAX_VIEW_SECONDS = 1800;
+
 	/** Bytes under the data tree, measured once per request. See dir_bytes(). */
 	private static ?int $dir_bytes = null;
+
+	/** Whether this request has started a write to a buffer. See has_written(). */
+	private static bool $written = false;
 
 	/**
 	 * Resolve the buffer directory (under wp-content/uploads). Shares the
@@ -273,6 +283,32 @@ final class Collector {
 		return self::append_line( $line );
 	}
 
+	/**
+	 * Append one click on an internal link or a button.
+	 *
+	 * Line shape:
+	 *   [ 'c', ts, page, target, label, kind ]
+	 *
+	 * @param array{ts?:int, page:string, target:string, label?:string, kind:string} $click
+	 */
+	public static function append_click( array $click ): bool {
+		$kind = (string) ( $click['kind'] ?? '' );
+		if ( ! in_array( $kind, [ 'link', 'button' ], true ) || '' === (string) ( $click['page'] ?? '' ) || '' === (string) ( $click['target'] ?? '' ) ) {
+			return false;
+		}
+
+		return self::append_line(
+			[
+				'c',
+				(int) ( $click['ts'] ?? time() ),
+				self::clip( (string) $click['page'], 255 ),
+				self::clip( (string) $click['target'], 255 ),
+				self::clip( (string) ( $click['label'] ?? '' ), 100 ),
+				$kind,
+			]
+		);
+	}
+
 	public static function append_pageview( array $pageview ): bool {
 		$line = [
 			'p',
@@ -294,6 +330,9 @@ final class Collector {
 			// own pages. Free has at most one; the value is per hit so an add-on
 			// can keep several front ends apart without a schema change.
 			self::clip( (string) ( $pageview['site'] ?? '' ), 300 ),
+			// Whether the full address was in a hosting range: 1, 0, or '' when
+			// the record carries the full address and the aggregator can check.
+			isset( $pageview['datacenter'] ) && '' !== $pageview['datacenter'] ? (int) (bool) $pageview['datacenter'] : '',
 		];
 
 		return self::append_line( $line );
@@ -303,13 +342,17 @@ final class Collector {
 	 * Append one Core Web Vitals sample.
 	 *
 	 * Line shape:
-	 *   [ 'v', ts, path, lcp_ms, cls_thousandths, inp_ms, site ]
+	 *   [ 'v', ts, path, lcp_ms, cls_thousandths, inp_ms, site, visitor_hash ]
 	 *
 	 * CLS travels as thousandths so the whole record stays integers; a float
 	 * in a serialized line is the kind of thing that reads back differently on
 	 * a different locale.
 	 *
-	 * @param array{ts?:int, path:string, lcp?:int, cls?:int, inp?:int} $vitals
+	 * The visitor hash is only there for the aggregator to match the sample to
+	 * a pageview it counted, as with time on page; the vitals tables never
+	 * store it. See Aggregator::fold_vitals().
+	 *
+	 * @param array{ts?:int, path:string, lcp?:int, cls?:int, inp?:int, site?:string, visitor_hash?:string} $vitals
 	 */
 	public static function append_vitals( array $vitals ): bool {
 		$path = self::clip( (string) ( $vitals['path'] ?? '' ), 500 );
@@ -326,6 +369,43 @@ final class Collector {
 				(int) ( $vitals['cls'] ?? 0 ),
 				(int) ( $vitals['inp'] ?? 0 ),
 				self::clip( (string) ( $vitals['site'] ?? '' ), 300 ),
+				(string) ( $vitals['visitor_hash'] ?? '' ),
+			]
+		);
+	}
+
+	/**
+	 * Append one time-on-page report.
+	 *
+	 * Line shape:
+	 *   [ 't', ts, path, seconds, first, visitor_hash, site ]
+	 *
+	 * `seconds` is the active time added since the view's previous report and
+	 * `first` is 1 on its first. The visitor hash is what lets the aggregator
+	 * match the report to a pageview it counted; see Aggregator::fold_time().
+	 *
+	 * The user agent travels with it so the aggregator can credit the time to
+	 * the reader's device as well as the page. Appended last so older buffer
+	 * files still parse.
+	 *
+	 * @param array{ts?:int, path:string, seconds?:int, first?:bool, visitor_hash?:string, site?:string, ua?:string} $time
+	 */
+	public static function append_time( array $time ): bool {
+		$path = self::clip( (string) ( $time['path'] ?? '' ), 500 );
+		if ( '' === $path ) {
+			return false;
+		}
+
+		return self::append_line(
+			[
+				't',
+				(int) ( $time['ts'] ?? time() ),
+				$path,
+				(int) ( $time['seconds'] ?? 0 ),
+				! empty( $time['first'] ) ? 1 : 0,
+				(string) ( $time['visitor_hash'] ?? '' ),
+				self::clip( (string) ( $time['site'] ?? '' ), 300 ),
+				self::clip( (string) ( $time['ua'] ?? '' ), 500 ),
 			]
 		);
 	}
@@ -394,13 +474,8 @@ final class Collector {
 		$filename  = self::buffer_filename();
 		$directory = dirname( $filename );
 
-		if ( ! is_dir( $directory ) ) {
-			if ( ! wp_mkdir_p( $directory ) ) {
-				return false;
-			}
-			// Drop web-access guards: buffer file contains raw IPs + UAs and
-			// must NEVER be directly reachable by the browser.
-			Salt_Manager::harden_directory( $directory );
+		if ( ! self::ensure_dir( $directory ) ) {
+			return false;
 		}
 
 		// Hard cap on buffer file size: prevents an attacker from filling disk
@@ -421,8 +496,45 @@ final class Collector {
 
 		$content = serialize( $record ) . PHP_EOL;
 
+		self::$written = true;
+
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- LOCK_EX append; WP_Filesystem has no equivalent
 		return false !== file_put_contents( $filename, $content, FILE_APPEND | LOCK_EX );
+	}
+
+	/**
+	 * Whether this request has tried to append a line. Set before the write,
+	 * so a write that failed half way still counts: the offline endpoint reads
+	 * this to decide whether a beacon may be sent on to the database path, and
+	 * sending one that may already be in the buffer would count it twice.
+	 */
+	public static function has_written(): bool {
+		return self::$written;
+	}
+
+	/**
+	 * Make sure the buffer directory exists, hardening it when this request
+	 * created it: buffer files hold raw IPs and user agents and must never be
+	 * reachable from a browser.
+	 *
+	 * Two beacons can find the directory missing at the same moment, which is
+	 * what a connected site's first visits look like. Both call mkdir(), and
+	 * the one that loses gets false back for a directory that now exists. That
+	 * used to answer the beacon with a 500 and lose the visit, so a failure is
+	 * only a failure if the directory still isn't there.
+	 */
+	private static function ensure_dir( string $directory ): bool {
+		if ( is_dir( $directory ) ) {
+			return true;
+		}
+
+		if ( wp_mkdir_p( $directory ) ) {
+			Salt_Manager::harden_directory( $directory );
+			return true;
+		}
+
+		clearstatcache( true, $directory );
+		return is_dir( $directory );
 	}
 
 	/**
@@ -439,13 +551,8 @@ final class Collector {
 			return is_writable( $filename );
 		}
 
-		if ( ! is_dir( $directory ) ) {
-			if ( ! wp_mkdir_p( $directory ) ) {
-				return false;
-			}
-			// Same guards as append_line(): a directory this creates can hold
-			// raw IPs and UAs a moment later.
-			Salt_Manager::harden_directory( $directory );
+		if ( ! self::ensure_dir( $directory ) ) {
+			return false;
 		}
 
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable

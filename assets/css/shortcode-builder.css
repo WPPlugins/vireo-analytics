@@ -1,0 +1,100 @@
+.va-sc__intro {
+	max-width: 60em;
+}
+
+.va-sc__layout {
+	display: grid;
+	grid-template-columns: minmax(0, 22em) minmax(0, 1fr);
+	gap: 24px;
+	align-items: start;
+	margin-top: 16px;
+}
+
+.va-sc__form,
+.va-sc__panel {
+	background: #fff;
+	border: 1px solid var(--va-c-line);
+	border-radius: var(--va-c-radius);
+	padding: 24px clamp(16px, 4vw, 32px);
+}
+
+.va-sc__panel + .va-sc__panel {
+	margin-top: 16px;
+}
+
+.va-sc__panel h2 {
+	margin: 0 0 12px;
+	font-size: var(--va-c-fs-lg);
+	line-height: var(--va-c-lh-md);
+	font-weight: 600;
+	color: var(--va-c-text);
+}
+
+.va-sc__field {
+	margin-bottom: 16px;
+}
+
+.va-sc__field[hidden] {
+	display: none;
+}
+
+.va-sc__field > label {
+	display: block;
+	margin-bottom: 4px;
+	font-weight: 600;
+}
+
+.va-sc__field--check > label {
+	font-weight: 400;
+}
+
+.va-sc__field select,
+.va-sc__field input[type="number"],
+.va-sc__field input[type="text"] {
+	width: 100%;
+	max-width: none;
+}
+
+.va-sc__code {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	align-items: center;
+}
+
+.va-sc__code code {
+	flex: 1 1 16em;
+	min-width: 0;
+	padding: 8px 10px;
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	overflow-wrap: anywhere;
+	user-select: all;
+}
+
+.va-sc__preview {
+	min-height: 4em;
+	padding: 12px;
+	border: 1px dashed var(--va-c-line);
+	border-radius: var(--va-c-radius);
+	background: #fff;
+}
+
+.va-sc__preview.is-loading {
+	opacity: 0.5;
+}
+
+.va-sc__empty {
+	margin: 0;
+	color: #50575e;
+}
+
+.va-sc__notice {
+	margin: 12px 0 0;
+}
+
+@media ( max-width: 782px ) {
+	.va-sc__layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

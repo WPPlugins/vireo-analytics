@@ -131,13 +131,15 @@ final class AI_Sources {
 		uasort(
 			$agg,
 			static function ( array $a, array $b ): int {
-				return $b['pageviews'] <=> $a['pageviews'];
+				return $b['visitors'] <=> $a['visitors'];
 			}
 		);
 
+		// Visitors, not pageviews: every label this feeds talks about readers,
+		// and one reader opening four pages is still one reader sent.
 		$total = 0;
 		foreach ( $agg as $row ) {
-			$total += (int) $row['pageviews'];
+			$total += (int) $row['visitors'];
 		}
 
 		return [
@@ -165,6 +167,60 @@ final class AI_Sources {
 				$end
 			)
 		);
+	}
+
+	/**
+	 * The first day in a range the bot filter has rows for, or null when it
+	 * has none. Any category counts: a day the filter was running but saw no
+	 * AI crawler is a real zero, while a day before it ran is not.
+	 */
+	public static function coverage_start( string $start, string $end ): ?string {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- reporting read
+		$first = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT MIN(date) FROM %i WHERE date BETWEEN %s AND %s',
+				Sites::table( 'bot_stats' ),
+				$start,
+				$end
+			)
+		);
+
+		return is_string( $first ) && '' !== $first ? $first : null;
+	}
+
+	/**
+	 * What the crawlers took against what the assistants sent back, over the
+	 * same days.
+	 *
+	 * Crawlers are only counted from the day Vireo's bot filter started
+	 * running, while referrals go back as far as the referrer table does,
+	 * imported history included. Dividing 27 days of crawling by 90 days of
+	 * referrals made a site look five times more generous than it was, so both
+	 * sides start on the first day with crawler data. `since` carries that day
+	 * when it is later than the range's start, so the card can say so.
+	 *
+	 * @return array{start:string,end:string,since:string,crawled:int,referred:int,rate:?float}
+	 */
+	public static function exchange( string $start, string $end ): array {
+		$from  = self::coverage_start( $start, $end );
+		$since = null !== $from && strcmp( $from, $start ) > 0 ? $from : '';
+		if ( '' !== $since ) {
+			$start = $since;
+		}
+
+		$crawled  = null === $from ? 0 : self::crawl_requests( $start, $end );
+		$referred = (int) self::referrals( $start, $end )['total'];
+
+		return [
+			'start'    => $start,
+			'end'      => $end,
+			'since'    => $since,
+			'crawled'  => $crawled,
+			'referred' => $referred,
+			'rate'     => self::exchange_rate( $crawled, $referred ),
+		];
 	}
 
 	/**

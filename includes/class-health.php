@@ -26,9 +26,74 @@ final class Health {
 	/** Buffered data older than this has missed too many flushes. */
 	private const STALE_BUFFER = 1800;
 
+	/** Option holding when the current outage was first seen and when it was last emailed. */
+	public const ALERT_OPTION = 'vireo_recording_alert';
+
+	/** An outage has to outlast one check before it's worth an email. */
+	private const ALERT_AFTER = 3000;
+
+	/** How often a lasting outage is mentioned again. */
+	private const ALERT_REPEAT = 3 * DAY_IN_SECONDS;
+
 	public static function boot(): void {
 		add_filter( 'site_status_tests', [ __CLASS__, 'register_test' ] );
 		add_filter( 'debug_information', [ __CLASS__, 'register_debug_information' ] );
+		// The hourly digest event, so a stopped flush job can't silence it.
+		add_action( Email_Reports::CRON_HOOK, [ __CLASS__, 'alert_if_stopped' ] );
+	}
+
+	/**
+	 * Email the digest recipients when recording has stopped. Runs hourly. A
+	 * fault has to show up on two checks in a row before anything is sent, then
+	 * the email repeats every few days while it lasts, and the state clears the
+	 * moment everything is healthy again.
+	 */
+	public static function alert_if_stopped(): void {
+		if ( empty( vireo_get_settings()['alert_email'] ) ) {
+			return;
+		}
+
+		$stopped = array_values(
+			array_filter( self::report(), static fn( array $c ): bool => 'critical' === $c['severity'] )
+		);
+
+		if ( [] === $stopped ) {
+			delete_option( self::ALERT_OPTION );
+			return;
+		}
+
+		$now   = time();
+		$state = (array) get_option( self::ALERT_OPTION, [] );
+		$since = (int) ( $state['since'] ?? 0 );
+		$sent  = (int) ( $state['sent'] ?? 0 );
+
+		if ( $since <= 0 ) {
+			update_option( self::ALERT_OPTION, [ 'since' => $now, 'sent' => 0 ], false );
+			return;
+		}
+
+		$due = 0 === $sent ? ( $now - $since ) >= self::ALERT_AFTER : ( $now - $sent ) >= self::ALERT_REPEAT;
+		if ( ! $due ) {
+			return;
+		}
+
+		$site  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		$lines = array_map( static fn( array $c ): string => $c['label'] . "\n" . $c['detail'], $stopped );
+		$body  = sprintf(
+			/* translators: 1: site name, 2: the problems found, 3: Site Health URL */
+			__( "Vireo Analytics has stopped recording visits on %1\$s.\n\n%2\$s\n\nDetails and the fix: %3\$s", 'vireo-analytics' ),
+			$site,
+			implode( "\n\n", $lines ),
+			admin_url( 'site-health.php' )
+		);
+		$subject = sprintf(
+			/* translators: %s: site name */
+			__( '[%s] Vireo Analytics has stopped recording visits', 'vireo-analytics' ),
+			$site
+		);
+
+		wp_mail( Email_Reports::instance()->alert_recipients(), $subject, $body );
+		update_option( self::ALERT_OPTION, [ 'since' => $since, 'sent' => $now ], false );
 	}
 
 	/**
@@ -43,6 +108,9 @@ final class Health {
 			self::check_stall(),
 			self::check_buffer(),
 			self::check_storage(),
+			self::check_ip_source(),
+			self::check_rate_limiter(),
+			self::check_new_path_cap(),
 			self::check_data()
 		);
 
@@ -153,7 +221,7 @@ final class Health {
 				__( '%1$s. %2$d attempts have failed. The database reported: %3$s', 'vireo-analytics' ),
 				(string) ( $stall['reason'] ?? __( 'Aggregation is failing', 'vireo-analytics' ) ),
 				$count,
-				(string) ( $stall['detail'] ?? __( 'no detail recorded', 'vireo-analytics' ) )
+				'' !== Error_Scrub::summary( $stall ) ? Error_Scrub::summary( $stall ) : __( 'no detail recorded', 'vireo-analytics' )
 			)
 		) ];
 	}
@@ -220,6 +288,74 @@ final class Health {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Whether this request carries a forwarded visitor address, yet the address
+	 * Vireo would record is still the proxy's.
+	 * Every visitor then looks like the same few edge addresses.
+	 */
+	public static function behind_proxy_without_ip_source(): bool {
+		$server = $_SERVER; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- read-only comparison of request headers
+		$remote = (string) ( $server['REMOTE_ADDR'] ?? '' );
+
+		$forwarded = ! empty( $server['HTTP_CF_CONNECTING_IP'] ) || ! empty( $server['HTTP_X_REAL_IP'] ) || ! empty( $server['HTTP_X_FORWARDED_FOR'] );
+
+		return '' !== $remote && $forwarded && vireo_get_client_ip( $server ) === $remote;
+	}
+
+	/** @return array<int,array<string,string>> */
+	private static function check_ip_source(): array {
+		if ( ! self::behind_proxy_without_ip_source() ) {
+			return [];
+		}
+
+		return [ self::check(
+			'ip_source',
+			'warning',
+			__( 'Visitors are identified by your proxy\'s address', 'vireo-analytics' ),
+			__( 'This site is behind Cloudflare or another proxy, but Vireo is reading the proxy\'s address instead of the visitor\'s. Visitors are undercounted and busy sites can lose pageviews to the rate limit. Under Settings, Tracking, add the proxy\'s addresses to Proxy addresses and choose the header it sends under Visitor IP source.', 'vireo-analytics' )
+		) ];
+	}
+
+	/** @return array<int,array<string,string>> */
+	private static function check_new_path_cap(): array {
+		global $wpdb;
+
+		$cap = (int) apply_filters( 'vireo_max_new_paths_per_day', 2000 );
+		if ( $cap <= 0 || ! Aggregator::table_ready( Sites::table( 'visitor_load' ) ) ) {
+			return [];
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- one indexed row, Site Health only
+		$used = (int) $wpdb->get_var(
+			$wpdb->prepare( 'SELECT hits FROM %i WHERE date = %s AND dedupe_key = %s', Sites::table( 'visitor_load' ), vireo_bucket_date(), md5( 'load|newpaths|0' ) )
+		);
+		if ( $used < $cap ) {
+			return [];
+		}
+
+		return [ self::check(
+			'new_path_cap',
+			'warning',
+			__( 'New pages are being held back today', 'vireo-analytics' ),
+			__( 'Today\'s allowance of new archive, search and custom URLs is used up, so further new ones are counted under "Hits past the daily caps" instead of in your reports. Posts and pages are not affected. To raise the allowance, return a higher number from the vireo_max_new_paths_per_day filter.', 'vireo-analytics' )
+		) ];
+	}
+
+	/** @return array<int,array<string,string>> */
+	private static function check_rate_limiter(): array {
+		$dir = vireo_data_dir();
+		if ( wp_using_ext_object_cache() || ( function_exists( 'apcu_enabled' ) && apcu_enabled() ) || ( '' !== $dir && is_dir( $dir ) && is_writable( $dir ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable
+			return [];
+		}
+
+		return [ self::check(
+			'rate_limit',
+			'warning',
+			__( 'The beacon rate limit is not running', 'vireo-analytics' ),
+			__( 'It needs the data folder inside wp-content/uploads to be writable, or a persistent object cache. Until then a flood of requests to the tracker is not throttled.', 'vireo-analytics' )
+		) ];
 	}
 
 	/** @return array<int,array<string,string>> */
@@ -322,7 +458,8 @@ final class Health {
 	 * @param array<string,mixed> $tests
 	 * @return array<string,mixed>
 	 */
-	public static function register_test( array $tests ): array {
+	public static function register_test( $tests ): array {
+		$tests = (array) $tests;
 		$tests['direct']['vireo_analytics_recording'] = [
 			'label' => __( 'Vireo Analytics is recording visits', 'vireo-analytics' ),
 			'test'  => [ __CLASS__, 'run_test' ],
@@ -379,15 +516,12 @@ final class Health {
 	 * @param array<string,mixed> $info
 	 * @return array<string,mixed>
 	 */
-	public static function register_debug_information( array $info ): array {
+	public static function register_debug_information( $info ): array {
+		$info = (array) $info;
 		$fields = [];
 
 		foreach ( self::report() as $check ) {
-			// Site Health output gets pasted into public support threads, so
-			// the stall detail is summarised here rather than reproduced: it
-			// carries the raw database error, which includes the table prefix
-			// and whatever values were in the failing row.
-			$detail = 'stall' === $check['id'] ? '' : $check['detail'];
+			$detail = $check['detail'];
 
 			$fields[ 'vireo_' . $check['id'] ] = [
 				'label' => $check['label'],

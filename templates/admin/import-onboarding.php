@@ -46,7 +46,7 @@ $name_list = wp_sprintf( '%l', $names );
 		} else {
 			printf(
 				/* translators: %s: comma-separated list of analytics plugins found on the site. */
-				esc_html__( 'We found %s on this site. Import that history so your numbers do not start at zero. Your existing data is read only and is never changed.', 'vireo-analytics' ),
+				esc_html__( 'We found %s on this site. Import that history so your reports start with it. Its own data stays as it is.', 'vireo-analytics' ),
 				esc_html( $name_list )
 			);
 		}

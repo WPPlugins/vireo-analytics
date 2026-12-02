@@ -87,24 +87,88 @@
 		}
 	}
 
-	// A source that has already been imported only offers a second run behind
-	// a checkbox, and the button stays off until it is ticked.
-	function confirmBox( cfg ) {
-		var form = byId( cfg.formId );
-		return form ? form.querySelector( '[data-va-import-confirm]' ) : null;
-	}
-
 	function setRunning( cfg, isRunning ) {
 		var start = byId( cfg.startBtnId );
 		var cancel = byId( cfg.cancelBtnId );
 		var progress = byId( cfg.progressId );
-		var confirm = confirmBox( cfg );
-		if ( start ) start.disabled = isRunning || ( confirm && ! confirm.checked );
+		if ( start ) start.disabled = isRunning;
 		if ( cancel ) {
 			cancel.hidden = ! isRunning;
 			cancel.disabled = false;
 		}
 		if ( progress ) progress.hidden = ! isRunning;
+		showProgressOnly( cfg, isRunning );
+	}
+
+	// While a run is going, the progress replaces the form screen: everything
+	// else in the card steps aside, and comes back when the run ends. Only what
+	// this hid is restored, so the parts that were already hidden stay hidden.
+	var stepped = [];
+
+	function showProgressOnly( cfg, on ) {
+		var progress = byId( cfg.progressId );
+		if ( ! on ) {
+			while ( stepped.length ) {
+				stepped.pop().hidden = false;
+			}
+			return;
+		}
+		if ( ! progress || stepped.length ) return;
+
+		var keep = [ byId( cfg.resultId ), cfg.footerId ? byId( cfg.footerId ) : null ];
+		var node = progress;
+		while ( node && node.parentNode && ! node.classList.contains( 'va-import-card' ) && ! node.classList.contains( 'va-import' ) ) {
+			var siblings = node.parentNode.children;
+			for ( var i = 0; i < siblings.length; i++ ) {
+				var sib = siblings[ i ];
+				if ( sib === node || sib.hidden || /^(SCRIPT|STYLE)$/.test( sib.tagName ) ) continue;
+				var holdsKept = false;
+				for ( var k = 0; k < keep.length; k++ ) {
+					if ( keep[ k ] && ( sib === keep[ k ] || sib.contains( keep[ k ] ) ) ) holdsKept = true;
+				}
+				if ( holdsKept ) continue;
+				sib.hidden = true;
+				stepped.push( sib );
+			}
+			node = node.parentNode;
+		}
+		if ( 'function' === typeof progress.scrollIntoView ) {
+			progress.scrollIntoView( { block: 'center' } );
+		}
+	}
+
+	// The stop controls sit in the progress block, so they stay on screen while
+	// the form is out of the way. The existing cancel button becomes "Stop";
+	// "Stop and undo" is added beside it.
+	function buildStopControls( cfg ) {
+		var progress = byId( cfg.progressId );
+		var stop = byId( cfg.cancelBtnId );
+		if ( ! progress || ! stop ) return null;
+		var i18n = window.vireoImport.i18n;
+
+		var row = document.createElement( 'p' );
+		row.className = 'va-import-stop';
+		stop.textContent = i18n.stop;
+		row.appendChild( stop );
+
+		var undo = null;
+		if ( 'backup' !== cfg.slug ) {
+			undo = document.createElement( 'button' );
+			undo.type = 'button';
+			undo.className = 'button';
+			undo.textContent = i18n.stopUndo;
+			row.appendChild( document.createTextNode( ' ' ) );
+			row.appendChild( undo );
+		}
+		progress.appendChild( row );
+
+		if ( undo ) {
+			var help = document.createElement( 'p' );
+			help.className = 'description';
+			help.textContent = i18n.stopHelp;
+			progress.appendChild( help );
+		}
+		return { stop: stop, undo: undo };
 	}
 
 	function collectFormParams( cfg ) {
@@ -150,6 +214,27 @@
 		} );
 	}
 
+	// Second half of "Stop and undo": the same undo the history offers, run on
+	// the stopped import's own run id.
+	function requestUndo( cfg ) {
+		var body = new URLSearchParams();
+		body.append( 'action', 'vireo_import_undo_run' );
+		body.append( 'nonce', window.vireoImport.nonce );
+		body.append( 'importer', cfg.slug );
+		body.append( 'run', cfg.run || '' );
+
+		return fetch( window.vireoImport.ajaxUrl, {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+			body: body.toString()
+		} ).then( function ( res ) {
+			return res.json();
+		} ).then( function ( json ) {
+			if ( ! json || ! json.success ) throw new Error( 'undo' );
+		} );
+	}
+
 	function runLoop( cfg ) {
 		setRunning( cfg, true );
 		setProgress( cfg, 0, 1, window.vireoImport.i18n.starting );
@@ -157,25 +242,61 @@
 		var params = collectFormParams( cfg );
 		var offset = 0;
 		var cancelled = false;
+		var undoRequested = false;
+		var finished = false;
 		var abortCtl = typeof AbortController !== 'undefined' ? new AbortController() : null;
 
-		var cancelBtn = byId( cfg.cancelBtnId );
-		if ( cancelBtn ) {
-			cancelBtn.addEventListener( 'click', function () {
+		var controls = buildStopControls( cfg );
+		if ( controls ) {
+			controls.stop.addEventListener( 'click', function () {
 				cancelled = true;
 				if ( abortCtl ) abortCtl.abort();
 			}, { once: true } );
+			if ( controls.undo ) {
+				controls.undo.addEventListener( 'click', function () {
+					cancelled = true;
+					undoRequested = true;
+					controls.stop.disabled = true;
+					controls.undo.disabled = true;
+					var labelEl = byId( cfg.progressLabelId );
+					if ( labelEl ) labelEl.textContent = window.vireoImport.i18n.undoing;
+					// No abort: a chunk already on the server finishes writing,
+					// and the undo has to come after it to take it out too.
+				}, { once: true } );
+			}
+		}
+
+		// The run has stopped. Cancel is done; stop-and-undo now takes the
+		// run's writes back out.
+		function stopped() {
+			if ( finished ) return;
+			finished = true;
+			if ( ! undoRequested ) {
+				setRunning( cfg, false );
+				showResult( cfg, 'warn', window.vireoImport.i18n.cancelled );
+				return;
+			}
+			requestUndo( cfg ).then( function () {
+				setRunning( cfg, false );
+				showResult( cfg, 'ok', window.vireoImport.i18n.undone );
+			} ).catch( function () {
+				setRunning( cfg, false );
+				showResult( cfg, 'error', window.vireoImport.i18n.undoFailed );
+			} );
 		}
 
 		function step() {
 			if ( cancelled ) {
-				setRunning( cfg, false );
-				showResult( cfg, 'warn', window.vireoImport.i18n.cancelled );
+				stopped();
 				return;
 			}
 
 			requestChunk( cfg, offset, params, abortCtl ? abortCtl.signal : undefined )
 				.then( function ( res ) {
+					if ( undoRequested ) {
+						stopped();
+						return;
+					}
 					if ( ! res.json || ! res.json.success ) {
 						var msg = res.json && res.json.data && res.json.data.message
 							? res.json.data.message
@@ -196,6 +317,7 @@
 					setProgress( cfg, data.next_offset || 0, data.total || 1, data.label || '' );
 
 					if ( data.done ) {
+						finished = true;
 						setRunning( cfg, false );
 						setProgress( cfg, data.total || 1, data.total || 1, data.label || '' );
 						// `processed` is a running offset for most importers, so
@@ -216,6 +338,11 @@
 					setTimeout( step, 0 );
 				} )
 				.catch( function ( err ) {
+					if ( undoRequested ) {
+						stopped();
+						return;
+					}
+					finished = true;
 					setRunning( cfg, false );
 					if ( cancelled ) {
 						showResult( cfg, 'warn', window.vireoImport.i18n.cancelled );
@@ -234,14 +361,6 @@
 
 		var form = byId( cfg.formId );
 		var startBtn = byId( cfg.startBtnId );
-		var confirm = confirmBox( cfg );
-
-		if ( confirm && startBtn ) {
-			confirm.addEventListener( 'change', function () {
-				startBtn.disabled = ! confirm.checked;
-			} );
-		}
-
 		if ( cfg.serverSubmit ) {
 			// Jetpack: form posts to admin-post.php. No JS override needed.
 			// After redirect with autoStart=true, kick off the loop.
@@ -263,6 +382,48 @@
 				runLoop( cfg );
 			} );
 		}
+	}
+
+	// Restoring a backup: the Replace warning and its confirmation only show
+	// once Replace is picked. The server refuses Replace without the tick.
+	function wireBackupModes() {
+		var modes = document.querySelectorAll( '[data-va-backup-mode]' );
+		var warning = document.querySelector( '[data-va-backup-replace]' );
+		if ( ! modes.length || ! warning ) return;
+		var update = function () {
+			var replace = false;
+			for ( var i = 0; i < modes.length; i++ ) {
+				if ( modes[ i ].checked && 'replace' === modes[ i ].value ) replace = true;
+			}
+			warning.hidden = ! replace;
+		};
+		for ( var j = 0; j < modes.length; j++ ) {
+			modes[ j ].addEventListener( 'change', update );
+		}
+		update();
+	}
+
+	// Jetpack: the key fields only show, and only post, when the key route is
+	// picked. Disabled fields skip both validation and submission.
+	function wireJetpackSource() {
+		var sources = document.querySelectorAll( '[data-va-jetpack-source]' );
+		var keyBox = document.querySelector( '[data-va-jetpack-key]' );
+		if ( ! sources.length || ! keyBox ) return;
+		var fields = keyBox.querySelectorAll( 'input' );
+		var update = function () {
+			var useKey = false;
+			for ( var i = 0; i < sources.length; i++ ) {
+				if ( sources[ i ].checked && 'key' === sources[ i ].value ) useKey = true;
+			}
+			keyBox.hidden = ! useKey;
+			for ( var k = 0; k < fields.length; k++ ) {
+				fields[ k ].disabled = ! useKey;
+			}
+		};
+		for ( var j = 0; j < sources.length; j++ ) {
+			sources[ j ].addEventListener( 'change', update );
+		}
+		update();
 	}
 
 	// Onboarding banner dismissal on the Overview page — a tiny helper that
@@ -291,13 +452,75 @@
 		}
 	}
 
+	// Restoring a backup: list the sharing and email settings the chosen file
+	// holds, next to the box that applies them.
+	function readBackupHeader( file ) {
+		var slice = file.slice( 0, 1048576 );
+		return slice.slice( 0, 2 ).arrayBuffer().then( function ( buf ) {
+			var magic = new Uint8Array( buf );
+			var gz = magic[ 0 ] === 0x1f && magic[ 1 ] === 0x8b;
+			var stream = gz ? slice.stream().pipeThrough( new DecompressionStream( 'gzip' ) ) : slice.stream();
+			var reader = stream.getReader();
+			var decoder = new TextDecoder();
+			var text = '';
+
+			function pump() {
+				return reader.read().then( function ( chunk ) {
+					if ( chunk.done ) return text;
+					text += decoder.decode( chunk.value, { stream: true } );
+					if ( text.indexOf( '\n' ) !== -1 ) {
+						reader.cancel();
+						return text;
+					}
+					return pump();
+				} );
+			}
+
+			// A slice cut off mid-stream ends in an error once the first line is in.
+			return pump().catch( function () { return text; } );
+		} ).then( function ( text ) {
+			try { return JSON.parse( text.split( '\n' )[ 0 ] ); } catch ( e ) { return null; }
+		} );
+	}
+
+	function wireBackupSensitive() {
+		var box = document.querySelector( '[data-va-backup-sensitive]' );
+		var input = document.getElementById( 'va-backup-file' );
+		var list = box ? box.querySelector( '[data-va-backup-held]' ) : null;
+		if ( ! box || ! input || ! list || typeof DecompressionStream === 'undefined' ) return;
+
+		input.addEventListener( 'change', function () {
+			list.textContent = '';
+			list.hidden = true;
+			if ( ! input.files || ! input.files[ 0 ] ) return;
+			readBackupHeader( input.files[ 0 ] ).then( function ( header ) {
+				var main = header && header.settings && header.settings.vireo_settings;
+				if ( ! main ) return;
+				[ 'public_dashboard', 'public_counters', 'email_recipients', 'headless_origin' ].forEach( function ( key ) {
+					var value = main[ key ];
+					if ( value === undefined || value === null || value === '' || value === false ) return;
+					var item = document.createElement( 'li' );
+					item.textContent = ( box.getAttribute( 'data-label-' + key ) || key ) + ': ' + ( value === true ? '\u2713' : String( value ) );
+					list.appendChild( item );
+				} );
+				list.hidden = ! list.childNodes.length;
+			} ).catch( function () {} );
+		} );
+	}
+
 	if ( document.readyState === 'loading' ) {
 		document.addEventListener( 'DOMContentLoaded', function () {
 			init();
 			wireOnboardingDismiss();
+			wireBackupModes();
+			wireBackupSensitive();
+			wireJetpackSource();
 		} );
 	} else {
 		init();
 		wireOnboardingDismiss();
+		wireBackupModes();
+		wireBackupSensitive();
+		wireJetpackSource();
 	}
 } )();

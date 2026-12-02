@@ -16,29 +16,30 @@ defined( 'ABSPATH' ) || exit;
 
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template partial included inside a render method; locals are method-scoped at runtime, not true globals.
 use VireoAnalytics\Dashboard;
+use VireoAnalytics\Events;
 
 // Carry the active range into the events card's own links, stamping a fresh
 // view nonce. Incoming range params are read only on a trusted request.
-$base_args  = [ 'page' => 'vireo-analytics', '_vrn' => Dashboard::view_nonce() ];
+$base_args  = [ 'page' => 'vireo-analytics' ];
 $va_trusted = Dashboard::request_is_trusted();
-// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in Dashboard::request_is_trusted()
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 if ( $va_trusted && isset( $_GET['period'] ) ) {
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in Dashboard::request_is_trusted()
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 	$base_args['period'] = sanitize_key( wp_unslash( (string) $_GET['period'] ) );
 }
-// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in Dashboard::request_is_trusted()
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 if ( $va_trusted && isset( $_GET['start_date'] ) ) {
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in Dashboard::request_is_trusted()
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 	$base_args['start_date'] = sanitize_text_field( wp_unslash( (string) $_GET['start_date'] ) );
 }
-// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in Dashboard::request_is_trusted()
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 if ( $va_trusted && isset( $_GET['end_date'] ) ) {
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in Dashboard::request_is_trusted()
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 	$base_args['end_date'] = sanitize_text_field( wp_unslash( (string) $_GET['end_date'] ) );
 }
-// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in Dashboard::request_is_trusted()
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 if ( $va_trusted && isset( $_GET['compare'] ) ) {
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in Dashboard::request_is_trusted()
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 	$base_args['compare'] = sanitize_text_field( wp_unslash( (string) $_GET['compare'] ) );
 }
 
@@ -93,7 +94,8 @@ $is_detail = '' !== (string) ( $event_detail_name ?? '' );
 					$label = '' !== $value ? $value : '<em>' . esc_html__( '(no value)', 'vireo-analytics' ) . '</em>';
 					$href  = '';
 				} else {
-					$label = '<code>' . esc_html( $name ) . '</code>';
+					$va_event_label = Events::label( $name );
+					$label          = $va_event_label === $name ? '<code>' . esc_html( $name ) . '</code>' : esc_html( $va_event_label );
 					// Link to the full-page event detail view. The old
 					// `?event=X` drill-down (same page, inline per-value list)
 					// is superseded by the dedicated view.
@@ -109,7 +111,7 @@ $is_detail = '' !== (string) ( $event_detail_name ?? '' );
 						<span class="va-board-label">
 							<span class="va-board-label-main">
 								<?php if ( '' !== $href ) : ?>
-									<a href="<?php echo esc_url( $href ); ?>"><?php echo wp_kses( $label, [ 'code' => [], 'em' => [] ] ); ?></a>
+									<a href="<?php echo esc_url( $href ); ?>" title="<?php echo esc_attr( $name ); ?>"><?php echo wp_kses( $label, [ 'code' => [], 'em' => [] ] ); ?></a>
 								<?php else : ?>
 									<?php echo wp_kses( $label, [ 'code' => [], 'em' => [] ] ); ?>
 								<?php endif; ?>

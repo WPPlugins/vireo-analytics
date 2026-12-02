@@ -18,6 +18,26 @@ namespace VireoAnalytics {
 	final class Events {
 
 		/**
+		 * Reader-facing name for an event Vireo records itself. Anything else
+		 * is a name a developer chose, so it comes back as it is.
+		 */
+		public static function label( string $name ): string {
+			switch ( $name ) {
+				case 'form_submit':
+					return __( 'Form submits', 'vireo-analytics' );
+				case 'outbound':
+					return __( 'Outbound link clicks', 'vireo-analytics' );
+				case 'download':
+					return __( 'File downloads', 'vireo-analytics' );
+				case 'mailto_click':
+					return __( 'Email link clicks', 'vireo-analytics' );
+				case 'tel_click':
+					return __( 'Phone link clicks', 'vireo-analytics' );
+			}
+			return $name;
+		}
+
+		/**
 		 * Top events for a date range, grouped by event_name. Each row is the
 		 * sum of counts across all values for that event name.
 		 *
@@ -115,6 +135,20 @@ namespace {
 	 * Sanitizes `name` to a-z0-9_-, truncates to 100 chars. `value` is optional,
 	 * truncated to 100 chars. Writes directly to the buffer — same <5ms budget
 	 * as the JS path. Returns false on invalid input.
+	 *
+	 * Called from WP-Cron, WP-CLI or an Action Scheduler job, the request is the
+	 * site's own and not a visitor's, so the event is counted with no visitor.
+	 * Conversion tools that queue their deliveries call this from there, and
+	 * hashing those requests filed every queued event under the server's own
+	 * one or two hashes: a begin_checkout fired over a hundred times a day
+	 * showed two unique visitors.
+	 *
+	 * Any request that has begun an Action Scheduler job is a queue runner, so
+	 * it counts as background for the rest of the request. Matching begins
+	 * against completions would undercount: Action Scheduler can fire
+	 * failed_execution with no begin_execute (a before_execute hook throws),
+	 * or both after_execute and failed_execution for one job (marking it
+	 * complete throws), and the next job in the batch would then be hashed.
 	 */
 	function vireo_track_event( string $name, string $value = '' ): bool {
 		$name = strtolower( (string) preg_replace( '/[^a-z0-9_\-]/i', '', $name ) );
@@ -125,8 +159,12 @@ namespace {
 
 		$value = substr( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', $value ), 0, 100 );
 
+		$background = ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() )
+			|| ( defined( 'WP_CLI' ) && WP_CLI )
+			|| ( function_exists( 'did_action' ) && did_action( 'action_scheduler_begin_execute' ) > 0 );
+
 		$visitor_hash = '';
-		if ( function_exists( 'vireo_get_client_ip' ) && class_exists( \VireoAnalytics\Salt_Manager::class ) ) {
+		if ( ! $background && function_exists( 'vireo_get_client_ip' ) && class_exists( \VireoAnalytics\Salt_Manager::class ) ) {
 			$ip = vireo_get_client_ip();
 			$ua = isset( $_SERVER['HTTP_USER_AGENT'] )
 				? sanitize_text_field( wp_unslash( (string) $_SERVER['HTTP_USER_AGENT'] ) )
@@ -135,12 +173,12 @@ namespace {
 				$bundle = \VireoAnalytics\Salt_Manager::instance()->get_salts();
 				$salt   = (string) ( $bundle['current'] ?? '' );
 				if ( '' !== $salt ) {
-					$visitor_hash = substr( hash_hmac( 'sha256', $ip . '|' . $ua, $salt ), 0, 32 );
+					$visitor_hash = \VireoAnalytics\Salt_Manager::hash_with_salt( $ip, $ua, $salt );
 				}
 			}
 		}
 
-		return \VireoAnalytics\Collector::append_event(
+		$ok = \VireoAnalytics\Collector::append_event(
 			[
 				'ts'           => time(),
 				'name'         => $name,
@@ -148,5 +186,14 @@ namespace {
 				'visitor_hash' => $visitor_hash,
 			]
 		);
+
+		// The beacon runs the goal matcher on every event it collects; events
+		// recorded here never pass through the beacon, so an event goal on
+		// one of them (form_success included) would otherwise stay at zero.
+		if ( function_exists( 'vireo_match_goals' ) ) {
+			vireo_match_goals( [ 'kind' => 'event', 'ts' => time(), 'visitor_hash' => $visitor_hash, 'name' => $name ] );
+		}
+
+		return $ok;
 	}
 }

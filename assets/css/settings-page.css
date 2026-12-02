@@ -1,24 +1,77 @@
 /*
  * Vireo Analytics — Settings page styles.
  */
-.va-settings .va-settings-title {
+.va-settings {
+	--va-text: var(--va-c-text);
+	--va-sub: var(--va-c-text-2);
+	--va-border: var(--va-c-line);
+	--va-accent: #2b7a64;
+	--va-accent-hover: #205e4c;
+	--va-danger: #b91c1c;
+	--va-danger-hover: #991b1b;
+	--wp-admin-theme-color: #2b7a64;
+	--wp-admin-theme-color--rgb: 43, 122, 100;
+	--wp-admin-theme-color-darker-10: #205e4c;
+	--wp-admin-theme-color-darker-20: #174a3b;
+	accent-color: var(--va-accent);
+}
+.va-settings .va-page-head {
+	margin: 0;
+}
+.va-settings .va-brand {
 	display: flex;
 	align-items: center;
-	gap: 10px;
+	gap: 8px;
+	margin-bottom: 14px;
 }
-.va-settings .va-settings-title .va-brand-mark {
+.va-settings .va-brand-mark {
+	display: block;
 	width: 28px;
 	height: 28px;
-	border-radius: 6px;
+	border-radius: var(--va-c-radius);
+}
+.va-settings .va-brand-name {
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--va-text);
+	letter-spacing: -0.01em;
+}
+.va-settings .va-brand-name span {
+	color: var(--va-accent);
+}
+.va-settings .va-page-title {
+	margin: 0 0 8px;
+	padding: 0;
+	font-size: var(--va-c-fs-xl);
+	line-height: var(--va-c-lh-xl);
+	font-weight: 400;
+	color: var(--va-text);
+	letter-spacing: 0;
+}
+.va-settings > .wp-header-end {
+	display: none;
+}
+.va-settings a:not(.button):not(.nav-tab) {
+	color: var(--va-accent);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.va-settings a:not(.button):not(.nav-tab):hover,
+.va-settings a:not(.button):not(.nav-tab):focus {
+	color: var(--va-accent-hover);
+}
+.va-settings ::placeholder {
+	color: #7a8494;
+	opacity: 1;
 }
 .va-settings .va-section-title {
-	font-size: 17px;
+	font-size: var(--va-c-fs-lg);
 	font-weight: 600;
-	line-height: 1.3;
-	color: #1d2327;
+	line-height: var(--va-c-lh-md);
+	color: var(--va-c-text);
 	margin: 40px 0 8px;
 	padding-top: 24px;
-	border-top: 1px solid #e5e7eb;
+	border-top: 1px solid var(--va-c-line);
 	scroll-margin-top: 48px;
 }
 .va-settings .va-section-title:first-of-type {
@@ -29,22 +82,23 @@
 .va-settings .va-divider {
 	margin: 32px 0;
 	border: 0;
-	border-top: 1px solid #e5e7eb;
+	border-top: 1px solid var(--va-c-line);
 }
 .va-settings .va-status {
 	display: inline-block;
-	font-weight: 600;
-	font-size: 12px;
-	padding: 3px 10px;
-	border-radius: 999px;
+	font-weight: 400;
+	font-size: var(--va-c-fs-xs);
+	line-height: var(--va-c-lh-xs);
+	padding: 1px 5px;
+	border-radius: var(--va-c-radius-pill);
 }
 .va-settings .va-status--ok {
-	background: #ecfdf5;
-	color: #047857;
+	background: var(--va-c-tint-good);
+	color: var(--va-c-text-3);
 }
 .va-settings .va-status--missing {
-	background: #fef2f2;
-	color: #b91c1c;
+	background: var(--va-c-tint-error);
+	color: var(--va-c-text-3);
 }
 .va-settings .va-setup-list {
 	margin: 0 0 0 18px;
@@ -56,17 +110,17 @@
 }
 .va-settings .description code {
 	font-size: 12px;
-	background: #f1f5f9;
+	background: #f0f0f0;
 	padding: 1px 5px;
-	border-radius: 3px;
+	border-radius: var(--va-c-radius);
 }
 .va-settings .va-code-block {
 	display: block;
 	font-size: 12px;
-	background: #f1f5f9;
+	background: #f0f0f0;
 	padding: 10px 12px;
-	border-radius: 6px;
-	color: #0f172a;
+	border-radius: var(--va-c-radius);
+	color: var(--va-c-text);
 	overflow-x: auto;
 	white-space: pre-wrap;
 	word-break: break-all;
@@ -94,10 +148,10 @@
    from the slate surfaces used for the base URL and the example above. */
 .va-settings .va-rest-endpoints code {
 	font-size: 12px;
-	background: #f1f5f9;
-	color: #0f172a;
+	background: #f0f0f0;
+	color: var(--va-c-text);
 	padding: 3px 8px;
-	border-radius: 4px;
+	border-radius: var(--va-c-radius);
 }
 .va-csv-export-form {
 	display: flex;
@@ -113,21 +167,27 @@
 	font-size: 12px;
 }
 .va-csv-export-form label span {
-	color: #64748b;
-	text-transform: uppercase;
-	letter-spacing: 0.06em;
+	color: var(--va-c-text);
 	font-weight: 600;
-	font-size: 10.5px;
+	font-size: 13px;
 }
-.va-bot-test {
+.va-bot-test,
+.va-visit-check {
 	max-width: 720px;
 }
+.va-visit-check-reasons {
+	margin: 6px 0 0 18px;
+	list-style: disc;
+}
+.va-visit-check-reasons li { margin-bottom: 8px; }
+.va-visit-check-reasons a { display: block; }
 .va-bot-test-result {
 	margin-top: 8px;
-	padding: 10px 12px;
-	border-radius: 6px;
-	font-size: 13px;
-	line-height: 1.5;
+	padding: var(--va-c-pad-panel);
+	border-radius: var(--va-c-radius);
+	font-size: var(--va-c-fs-md);
+	line-height: var(--va-c-lh-md);
+	color: var(--va-c-text-3);
 }
 .va-bot-test-result strong { display: block; margin-bottom: 2px; }
 .va-bot-test-result .va-bot-test-reason {
@@ -136,128 +196,92 @@
 	font-size: 12px;
 }
 .va-bot-test-blocked {
-	background: #fef2f2;
-	color: #b91c1c;
-	border: 1px solid #fecaca;
+	background: var(--va-c-tint-error);
 }
 .va-bot-test-ok {
-	background: #ecfdf5;
-	color: #047857;
-	border: 1px solid #a7f3d0;
+	background: var(--va-c-tint-good);
 }
 .va-bot-test-error {
-	background: #fff7ed;
-	color: #c2410c;
-	border: 1px solid #fed7aa;
+	background: var(--va-c-tint-warn);
 }
 
-/* The import links were bare wp-admin buttons in a plain paragraph, so they
-   took the admin accent colour and whatever inline spacing the markup gave
-   them. Match the slate palette the rest of this page uses, and lay them out
-   as a row that wraps. */
+/* The import links lay out as a row that wraps. */
 .va-settings .va-import-links {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
 	margin: 12px 0 0;
 }
-.va-settings .va-import-links .button {
-	display: inline-flex;
-	align-items: center;
-	min-height: 34px;
-	padding: 0 14px;
-	background: #fff;
-	border: 1px solid #cbd5e1;
-	border-radius: 6px;
-	color: #0f172a;
-	font-weight: 500;
-	box-shadow: none;
-	text-shadow: none;
+.va-settings .va-import-local {
+	margin-block-start: 20px;
 }
-.va-settings .va-import-links .button:hover {
-	background: #f1f5f9;
-	border-color: #94a3b8;
-	color: #0f172a;
+.va-settings .va-import-local-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 20px;
+	margin: 6px 0 0;
+	list-style: none;
 }
-/* box-shadow: none above would otherwise take the focus ring with it. */
-.va-settings .va-import-links .button:focus-visible {
-	outline: 2px solid #2563eb;
-	outline-offset: 1px;
+.va-settings .va-import-local-list li {
+	margin: 0;
+	white-space: nowrap;
 }
 
-/* Role checkboxes in the brand colour, filled with a white tick: the same
-   on WordPress 7, which fills checked boxes, and on 6.x, which does not.
-   Administrator is locked on. Core draws a disabled box at 70% opacity, a
-   pale blue that reads as "off and broken"; at full strength it reads as
-   on, and the "(always)" beside it says it can't be changed. */
-.va-settings .va-roles input[type="checkbox"]:checked {
-	background: #2b7a64;
-	border-color: #2b7a64;
-}
-.va-settings .va-roles input[type="checkbox"]:checked::before {
-	content: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2020%2020%27%3E%3Cpath%20d%3D%27M14.83%204.89l1.34.94-5.81%208.38H9.02L5.78%209.67l1.34-1.25%202.57%202.4z%27%20fill%3D%27%23ffffff%27%2F%3E%3C%2Fsvg%3E");
-}
-.va-settings .va-roles input[type="checkbox"]:focus {
-	border-color: #2b7a64;
-	box-shadow: 0 0 0 1px #2b7a64;
-}
+/* Administrator is locked on. A disabled box at full strength reads as on,
+   and the "(always)" beside it says it can't be changed. */
 .va-settings .va-roles .va-role-locked,
 .va-settings .va-roles .va-role-locked input[type="checkbox"]:disabled {
 	cursor: default;
 }
-.va-settings .va-roles .va-role-locked input[type="checkbox"]:disabled:checked,
-.va-settings .va-roles .va-role-locked input[type="checkbox"]:disabled:checked::before {
-	opacity: 1;
-}
 
-/* Primary actions in the brand colour, matching the Overview. */
-.va-settings .button-primary {
-	background: #2b7a64;
-	border-color: #2b7a64;
-	color: #fff;
-}
-.va-settings .button-primary:hover,
-.va-settings .button-primary:focus {
-	background: #205e4c;
-	border-color: #205e4c;
-	color: #fff;
-}
-.va-settings .button-primary:focus {
-	box-shadow: 0 0 0 1px #fff, 0 0 0 3px #2b7a64;
-}
-.va-settings .button:not(.button-primary) {
-	color: #2b7a64;
-	border-color: #2b7a64;
-}
-.va-settings .button:not(.button-primary):hover,
-.va-settings .button:not(.button-primary):focus {
-	color: #205e4c;
-	border-color: #205e4c;
-	background: rgba(43, 122, 100, 0.08);
-}
-
-/* Tabs. Twelve sections on one page was a long scroll to find anything; the
-   tab bar groups them, and the active one takes the brand colour. */
+/* Tabs, drawn as the Overview's underline bar (WPRA TabbedSidebar tab). */
 .va-settings .va-settings-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0;
 	margin: 16px 0 0;
-	padding-top: 0;
+	padding: 0;
+	border-bottom: 1px solid var(--va-border);
 }
 .va-settings .va-settings-tabs .nav-tab {
-	margin-left: 0;
-	margin-right: 4px;
-	color: #475569;
+	display: inline-flex;
+	align-items: center;
+	float: none;
+	min-height: var(--va-c-h-touch);
+	margin: 0 0 -1px;
+	padding: 0 16px;
+	font-size: var(--va-c-fs-md);
+	line-height: var(--va-c-lh-md);
+	font-weight: 400;
+	color: var(--va-sub);
+	text-decoration: none;
+	background: none;
+	border: 0;
+	border-bottom: 3px solid transparent;
+}
+@media (hover: hover) and (pointer: fine) {
+	.va-settings .va-settings-tabs .nav-tab:hover {
+		color: var(--va-text);
+		background: var(--va-c-tint);
+	}
+}
+.va-settings .va-settings-tabs .nav-tab:focus {
+	outline: none;
+	box-shadow: none;
 }
 .va-settings .va-settings-tabs .nav-tab:focus-visible {
-	outline: 2px solid #2b7a64;
+	color: var(--va-text);
+	background: var(--va-c-tint);
+	outline: 2px solid var(--va-accent);
 	outline-offset: -2px;
-	box-shadow: none;
 }
 .va-settings .va-settings-tabs .nav-tab-active,
 .va-settings .va-settings-tabs .nav-tab-active:hover {
-	color: #1d2327;
-	background: #f0f0f1;
-	border-bottom-color: #f0f0f1;
-	box-shadow: inset 0 3px 0 #2b7a64;
+	color: var(--va-text);
+	font-weight: 400;
+	background: none;
+	border-bottom-color: var(--va-accent);
+	box-shadow: none;
 }
 .va-settings .va-tab-panel[hidden] {
 	display: none;
@@ -271,16 +295,14 @@
 /* Import: what was found on this site leads, as the next step. */
 .va-settings .va-import-found {
 	margin: 16px 0 8px;
-	padding: 16px 18px;
-	background: #fff;
-	border: 1px solid #e5e7eb;
-	border-left: 3px solid #2b7a64;
-	border-radius: 6px;
+	padding: var(--va-c-pad-panel);
+	background: var(--va-c-tint-good);
+	border-radius: var(--va-c-radius);
 }
 .va-settings .va-import-found-title {
 	margin: 16px 0 8px;
 	font-weight: 600;
-	color: #1d2327;
+	color: var(--va-c-text);
 }
 .va-settings .va-import-found .va-import-found-title {
 	margin-top: 0;
@@ -307,33 +329,20 @@
 	color: #2b7a64;
 	font-weight: 700;
 }
-/* The source's name links to its import screen. Core's admin blue and
-   underline sat oddly beside the green tick; match the plugin's links. */
-.va-settings .va-import-sources a:not(.button) {
-	color: #2b7a64;
-	font-weight: 500;
-	text-decoration: none;
-}
-.va-settings .va-import-sources a:not(.button):hover,
-.va-settings .va-import-sources a:not(.button):focus {
-	color: #205e4c;
-	text-decoration: underline;
-}
-
 .va-settings .va-settings-help {
 	margin: 32px 0 0;
 	padding-top: 12px;
-	border-top: 1px solid #e5e7eb;
+	border-top: 1px solid var(--va-c-line);
 	font-size: 12.5px;
-	color: #64748b;
+	color: #50575e;
 }
 
 /* Connected sites: one block per site, the removal step folded away. */
 .va-settings .va-connected-site {
 	margin: 0 0 20px;
 	padding: 14px 16px;
-	border: 1px solid #e2e8f0;
-	border-radius: 8px;
+	border: 1px solid var(--va-c-line);
+	border-radius: var(--va-c-radius);
 	background: #fff;
 }
 .va-settings .va-connected-site-name {
@@ -350,13 +359,203 @@
 .va-settings .va-connected-site-confirm {
 	margin-top: 8px;
 	padding: 12px 14px;
-	border: 1px solid #fecaca;
-	border-radius: 6px;
-	background: #fef2f2;
+	border-radius: var(--va-c-radius);
+	background: var(--va-c-tint-error);
 }
 .va-settings .va-connected-site-confirm p {
 	margin: 0 0 8px;
 }
 .va-settings .va-connected-site-confirm .button-link {
 	margin-left: 8px;
+}
+
+/* Each settings block is a card, as on the dashboard. A tab split around the
+   options form shows as separate cards, so a tool's own button sits in its own
+   card instead of under a Save that doesn't cover it. */
+.va-settings .va-tab-panel:not(.va-save-panel) {
+	margin: 16px 0;
+	padding: 4px clamp(16px, 4vw, 32px) 24px;
+	max-width: 1100px;
+	background: #fff;
+	border: 1px solid var(--va-c-line);
+	border-radius: var(--va-c-radius);
+	box-shadow: none;
+}
+.va-settings .va-tab-panel .va-section-title:first-of-type {
+	margin-top: 20px;
+}
+.va-settings .va-tab-panel .form-table td .description,
+.va-settings .va-tab-panel > .description {
+	text-wrap: balance;
+}
+.va-settings .va-save-panel .submit {
+	margin: 0;
+	padding: 0;
+}
+.va-settings .va-inline-fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 20px;
+}
+.va-settings .va-inline-fields label {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+.va-settings .va-inline-fields label[hidden] {
+	display: none;
+}
+.va-settings .va-rest-details > summary {
+	cursor: pointer;
+	color: #2b7a64;
+	font-weight: 500;
+	margin: 4px 0 8px;
+}
+.va-settings .va-copy-wrap {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+}
+.va-settings .va-copy-wrap .va-code-block {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.va-settings .va-copy-wrap .va-copy {
+	flex: 0 0 auto;
+}
+.va-settings .va-mcp-table pre.va-code-block {
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+.va-settings .va-rest-endpoints-block {
+	line-height: 1.8;
+	white-space: pre;
+	word-break: normal;
+}
+@media (max-width: 782px) {
+	.va-settings .va-tab-panel:not(.va-save-panel) {
+		padding: 4px 14px 16px;
+	}
+	/* The button under the snippet, not squeezed beside it. */
+	.va-settings .va-copy-wrap {
+		flex-wrap: wrap;
+	}
+	.va-settings .va-copy-wrap .va-code-block {
+		flex-basis: 100%;
+	}
+	/* One scrolling row of tabs, with a fade on whichever edge has more. */
+	.va-settings .va-settings-tabs {
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.va-settings .va-settings-tabs.has-more-end {
+		-webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+		mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+	}
+	.va-settings .va-settings-tabs.has-more-start {
+		-webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent);
+		mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent);
+	}
+	.va-settings .va-settings-tabs.has-more-start.has-more-end {
+		-webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+		mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+	}
+	.va-settings .va-settings-tabs .nav-tab {
+		flex: 0 0 auto;
+		white-space: nowrap;
+		min-height: 44px;
+		box-sizing: border-box;
+		display: inline-flex;
+		align-items: center;
+	}
+}
+
+.va-geo-advanced p > label {
+	display: inline-block;
+	margin-bottom: 4px;
+}
+.va-geo-advanced p + p {
+	margin-top: 12px;
+}
+
+.va-settings .va-inline-fields select {
+	min-width: 96px;
+}
+.va-settings .va-email-dep.is-off {
+	opacity: 0.6;
+}
+
+.va-settings .va-field-error {
+	margin: 6px 0 0;
+	color: var(--va-danger);
+	font-weight: 500;
+}
+.va-settings textarea[aria-invalid="true"] {
+	border-color: var(--va-danger);
+}
+
+/* The one irreversible action on the screen, apart from the rest of the tab. */
+.va-settings .va-tab-panel.va-danger-zone {
+	border-color: #fecaca;
+}
+.va-settings .va-danger-zone .va-section-title {
+	color: var(--va-danger);
+	border-top: 0;
+	padding-top: 0;
+}
+@media (max-width: 640px) {
+	.va-settings .va-tab-panel summary {
+		padding: 13px 0;
+	}
+	.va-settings .va-roles br {
+		display: none;
+	}
+	.va-settings .va-settings-help a {
+		display: inline-block;
+		padding: 14px 0;
+	}
+}
+
+.va-privacy-check { max-width: 900px; }
+.va-privacy-check .va-privacy-check__status { width: 110px; }
+.va-privacy-check__link { white-space: nowrap; }
+.va-privacy-statement { white-space: pre-wrap; max-width: 900px; margin: 0 0 8px; padding: 12px; background: #fff; border: 1px solid var(--va-c-line); }
+
+@media (max-width: 640px) {
+	.va-privacy-check,
+	.va-privacy-check tbody,
+	.va-privacy-check tr,
+	.va-privacy-check td {
+		display: block;
+		width: auto;
+	}
+	.va-privacy-check .va-privacy-check__status {
+		width: auto;
+		padding-bottom: 0;
+	}
+	.va-privacy-check__link {
+		display: inline-block;
+		min-height: 24px;
+		padding: 6px 12px 6px 0;
+		box-sizing: border-box;
+	}
+}
+
+.va-settings .va-connected-site-kind {
+	display: inline-block;
+	margin-inline-start: 6px;
+	padding: 1px 7px;
+	border-radius: 999px;
+	background: #ecfdf5;
+	color: #065f46;
+	font-size: 11px;
+	font-weight: 600;
+	vertical-align: middle;
+}
+/* The pixel runs to a hundred lines; held to a box it scrolls in, so the Copy
+   button and the notes under it stay in reach. */
+.va-settings .va-pixel-block {
+	max-block-size: 20rem;
+	overflow-y: auto;
 }

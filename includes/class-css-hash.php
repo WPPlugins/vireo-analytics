@@ -29,6 +29,23 @@ final class CSS_Hash {
 	private const LEGACY_DIRS = [ 'vireo-analytics-assets', 'vireo-analytics/css' ];
 
 	/**
+	 * Registers the shared button and form-control stylesheet and returns its
+	 * handle, for use as a dependency of every Vireo screen's stylesheet.
+	 */
+	public static function controls_style(): string {
+		if ( ! wp_style_is( 'va-controls', 'registered' ) ) {
+			$file = VIREO_DIR . 'assets/css/controls.css';
+			wp_register_style(
+				'va-controls',
+				VIREO_URL . 'assets/css/controls.css',
+				[],
+				(string) ( @filemtime( $file ) ?: VIREO_VERSION )
+			);
+		}
+		return 'va-controls';
+	}
+
+	/**
 	 * URL of the dashboard stylesheet. Always the plugin's own copy.
 	 */
 	public static function dashboard_url(): string {

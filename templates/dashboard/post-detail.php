@@ -3,10 +3,11 @@
  * Per-post detail view.
  *
  * Expected locals (set by Post_Detail::render):
- *   $va_post, $va_post_url, $va_post_title, $va_back_url, $va_page_title
+ *   $va_post, $va_post_url, $va_post_title, $va_back_url, $va_back_label, $va_page_title
  *   $lifetime, $daily, $period, $start, $end, $preset
  *   $va_comments, $va_comment_rate
  *   $va_psi (PageSpeed::view for this post)
+ *   $va_gap (Search_Console_Gap::for_post, or null)
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -29,7 +30,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 		<header class="va-page-head">
 			<div class="va-post-head-row">
 				<a class="va-back-link" href="<?php echo esc_url( $va_back_url ); ?>">
-					<?php esc_html_e( '&larr; Overview', 'vireo-analytics' ); ?>
+					<?php echo esc_html( $va_back_label ); ?>
 				</a>
 			</div>
 			<h1 class="va-page-title"><?php echo esc_html( $va_post_title ); ?></h1>
@@ -43,6 +44,12 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 				<?php endif; ?>
 			</div>
 		</header>
+		<hr class="wp-header-end">
+
+		<?php
+		$va_range_args = [ 'page' => 'vireo-analytics', 'view' => 'post', 'post_id' => (int) $post_id ];
+		include VIREO_DIR . 'templates/dashboard/detail-range.php';
+		?>
 
 		<div class="va-row va-row-3 va-hero">
 
@@ -73,7 +80,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 						<?php echo esc_html( Dashboard::abbrev( $lifetime_vis ) ); ?>
 					</div>
 				</div>
-				<div class="va-hero-sub"><?php esc_html_e( 'unique, all-time', 'vireo-analytics' ); ?></div>
+				<div class="va-hero-sub"><?php esc_html_e( 'daily visitors, added up', 'vireo-analytics' ); ?></div>
 			</div>
 
 			<div class="va-card va-hero-card">
@@ -159,10 +166,6 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 		<?php if ( ! empty( $va_psi ) ) : ?>
 			<div class="va-card va-post-speed">
 				<h2 class="va-card-title"><?php esc_html_e( 'Page speed for this post', 'vireo-analytics' ); ?></h2>
-				<p class="va-vitals-footnote">
-					<?php esc_html_e( 'Speed from your real visitors is measured for the whole site, not per post.', 'vireo-analytics' ); ?>
-					<a href="<?php echo esc_url( admin_url( 'admin.php?page=vireo-analytics&tab=speed' ) ); ?>"><?php esc_html_e( 'See it on the Overview', 'vireo-analytics' ); ?></a>
-				</p>
 				<?php
 				$va_psi_title     = __( 'This post, tested by Google', 'vireo-analytics' );
 				$va_psi_cta_title = __( 'Test this post with Google', 'vireo-analytics' );
@@ -180,17 +183,17 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 		?>
 		<div class="va-card va-board">
 			<div class="va-card-head">
-				<h2 class="va-card-title"><?php esc_html_e( 'Top referrers for this post', 'vireo-analytics' ); ?></h2>
+				<h2 class="va-card-title"><?php esc_html_e( 'Where visitors to this post came from', 'vireo-analytics' ); ?></h2>
 			</div>
 			<?php if ( empty( $va_referrers ) ) : ?>
 				<div class="va-empty va-empty-inline">
 					<?php if ( $va_ref_info['has_data'] ) : ?>
-						<div class="va-empty-title"><?php esc_html_e( 'No referrers in this range', 'vireo-analytics' ); ?></div>
-						<div class="va-empty-sub"><?php esc_html_e( 'This post had no inbound referrers during the selected period.', 'vireo-analytics' ); ?></div>
+						<div class="va-empty-title"><?php esc_html_e( 'No visitors from other sites in this range', 'vireo-analytics' ); ?></div>
+						<div class="va-empty-sub"><?php esc_html_e( 'No other site sent visitors to this post during the selected period.', 'vireo-analytics' ); ?></div>
 					<?php else : ?>
-						<div class="va-empty-title"><?php esc_html_e( 'Per-post referrer data is being collected', 'vireo-analytics' ); ?></div>
+						<div class="va-empty-title"><?php esc_html_e( 'Where visitors to each post came from is being collected', 'vireo-analytics' ); ?></div>
 						<div class="va-empty-sub">
-							<?php esc_html_e( 'Referrers per individual post started tracking with a recent update. Data will appear here as new visitors arrive.', 'vireo-analytics' ); ?>
+							<?php esc_html_e( 'Tracking where visitors to each post came from started with a recent update. Data will appear here as new visitors arrive.', 'vireo-analytics' ); ?>
 						</div>
 					<?php endif; ?>
 				</div>
@@ -201,7 +204,7 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 					<?php
 					printf(
 						/* translators: %s: date when per-post referrer tracking began */
-						esc_html__( 'Referrer data for this post starts from %s.', 'vireo-analytics' ),
+						esc_html__( 'Data on where visitors to this post came from starts from %s.', 'vireo-analytics' ),
 						esc_html( vireo_format_day( (string) $va_ref_info['first_seen'], 'M j, Y' ) )
 					);
 					?>
@@ -232,6 +235,68 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 		</div>
 
 		<?php
+		$va_gap = isset( $va_gap ) && is_array( $va_gap ) ? $va_gap : null;
+		if ( $va_gap ) :
+			$va_gap_dir  = (string) $va_gap['gap']['direction'];
+			$va_gap_diff = (int) $va_gap['gap']['diff'];
+			if ( 'fewer' === $va_gap_dir ) {
+				/* translators: %s: number of visits */
+				$va_gap_text = _n( '%s fewer visit counted', '%s fewer visits counted', $va_gap_diff, 'vireo-analytics' );
+			} elseif ( 'more' === $va_gap_dir ) {
+				/* translators: %s: number of visits */
+				$va_gap_text = _n( '%s more visit counted', '%s more visits counted', $va_gap_diff, 'vireo-analytics' );
+			} else {
+				$va_gap_text = __( 'Same number', 'vireo-analytics' );
+			}
+			?>
+			<div class="va-card va-post-gap">
+				<div class="va-card-head">
+					<h2 class="va-card-title">
+						<?php
+						printf(
+							/* translators: 1: start date, 2: end date */
+							esc_html__( 'Search Console clicks and counted visits · %1$s &ndash; %2$s', 'vireo-analytics' ),
+							esc_html( vireo_format_day( (string) $va_gap['start'], 'M j' ) ),
+							esc_html( vireo_format_day( (string) $va_gap['end'], 'M j, Y' ) )
+						);
+						?>
+					</h2>
+				</div>
+				<div class="va-post-period va-post-gap-nums">
+					<span>
+						<strong><?php echo esc_html( number_format_i18n( (int) $va_gap['clicks'] ) ); ?></strong>
+						<?php echo esc_html( _n( 'click in Search Console', 'clicks in Search Console', (int) $va_gap['clicks'], 'vireo-analytics' ) ); ?>
+					</span>
+					<span>
+						<strong><?php echo esc_html( number_format_i18n( (int) $va_gap['visits'] ) ); ?></strong>
+						<?php echo esc_html( _n( 'visit from Google search counted by Vireo', 'visits from Google search counted by Vireo', (int) $va_gap['visits'], 'vireo-analytics' ) ); ?>
+					</span>
+					<span class="va-post-gap-diff">
+						<?php echo esc_html( 'same' === $va_gap_dir ? $va_gap_text : sprintf( $va_gap_text, number_format_i18n( $va_gap_diff ) ) ); ?>
+					</span>
+				</div>
+				<details class="va-post-gap-why">
+					<summary><?php esc_html_e( 'Why these differ', 'vireo-analytics' ); ?></summary>
+					<?php if ( 'more' === $va_gap_dir ) : ?>
+						<p><?php esc_html_e( 'Vireo counted more than Search Console reported. Vireo counts visits from any Google page, including Images and News, while the clicks here are from web search. Days also end at different times: Search Console uses California time, Vireo uses your site\'s time zone.', 'vireo-analytics' ); ?></p>
+						<p><?php esc_html_e( 'Google also hides rare searches, so the clicks here, added up from the searches listed below, fall short of the page\'s true total. And when someone returns to the same Google result, Search Console counts one click while Vireo counts each view.', 'vireo-analytics' ); ?></p>
+					<?php else : ?>
+						<p><?php esc_html_e( 'Search Console counts a click when someone leaves Google for your page. Vireo counts a visit once the page has loaded and its tracker has run. Counts rarely match, and these are the usual reasons:', 'vireo-analytics' ); ?></p>
+						<ul>
+							<li><?php esc_html_e( 'The visitor left before the page finished loading.', 'vireo-analytics' ); ?></li>
+							<li><?php esc_html_e( 'An ad or tracker blocker stopped the tracker.', 'vireo-analytics' ); ?></li>
+							<li><?php esc_html_e( 'Vireo filters out bots and crawlers.', 'vireo-analytics' ); ?></li>
+							<li><?php esc_html_e( 'Search Console days run on California time, Vireo days on your site\'s time zone.', 'vireo-analytics' ); ?></li>
+						</ul>
+					<?php endif; ?>
+					<?php if ( ! empty( $va_gap['cut'] ) ) : ?>
+						<p><?php esc_html_e( 'The last three days are left out of both numbers because Search Console has not finished reporting them.', 'vireo-analytics' ); ?></p>
+					<?php endif; ?>
+				</details>
+			</div>
+		<?php endif; ?>
+
+		<?php
 		$va_post_queries = isset( $va_post_queries ) && is_array( $va_post_queries ) ? $va_post_queries : [];
 		$va_gsc_on       = ! empty( $va_gsc_on );
 		?>
@@ -242,10 +307,19 @@ $period_vis = (int) ( $period['visitors'] ?? 0 );
 			<?php if ( ! $va_gsc_on ) : ?>
 				<div class="va-empty va-empty-inline">
 					<div class="va-empty-title"><?php esc_html_e( 'See what people searched for', 'vireo-analytics' ); ?></div>
-					<div class="va-empty-sub">
-						<?php esc_html_e( 'Google stopped passing search terms to websites years ago, so no analytics plugin can read them from a visit. Search Console still has them. Connect it and this card shows the searches this post appeared for.', 'vireo-analytics' ); ?>
-						<a href="<?php echo esc_url( \VireoAnalytics\Settings::url( 'integrations' ) . '#vireo-gsc' ); ?>"><?php esc_html_e( 'Connect Search Console', 'vireo-analytics' ); ?></a>
-					</div>
+					<?php // Settings needs manage_options, so anyone else gets the sentence without the button that would refuse them. ?>
+					<?php if ( current_user_can( 'manage_options' ) ) : ?>
+						<div class="va-empty-sub">
+							<?php esc_html_e( 'Only Search Console knows which searches showed this post. Connect it to list them here.', 'vireo-analytics' ); ?>
+						</div>
+						<p class="va-empty-action">
+							<a class="button" href="<?php echo esc_url( \VireoAnalytics\Settings::url( 'integrations' ) . '#vireo-gsc' ); ?>"><?php esc_html_e( 'Connect Search Console', 'vireo-analytics' ); ?></a>
+						</p>
+					<?php else : ?>
+						<div class="va-empty-sub">
+							<?php esc_html_e( 'Only Search Console knows which searches showed this post. An administrator can connect it in Settings to list them here.', 'vireo-analytics' ); ?>
+						</div>
+					<?php endif; ?>
 				</div>
 			<?php elseif ( empty( $va_post_queries ) ) : ?>
 				<div class="va-empty va-empty-inline">

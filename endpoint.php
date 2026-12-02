@@ -16,6 +16,12 @@
  * Falls back to admin-ajax when this file cannot be reached: some hosts block
  * direct PHP execution inside wp-content, so the tracker self-tests and keeps
  * using the old route where that happens. See Endpoint_Installer::verify().
+ *
+ * Most hits never get as far as wp-load.php. When collect-config.php in the
+ * data directory covers the request, va-collect-offline.php records it from
+ * that copy without a database connection and exits here. Everything else,
+ * and every hit when the copy is missing or out of date, runs the SHORTINIT
+ * path below exactly as before. See Collect_Config.
  */
 
 // This file is a front controller: it bootstraps WordPress rather than being
@@ -24,6 +30,16 @@
 // equivalent files in other analytics plugins. Everything below runs only
 // after wp-load.php has succeeded.
 // phpcs:disable WordPress.Files.FileName.InvalidClassFileName
+
+define( 'VIREO_ENDPOINT', true );
+
+// vireo_db=1 is the offline path handing a beacon back; see
+// vireo_offline_recover().
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public tracker beacon
+if ( ! isset( $_GET['vireo_db'] ) && is_readable( __DIR__ . '/includes/va-collect-offline.php' ) ) {
+	require_once __DIR__ . '/includes/va-collect-offline.php';
+	vireo_offline_collect( __DIR__ );
+}
 
 define( 'SHORTINIT', true );
 
@@ -87,6 +103,7 @@ require_once __DIR__ . '/includes/class-sites.php';
 require_once __DIR__ . '/includes/class-salt-manager.php';
 require_once __DIR__ . '/includes/class-collector.php';
 require_once __DIR__ . '/includes/class-geo-lookup.php';
+require_once __DIR__ . '/includes/class-datacenter-ranges.php';
 require_once __DIR__ . '/vireo-analytics-collect.php';
 
 vireo_collect_request();

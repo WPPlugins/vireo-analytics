@@ -8,43 +8,50 @@
 .va-wrap {
 	margin: 0;
 	padding: 0;
-	background: #f6f7f9;
+	background: var(--va-c-page);
 }
 
 .va-root {
-	--va-border: rgba(15, 23, 42, 0.08);
-	--va-border-soft: rgba(15, 23, 42, 0.06);
-	--va-text: #0f172a;
-	--va-sub: #475569;
-	--va-muted: #94a3b8;
+	--va-border: var(--va-c-line);
+	--va-border-soft: var(--va-c-line);
+	--va-text: var(--va-c-text);
+	--va-sub: var(--va-c-text-2);
+	/* gray-700, the WPRA secondary text. It clears 4.5:1 on white, so it is
+	   only used there; on the page tint and the track the text is gray-800. */
+	--va-muted: var(--va-c-text-2);
 	--va-bg: #ffffff;
-	--va-bg-soft: #fafbfc;
-	--va-bg-hover: rgba(15, 23, 42, 0.025);
+	--va-bg-soft: #fafafa;
+	--va-bg-hover: var(--va-c-tint);
 	/* Track behind segmented controls (period tabs, Map/Table, metric, Day/Hour).
 	   The selected segment is a raised white pill against it. */
-	--va-track: #eef1f4;
+	--va-track: #f0f0f0;
 	--va-accent: #2b7a64;
 	--va-accent-hover: #205e4c;
 	--va-accent-2: #5fae95;
 	--va-accent-soft: rgba(43, 122, 100, 0.12);
-	--va-up: #16a34a;
+	/* Text on the pale chip backgrounds below has to clear 4.5:1. */
+	--va-up: #166534;
 	--va-up-bg: rgba(22, 163, 74, 0.12);
-	--va-down: #dc2626;
+	--va-down: #b91c1c;
 	--va-down-bg: rgba(220, 38, 38, 0.12);
-	--va-neutral: #64748b;
+	--va-neutral: var(--va-c-text-2);
 	--va-neutral-bg: rgba(100, 116, 139, 0.12);
-	--va-radius: 10px;
-	--va-radius-sm: 8px;
-	--va-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
-	--va-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-	--va-shadow-lg: 0 4px 10px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05);
+	--va-radius: var(--va-c-radius);
+	--va-radius-sm: var(--va-c-radius);
+	/* Panels sit flat on a 1px line; only floating surfaces carry a shadow. */
+	--va-shadow-sm: none;
+	--va-shadow: none;
+	--va-shadow-lg: var(--va-c-shadow-float);
 
 	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 	color: var(--va-text);
-	line-height: 1.5;
-	font-size: 14px;
+	line-height: 1.5385;
+	font-size: var(--va-c-fs-md);
 	padding: 24px 20px 60px;
 	max-width: 1400px;
+	/* Layouts below query this width, not the viewport: the public page sits
+	   in a narrower shell, and the admin menu can be folded. */
+	container: va-root / inline-size;
 
 	/* Vertical rhythm lives here, not on each child. Spacing used to come from
 	   `.va-row { margin-bottom }`, so a card rendered straight into the page
@@ -64,6 +71,12 @@
 
 /* ---- Page head -------------------------------------------------------- */
 
+/* Only a marker for where WordPress inserts notices; as a flex child it would
+   add a gap of its own. */
+.va-root > .wp-header-end {
+	display: none;
+}
+
 .va-page-head {
 	margin: 0;
 }
@@ -77,7 +90,7 @@
 	display: block;
 	width: 28px;
 	height: 28px;
-	border-radius: 6px;
+	border-radius: var(--va-c-radius);
 }
 .va-brand-name {
 	font-size: 15px;
@@ -98,58 +111,26 @@
 	padding-left: 12px;
 	border-left: 1px solid var(--va-border, #e2e8f0);
 }
-.va-site-switch select {
-	font-size: 13px;
-	min-height: 28px;
-	line-height: 1.4;
+.va-root .va-site-switch select {
+	height: var(--va-c-h-sm);
+	min-height: var(--va-c-h-sm);
+	padding-block: 6px;
 }
 .va-page-site code {
 	font-size: 12px;
 }
-/* WordPress paints primary buttons in the admin colour scheme. Inside the
-   dashboard they take the brand colour, so the page reads as one product. */
-.va-root .button-primary {
-	background: var(--va-accent);
-	border-color: var(--va-accent);
-	color: #fff;
-}
-.va-root .button-primary:hover,
-.va-root .button-primary:focus {
-	background: var(--va-accent-hover);
-	border-color: var(--va-accent-hover);
-	color: #fff;
-}
-.va-root .button-primary:focus {
-	box-shadow: 0 0 0 1px #fff, 0 0 0 3px var(--va-accent);
-}
-.va-root .button:not(.button-primary) {
-	color: var(--va-accent);
-	border-color: var(--va-accent);
-}
-.va-root .button:not(.button-primary):hover,
-.va-root .button:not(.button-primary):focus {
-	color: var(--va-accent-hover);
-	border-color: var(--va-accent-hover);
-	background: var(--va-accent-soft);
-}
-.va-stale-view {
-	border: 1px solid rgba(180, 83, 9, 0.22);
-	border-radius: var(--va-radius-sm);
-	background: rgba(251, 191, 36, 0.08);
-	color: #92400e;
-	padding: 10px 14px;
-	font-size: 13px;
-}
 .va-page-title {
-	margin: 0 0 4px;
-	font-size: 22px;
-	line-height: 1.2;
-	font-weight: 600;
+	margin: 0 0 8px;
+	padding: 0;
+	font-size: var(--va-c-fs-xl);
+	line-height: var(--va-c-lh-xl);
+	font-weight: 400;
 	color: var(--va-text);
-	letter-spacing: -0.01em;
+	letter-spacing: 0;
 }
 .va-page-sub {
-	font-size: 13px;
+	font-size: var(--va-c-fs-md);
+	line-height: var(--va-c-lh-md);
 	color: var(--va-sub);
 }
 
@@ -169,7 +150,7 @@
 	flex-wrap: wrap;
 	background: var(--va-track);
 	border: 1px solid var(--va-border);
-	border-radius: var(--va-radius-sm);
+	border-radius: var(--va-c-radius);
 	padding: 3px;
 	box-shadow: var(--va-shadow-sm);
 	gap: 0;
@@ -178,13 +159,13 @@
 .va-preset-btn {
 	display: inline-block;
 	padding: 6px 12px;
-	font-size: 12.5px;
-	color: var(--va-sub);
+	font-size: var(--va-c-font-size);
+	color: var(--va-c-text-3);
 	background: transparent;
 	border: 1px solid transparent;
-	border-radius: 6px;
+	border-radius: var(--va-c-radius);
 	text-decoration: none;
-	font-weight: 500;
+	font-weight: 400;
 	transition: background-color 0.1s ease, color 0.1s ease;
 	line-height: 1.4;
 }
@@ -201,19 +182,24 @@
 }
 .va-preset-btn:focus {
 	outline: none;
-	box-shadow: 0 0 0 2px var(--va-accent-soft);
+}
+/* A solid ring: the 12% tint it replaced was near invisible on the track. */
+.va-preset-btn:focus-visible {
+	outline: 2px solid var(--va-accent);
+	outline-offset: -2px;
 }
 
 .va-compare-toggle {
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
-	padding: 7px 12px;
-	font-size: 12.5px;
+	min-height: var(--va-c-h-sm);
+	padding: 6px 12px;
+	font-size: var(--va-c-font-size);
 	color: var(--va-sub);
 	background: var(--va-bg);
-	border: 1px solid var(--va-border);
-	border-radius: var(--va-radius-sm);
+	border: 1px solid var(--va-c-gray-600);
+	border-radius: var(--va-c-radius);
 	text-decoration: none;
 	box-shadow: var(--va-shadow-sm);
 	cursor: pointer;
@@ -222,11 +208,18 @@
 .va-compare-toggle:hover {
 	border-color: rgba(15, 23, 42, 0.14);
 }
+.va-compare-toggle.is-disabled,
+.va-compare-toggle.is-disabled:hover {
+	color: var(--va-muted);
+	border-color: var(--va-border);
+	box-shadow: none;
+	cursor: not-allowed;
+}
 .va-compare-check {
 	width: 14px;
 	height: 14px;
 	border: 1.5px solid var(--va-border);
-	border-radius: 4px;
+	border-radius: var(--va-c-radius);
 	display: inline-block;
 	position: relative;
 	flex-shrink: 0;
@@ -234,7 +227,7 @@
 .va-compare-toggle.is-on {
 	background: var(--va-accent-soft);
 	border-color: var(--va-accent);
-	color: var(--va-accent);
+	color: var(--va-accent-hover);
 }
 .va-compare-toggle.is-on .va-compare-check {
 	background: var(--va-accent);
@@ -275,7 +268,7 @@
 .va-custom-panel input[type="date"] {
 	padding: 6px 8px;
 	border: 1px solid var(--va-border);
-	border-radius: 6px;
+	border-radius: var(--va-c-radius);
 	font: inherit;
 }
 
@@ -290,9 +283,26 @@
 /* minmax(0, 1fr) so a wide card (the countries map) can shrink below its
    min-content width instead of pushing the row past the viewport. */
 .va-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Lists of different lengths keep their own height rather than stretching to
+   the tallest card; the hero cards below stay level. */
+.va-row-3:not(.va-hero) { align-items: start; }
 
 @media (max-width: 1024px) {
 	.va-row-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* The three hero cards are narrow enough to stay side by side on a tablet;
+   two plus an orphan on its own row read as a mistake. Phones stack them. */
+.va-hero.va-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Five cards: the three totals over time on page and bounce rate, on a
+   six-column grid so both rows share their outer edges. One row of five once
+   there is room for it. */
+.va-hero.va-hero-5 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.va-hero.va-hero-5 > .va-hero-card { grid-column: span 2; }
+.va-hero.va-hero-5 > .va-hero-card:nth-child(n+4) { grid-column: span 3; }
+@container va-root (width > 1250px) {
+	.va-hero.va-hero-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+	.va-hero.va-hero-5 > .va-hero-card,
+	.va-hero.va-hero-5 > .va-hero-card:nth-child(n+4) { grid-column: auto; }
 }
 
 @media (max-width: 640px) {
@@ -391,20 +401,75 @@
 	.va-section-handle { transition: none; }
 }
 
+/* ---- Wide screens ----------------------------------------------------- */
+
+/* Past 1400px one column of cards stretches charts and short lists into lines
+   too long to read, so the extra room goes to sections side by side instead.
+   Below the container query everything stays in one column. */
+@media (min-width: 1700px) {
+	/* 1600px, then growing with the viewport to 1900px at 2300px. */
+	.va-root { max-width: clamp(1600px, 100vw - 400px, 1900px); }
+}
+
+@container va-root (width > 1450px) {
+	/* A panel turns into a two-column grid only when both cards of its pair are
+	   on it. Everything else keeps spanning the full width; dense packing lets
+	   the second card of a pair rise beside the first past a full-width card. */
+	.va-tab-panel:not([hidden]):is(
+		[data-va-tab-panel="search"]:has(> .va-ai-sources):has(> .va-gsc),
+		[data-va-tab-panel="campaigns"]:has(> .va-events-card):has(> .va-clicks-card)
+	) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		grid-auto-flow: row dense;
+		align-items: start;
+	}
+	.va-tab-panel > * { grid-column: 1 / -1; }
+
+	/* Overview: inside the opening card, the summary sentence and the AI read
+	   beside this week's facts. */
+	.va-opening:has(> .va-highlights) {
+		display: grid;
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		column-gap: 32px;
+		align-items: start;
+	}
+	.va-opening:has(> .va-highlights) > * { grid-column: 1; }
+	.va-opening:has(> .va-highlights) > .va-highlights {
+		grid-column: 2;
+		grid-row: 1 / span 3;
+		padding-block-start: 0;
+		padding-inline-start: 24px;
+		border-block-start: 0;
+		border-inline-start: 1px solid var(--va-border-soft);
+	}
+
+	/* Search & AI: what the assistants sent, and the scan of what could stop
+	   them, beside what people searched. */
+	.va-tab-panel[data-va-tab-panel="search"]:has(> .va-gsc) > :is(.va-ai-sources, .va-ai-scan) { grid-column: 1; }
+	.va-tab-panel[data-va-tab-panel="search"]:has(> .va-ai-sources) > .va-gsc { grid-column: 2; grid-row: 1 / span 2; }
+
+	/* Campaigns: events beside the links and buttons people clicked. */
+	.va-tab-panel[data-va-tab-panel="campaigns"]:has(> .va-clicks-card) > .va-events-card { grid-column: 1; }
+	.va-tab-panel[data-va-tab-panel="campaigns"]:has(> .va-events-card) > .va-clicks-card { grid-column: 2; }
+
+	/* The sections in their default order: the chart and what changed on the
+	   left, where visitors came from down the right, then the three short
+	   cards in a row. A reader who has reordered them keeps the regular grid,
+	   which never leaves a hole whatever the order. */
+	.va-sections:has(> [data-va-section="chart"]:first-child + [data-va-section="drivers"] + [data-va-section="top-pages"] + [data-va-section="top-referrers"] + [data-va-section="countries"] + [data-va-section="devices"]:last-child) > :is([data-va-section="chart"], [data-va-section="drivers"]) { grid-column: 1 / span 2; }
+	.va-sections:has(> [data-va-section="chart"]:first-child + [data-va-section="drivers"] + [data-va-section="top-pages"] + [data-va-section="top-referrers"] + [data-va-section="countries"] + [data-va-section="devices"]:last-child) > [data-va-section="top-referrers"] { grid-column: 3; grid-row: 1 / span 2; }
+	.va-sections:has(> [data-va-section="chart"]:first-child + [data-va-section="drivers"] + [data-va-section="top-pages"] + [data-va-section="top-referrers"] + [data-va-section="countries"] + [data-va-section="devices"]:last-child) > [data-va-section="devices"] { grid-column: auto; }
+}
+
 /* ---- Card ------------------------------------------------------------- */
 
 .va-card {
 	background: var(--va-bg);
 	border: 1px solid var(--va-border);
 	border-radius: var(--va-radius);
-	padding: 20px 22px;
-	box-shadow: var(--va-shadow-sm);
-	transition: box-shadow 0.15s ease, border-color 0.15s ease;
+	padding: 24px clamp(16px, 3cqi, 32px);
 	min-height: 0;
-}
-.va-card:hover {
-	box-shadow: var(--va-shadow);
-	border-color: rgba(15, 23, 42, 0.12);
 }
 
 /* A period or filter change re-fetches and swaps the cards. Dim them while that
@@ -453,16 +518,27 @@
 	max-width: 900px;
 }
 @media (max-width: 640px) {
-	.va-drivers-cols { grid-template-columns: 1fr; }
+	/* minmax(0, …): a bare 1fr track won't shrink below its nowrap labels and
+	   pushed the page 150px wider than a phone. */
+	.va-drivers-cols { grid-template-columns: minmax(0, 1fr); }
 }
 .va-drivers-col-head {
-	font-size: 11px;
+	font-size: 12.5px;
 	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	color: var(--va-muted);
+	color: var(--va-sub);
 	margin: 0 0 8px;
 }
+.va-drivers-group:not(.is-expanded) .va-driver-row.is-extra { display: none; }
+/* Scoped past core's .wp-core-ui .button-link, which painted it admin blue. */
+.va-root .button-link.va-drivers-more {
+	margin: 10px 0 0;
+	color: var(--va-accent);
+	font-size: 13px;
+	text-decoration: none;
+	min-height: 32px;
+}
+.va-root .button-link.va-drivers-more:hover,
+.va-root .button-link.va-drivers-more:focus { color: var(--va-accent); text-decoration: underline; }
 .va-driver-list {
 	list-style: none;
 	margin: 0;
@@ -493,8 +569,10 @@
 	font-weight: 600;
 	white-space: nowrap;
 }
-.va-driver-up   { color: var(--va-up); }
-.va-driver-down { color: var(--va-down); }
+/* On the number only. The li carries the same class for the bar colour, and a
+   source label with no link inherited it, so source names printed green and red. */
+.va-driver-delta.va-driver-up   { color: var(--va-up); }
+.va-driver-delta.va-driver-down { color: var(--va-down); }
 .va-drivers-none,
 .va-drivers-mix {
 	color: var(--va-sub);
@@ -546,7 +624,6 @@
 
 /* ---- Technology card (tabbed) ----------------------------------------- */
 
-.va-tech-panel:focus { outline: none; }
 
 /* ---- Tabs ---------------------------------------------------------------- */
 
@@ -557,39 +634,44 @@
 .va-tabs {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 4px;
+	gap: 0;
 	border-bottom: 1px solid var(--va-border);
 }
+/* WPRA TabbedSidebar tab: 13px, a 3px underline on the current one, the tint
+   on hover and keyboard focus, gray-700 text until it is current. The
+   underline stays Vireo green. */
 .va-tab {
-	display: inline-block;
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--va-c-h-touch);
 	margin-bottom: -1px;
-	padding: 10px 14px;
-	font-size: 13.5px;
-	font-weight: 500;
+	padding: 0 16px;
+	font-size: var(--va-c-fs-md);
+	line-height: var(--va-c-lh-md);
+	font-weight: 400;
 	color: var(--va-sub);
 	text-decoration: none;
-	border-bottom: 2px solid transparent;
-	transition: color 0.1s ease, border-color 0.1s ease;
+	border-bottom: 3px solid transparent;
 }
-.va-tab:hover {
-	color: var(--va-text);
+@media (hover: hover) and (pointer: fine) {
+	.va-tab:hover {
+		color: var(--va-text);
+		background: var(--va-c-tint);
+	}
 }
 .va-tab:focus {
 	outline: none;
 	box-shadow: none;
 }
 .va-tab:focus-visible {
-	outline: 2px solid var(--va-accent-soft);
+	color: var(--va-text);
+	background: var(--va-c-tint);
+	outline: 2px solid var(--va-accent);
 	outline-offset: -2px;
-	border-radius: 6px 6px 0 0;
 }
 .va-tab.is-active {
-	color: var(--va-accent);
-	font-weight: 600;
+	color: var(--va-text);
 	border-bottom-color: var(--va-accent);
-}
-@media (prefers-reduced-motion: reduce) {
-	.va-tab { transition: none; }
 }
 .va-tab-panel {
 	display: flex;
@@ -622,25 +704,28 @@
 /* Card titles are real <h2>s now, so a screen reader can navigate the page by
    its cards. wp-admin styles bare h2s, hence the explicit reset. */
 .va-card-title {
-	font-size: 11px;
+	/* Sentence case at reading size. The 11px uppercase labels read as
+	   eyebrows and were the hardest text on the page to scan. */
+	font-size: var(--va-c-fs-lg);
 	font-weight: 600;
-	line-height: 1.4;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	color: var(--va-muted);
-	padding: 0 0 10px;
-	margin: 0 0 14px;
+	line-height: var(--va-c-lh-md);
+	text-transform: none;
+	letter-spacing: 0;
+	color: var(--va-text);
+	padding: 0 0 16px;
+	margin: 0 0 16px;
 	border-bottom: 1px solid var(--va-border-soft);
 }
 
 .va-card-head {
 	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
 	justify-content: space-between;
 	align-items: flex-start;
-	gap: 12px;
 	border-bottom: 1px solid var(--va-border-soft);
-	margin: 0 0 14px;
-	padding: 0 0 10px;
+	margin: 0 0 16px;
+	padding: 0 0 16px;
 }
 .va-card-head .va-card-title {
 	border: 0;
@@ -661,16 +746,25 @@
 }
 
 
-/* ---- Lede ------------------------------------------------------------- */
-.va-lede {
-	padding: 24px 26px;
+/* ---- Opening card: the lede, the AI read, the week ------------------- */
+/* One card with a hierarchy, where three boxes used to stack: the headline
+   first, then the narrative, then the week's facts. */
+.va-opening {
+	padding: 22px 26px 18px;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
 }
-.va-lede-range {
-	font-size: 12px;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	color: var(--va-muted);
-	margin-bottom: 10px;
+.va-opening > .va-drivers-narrative {
+	margin: 0;
+	max-width: 76ch;
+}
+.va-opening > .va-highlights {
+	padding-block-start: 14px;
+	border-block-start: 1px solid var(--va-border-soft);
+}
+.va-lede {
+	padding: 0;
 }
 .va-lede-head {
 	font-size: 27px;
@@ -679,6 +773,16 @@
 	letter-spacing: -0.02em;
 	color: var(--va-text);
 	margin: 0 0 7px;
+	text-wrap: balance;
+}
+/* A status note (nothing to compare yet) has no detail line and no comparison
+   caption; it stays below the page title in weight. */
+.va-lede-quiet .va-lede-head,
+.va-lede:not(:has(.va-lede-detail, .va-lede-range)) .va-lede-head {
+	font-size: 17px;
+	font-weight: 600;
+	letter-spacing: 0;
+	margin: 0;
 }
 .va-lede-detail {
 	font-size: 16px;
@@ -686,6 +790,158 @@
 	color: var(--va-sub);
 	max-width: 76ch;
 	margin: 0;
+}
+
+/* ---- What changed: channels and movers --------------------------------- */
+.va-channels {
+	list-style: none;
+	margin: 0 0 18px;
+	padding: 0;
+	border-block-start: 1px solid var(--va-border-soft);
+}
+.va-channel { border-block-end: 1px solid var(--va-border-soft); }
+.va-channel-row {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 9px 0;
+	font-size: 13.5px;
+	cursor: pointer;
+}
+.va-channel-row-plain { cursor: default; padding-inline-start: 18px; }
+.va-channel-details > summary { list-style: none; }
+.va-channel-details > summary::-webkit-details-marker { display: none; }
+.va-channel-details > summary::before {
+	content: "";
+	display: inline-block;
+	inline-size: 0;
+	block-size: 0;
+	margin-inline-end: 8px;
+	border-block: 4px solid transparent;
+	border-inline-start: 5px solid var(--va-muted);
+	vertical-align: middle;
+}
+.va-channel-details[open] > summary::before { transform: rotate(90deg); }
+.va-channel-details > summary:focus-visible {
+	outline: 2px solid var(--va-accent);
+	outline-offset: 2px;
+	border-radius: var(--va-c-radius);
+}
+.va-channel-label { flex: 1 1 auto; min-inline-size: 0; font-weight: 600; color: var(--va-text); text-align: start; }
+.va-channel-nums,
+.va-mover-nums {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 8px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.va-before-after { color: var(--va-sub); font-size: 13px; }
+.va-ba-arrow { margin-inline: 5px; color: var(--va-muted); }
+.va-ba-after { color: var(--va-text); font-weight: 600; }
+.va-change {
+	font-size: 11px;
+	font-weight: 600;
+	padding: 1px 6px;
+	border-radius: 999px;
+	min-inline-size: 3.2em;
+	text-align: center;
+}
+.va-change-up { color: var(--va-up); background: var(--va-up-bg); }
+.va-change-down { color: var(--va-down); background: var(--va-down-bg); }
+.va-change-flat { color: var(--va-neutral); background: var(--va-neutral-bg); }
+.va-change-new { color: var(--va-accent); background: var(--va-accent-soft); }
+.va-channel-hosts {
+	list-style: none;
+	margin: 0 0 8px;
+	padding: 0 0 0 18px;
+}
+.va-channel-hosts li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 5px 0;
+	font-size: 13px;
+}
+.va-channel-host { flex: 1 1 auto; min-inline-size: 0; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
+.va-movers-group { margin-block-start: 16px; }
+.va-movers-head {
+	margin: 0 0 6px;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--va-muted);
+}
+.va-movers { list-style: none; margin: 0; padding: 0; }
+.va-mover {
+	display: grid;
+	grid-template-columns: minmax(0, 1.4fr) minmax(80px, 1fr) auto;
+	align-items: center;
+	gap: 12px;
+	padding: 6px 0;
+	font-size: 13px;
+}
+.va-mover-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	min-inline-size: 0;
+	overflow: clip;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.va-mover-label a { color: var(--va-text); text-decoration: none; }
+.va-mover-icon { display: inline-flex; color: var(--va-sub); flex: none; }
+.va-mover-icon .va-ref-icon { inline-size: 14px; block-size: 14px; }
+/* A diverging bar on one scale per section: losses grow leftward from the
+   centre, gains rightward, so +433 beside -795 reads as about half. */
+.va-mover-bar {
+	position: relative;
+	block-size: 6px;
+	border-radius: 999px;
+	background: var(--va-bg-soft);
+}
+.va-mover-bar::before {
+	content: "";
+	position: absolute;
+	inset-block: -3px;
+	inset-inline-start: 50%;
+	inline-size: 1px;
+	background: var(--va-border);
+}
+.va-mover-fill {
+	position: absolute;
+	inset-block: 0;
+	inline-size: calc(var(--va-w, 0%) / 2);
+	border-radius: 999px;
+}
+.va-mover.is-up .va-mover-fill { inset-inline-start: 50%; background: var(--va-up); opacity: 0.75; }
+.va-mover.is-down .va-mover-fill { inset-inline-end: 50%; background: var(--va-down); opacity: 0.65; }
+.va-new-pages {
+	list-style: none;
+	margin: 6px 0 0;
+	padding: 0;
+	font-size: 13px;
+	color: var(--va-sub);
+}
+.va-new-pages li::before { content: "+"; margin-inline-end: 6px; color: var(--va-accent); font-weight: 700; }
+.va-folded {
+	margin: 6px 0 0;
+	font-size: 12.5px;
+	color: var(--va-muted);
+}
+.va-folded a { color: var(--va-accent); margin-inline-start: 4px; }
+.va-drivers-none {
+	margin: 4px 0;
+	font-size: 13px;
+	color: var(--va-sub);
+}
+@media (max-width: 640px) {
+	.va-mover { grid-template-columns: minmax(0, 1fr) auto; }
+	.va-mover-bar { display: none; }
+	.va-channel-row { flex-wrap: wrap; }
 }
 
 /* ---- Driver rows ------------------------------------------------------ */
@@ -696,7 +952,7 @@
 	   the element measures 0x0. */
 	display: block;
 	height: 6px;
-	border-radius: 3px;
+	border-radius: var(--va-c-radius);
 	background: var(--va-track);
 	margin-top: 6px;
 	overflow: hidden;
@@ -704,7 +960,7 @@
 .va-driver-fill {
 	display: block;
 	height: 100%;
-	border-radius: 3px;
+	border-radius: var(--va-c-radius);
 }
 .va-driver-row.has-bar {
 	display: block;
@@ -724,15 +980,16 @@
 
 /* A quiet aside, not an alert: it explains the numbers, it isn't a warning. */
 .va-bot-explainer {
+	/* One line: the count, the disclosure, and Got it at the far end. */
 	display: flex;
-	flex-direction: column;
-	align-items: stretch;
-	gap: 8px;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 6px 14px;
 	margin: 0 0 16px;
 	padding: 12px 14px;
 	background: var(--va-bg-soft);
 	border: 1px solid var(--va-border-soft);
-	border-radius: 8px;
+	border-radius: var(--va-c-radius);
 }
 .va-bot-explainer-text {
 	margin: 0;
@@ -762,8 +1019,32 @@
 	margin: 0;
 	font-size: 13.5px;
 	line-height: 1.5;
-	color: var(--va-fg);
+	color: var(--va-text);
+	cursor: pointer;
 }
+.va-bot-explainer-headline:focus-visible {
+	outline: 2px solid var(--va-accent);
+	outline-offset: 2px;
+	border-radius: var(--va-c-radius);
+}
+/* The open panel: chips with room, then three short points, never a wall. */
+.va-bot-explainer-body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin-block-start: 12px;
+}
+.va-bot-explainer-points { max-inline-size: 70ch; }
+.va-bot-explainer-points {
+	margin: 0;
+	padding-inline-start: 18px;
+	list-style: disc;
+	font-size: 13px;
+	line-height: 1.55;
+	color: var(--va-sub);
+}
+.va-bot-explainer-points li { margin: 0 0 4px; }
+.va-bot-explainer-points li:last-child { margin: 0; }
 .va-bot-explainer-breakdown {
 	display: flex;
 	flex-wrap: wrap;
@@ -789,11 +1070,29 @@
 .va-bot-hits {
 	font-variant-numeric: tabular-nums;
 	font-weight: 600;
-	color: var(--va-fg);
+	color: var(--va-text);
 }
 .va-bot-explainer .va-bot-explainer-dismiss {
-	align-self: flex-start;
-	margin-top: 2px;
+	align-self: baseline;
+	margin-left: auto;
+}
+.va-bot-explainer-more {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+}
+.va-bot-explainer-more > summary {
+	cursor: pointer;
+}
+.va-bot-explainer-more > summary:focus-visible {
+	outline: 2px solid var(--va-accent);
+	outline-offset: 2px;
+	border-radius: var(--va-c-radius);
+}
+.va-bot-explainer-more[open] {
+	flex-basis: 100%;
+	order: 3;
+	display: block;
+	gap: 8px;
 }
 
 
@@ -809,7 +1108,7 @@
 	padding: 12px 14px;
 	background: var(--va-bg-soft);
 	border: 1px solid var(--va-border-soft);
-	border-radius: 8px;
+	border-radius: var(--va-c-radius);
 }
 .va-review-prompt-text {
 	flex: 1 1 320px;
@@ -834,7 +1133,7 @@
 	min-height: 0;
 	font-size: 12.5px;
 	color: var(--va-sub);
-	border-radius: 4px;
+	border-radius: var(--va-c-radius);
 	cursor: pointer;
 }
 .va-review-prompt-actions .va-review-prompt-quiet:hover {
@@ -844,6 +1143,55 @@
 .va-review-prompt-actions .va-review-prompt-quiet:focus-visible {
 	outline: 2px solid var(--va-accent);
 	outline-offset: 1px;
+}
+
+/* ---- First-week summary ----------------------------------------------- */
+
+.va-first-week {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 10px 16px;
+	margin: 0 0 16px;
+	padding: 12px 14px;
+	background: var(--va-bg-soft);
+	border: 1px solid var(--va-border-soft);
+	border-radius: var(--va-c-radius);
+}
+.va-first-week-body {
+	flex: 1 1 320px;
+	min-width: 0;
+}
+.va-first-week-title {
+	margin: 0 0 6px;
+	padding: 0;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.4;
+	color: var(--va-text);
+}
+.va-first-week-list {
+	margin: 0;
+	padding: 0 0 0 18px;
+	list-style: disc;
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--va-sub);
+}
+.va-first-week-list li {
+	margin: 0 0 4px;
+	overflow-wrap: anywhere;
+}
+.va-first-week-list li:last-child {
+	margin-bottom: 0;
+}
+.va-first-week-list a {
+	margin-left: 4px;
+	color: var(--va-accent);
+	text-decoration: underline;
+}
+.va-first-week-actions {
+	margin: 0;
 }
 
 /* ---- Hero stats ------------------------------------------------------- */
@@ -871,11 +1219,38 @@
 	font-variant-numeric: tabular-nums;
 	font-feature-settings: "tnum";
 }
+/* An empty figure is a placeholder, not a number: the accent made the dash
+   read as a result of zero. */
+.va-hero-num-empty { color: var(--va-muted); }
 .va-hero-chip { margin-left: 0; }
 .va-hero-sub {
 	font-size: 12.5px;
 	color: var(--va-sub);
 	margin-top: 6px;
+}
+/* The figure being compared with, and when: a chip's percentage alone hides
+   whether "up 40%" is 10 views or 10,000. */
+.va-hero-prior {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 0 6px;
+	margin-block-start: 2px;
+	font-size: 12.5px;
+	color: var(--va-muted);
+	font-variant-numeric: tabular-nums;
+}
+.va-hero-prior-num {
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--va-sub);
+}
+.va-hero.is-unavailable .va-hero-num { color: var(--va-muted); }
+/* Where last year's numbers came from, under the row. */
+.va-hero-note {
+	margin: -8px 0 0;
+	font-size: 12.5px;
+	color: var(--va-sub);
 }
 
 .va-hero-card-spark { position: relative; }
@@ -901,6 +1276,21 @@
 	fill: var(--va-accent-soft);
 	stroke: none;
 }
+.va-hero-spark .va-spark-avg {
+	stroke: var(--va-muted);
+	stroke-width: 1;
+	stroke-dasharray: 3 3;
+}
+/* The segment into today: dashed, with a lighter fill, as the day is not over. */
+.va-hero-spark .va-spark-line-partial {
+	stroke-dasharray: 3 3;
+	opacity: 0.8;
+}
+.va-hero-spark .va-spark-area-partial {
+	fill: color-mix(in oklch, var(--va-accent-soft) 45%, transparent);
+}
+/* One day, or no data: nothing to draw, so no empty band either. */
+.va-hero-spark:empty { display: none; }
 
 /* ---- Chart ------------------------------------------------------------ */
 
@@ -940,6 +1330,14 @@
 .va-chart-bar.is-hover {
 	opacity: 1;
 }
+/* Today, still being written: lighter than the finished days. */
+.va-chart-bar-pv.is-partial { opacity: 0.35; }
+.va-chart-bar-vis.is-partial { opacity: 0.45; }
+/* A prior-period value above the top of the scale. */
+.va-chart-prev-clip {
+	fill: var(--va-neutral);
+	opacity: 0.8;
+}
 /* A pin over each day that has a note. */
 .va-chart-note-line {
 	stroke: var(--va-sub);
@@ -955,6 +1353,17 @@
 }
 .va-chart-note-dot:hover {
 	fill: var(--va-text);
+}
+/* Automatic pins: smaller and lighter, so the notes someone wrote stand out. */
+.va-chart-note.is-auto .va-chart-note-line {
+	opacity: 0.25;
+}
+.va-chart-note-dot.is-auto {
+	stroke: var(--va-sub);
+	stroke-width: 1.5;
+}
+.va-chart-note-dot.is-auto:hover {
+	fill: var(--va-sub);
 }
 .va-chart-bar-pv.is-hover { opacity: 0.92; }
 
@@ -977,7 +1386,7 @@
 	background: var(--va-text);
 	color: #fff;
 	padding: 7px 10px;
-	border-radius: 6px;
+	border-radius: var(--va-c-radius);
 	font-size: 12px;
 	line-height: 1.35;
 	pointer-events: none;
@@ -1013,8 +1422,10 @@
 	margin-right: 6px;
 	vertical-align: baseline;
 }
-.va-chart-tooltip-row .va-dot.pv  { background: var(--va-accent); }
-.va-chart-tooltip-row .va-dot.uv  { background: #a5b4fc; }
+/* Same identities as the bars and legend: pale for pageviews, the brand green
+   for visitors (lifted a step so it shows on the dark tooltip). */
+.va-chart-tooltip-row .va-dot.pv  { background: #9fd0bf; }
+.va-chart-tooltip-row .va-dot.uv  { background: var(--va-accent-2); }
 .va-chart-tooltip-row .va-dot.prv { background: var(--va-neutral); opacity: 0.6; }
 
 .va-chart-legend {
@@ -1107,6 +1518,7 @@
 .va-board-label {
 	display: flex;
 	flex-direction: column;
+	flex: 1 1 0;
 	min-width: 0;
 	gap: 1px;
 }
@@ -1115,9 +1527,14 @@
 	color: var(--va-text);
 	font-weight: 500;
 	max-width: 100%;
+	/* Two lines before the ellipsis: similar titles differ at the end, and a
+	   hover tooltip was the only way to read them on a phone. */
 	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	overflow-wrap: anywhere;
 }
 .va-board-label-main a {
 	color: var(--va-text);
@@ -1146,6 +1563,18 @@
 .va-board-comments svg {
 	flex: 0 0 auto;
 }
+.va-board-time {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	font-size: 12px;
+	color: var(--va-muted);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.va-board-time svg {
+	flex: 0 0 auto;
+}
 .va-board-count {
 	font-size: 13px;
 	font-weight: 600;
@@ -1154,12 +1583,12 @@
 	font-feature-settings: "tnum";
 }
 .va-board-icon-path {
+	display: none;
 	width: 22px; height: 22px;
-	border-radius: 5px;
+	border-radius: var(--va-c-radius);
 	background: var(--va-bg-soft);
 	border: 1px solid var(--va-border-soft);
 	color: var(--va-muted);
-	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	font-size: 13px;
@@ -1169,7 +1598,7 @@
 .va-favicon {
 	width: 16px;
 	height: 16px;
-	border-radius: 3px;
+	border-radius: var(--va-c-radius);
 	flex-shrink: 0;
 	display: inline-block;
 }
@@ -1227,12 +1656,14 @@
 .va-chip {
 	display: inline-flex;
 	align-items: center;
+	justify-content: center;
 	gap: 3px;
-	padding: 2px 6px;
-	border-radius: 999px;
-	font-size: 11px;
-	font-weight: 600;
-	line-height: 1.35;
+	min-width: 18px;
+	padding: 1px 5px;
+	border-radius: var(--va-c-radius-pill);
+	font-size: var(--va-c-fs-xs);
+	font-weight: 400;
+	line-height: var(--va-c-lh-xs);
 	font-variant-numeric: tabular-nums;
 }
 .va-chip-up {
@@ -1251,7 +1682,12 @@
 	color: var(--va-accent);
 	background: var(--va-accent-soft);
 }
-.va-arrow { display: inline-block; vertical-align: -1px; }
+.va-arrow {
+	display: inline-block;
+	font-size: 10px;
+	line-height: 1;
+	font-weight: 700;
+}
 
 /* ---- Device bars ---------------------------------------------------- */
 
@@ -1279,6 +1715,14 @@
 	gap: 5px;
 	min-width: 0;
 }
+.va-bar-sub {
+	font-size: 11.5px;
+	color: var(--va-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
 .va-bar-label {
 	font-size: 13px;
 	color: var(--va-text);
@@ -1300,7 +1744,7 @@
 .va-bar-fill {
 	display: block;
 	height: 100%;
-	background: linear-gradient(90deg, var(--va-accent), var(--va-accent-2));
+	background: var(--va-accent);
 	border-radius: inherit;
 }
 .va-bar-value {
@@ -1308,6 +1752,46 @@
 	color: var(--va-sub);
 	font-variant-numeric: tabular-nums;
 	text-align: right;
+}
+
+/* One quiet line above a list: what the list leaves out, and why. */
+.va-board-note {
+	margin: 0 0 8px;
+	font-size: 12.5px;
+	color: var(--va-sub);
+}
+
+/* A referrer whose visits show no engagement, and the one action on it:
+   a second line under the name, so the name keeps its room. */
+.va-board-label-flag {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-block-start: 3px;
+}
+.va-ref-suspect {
+	font-size: 11px;
+	font-weight: 600;
+	padding: 1px 6px;
+	border-radius: 999px;
+	color: oklch(45% 0.12 60);
+	background: oklch(96% 0.04 85);
+	white-space: nowrap;
+}
+.va-root .button-link.va-ref-block {
+	font-size: 11.5px;
+	color: var(--va-accent);
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.va-root .button-link.va-ref-block:focus-visible {
+	outline: 2px solid var(--va-accent);
+	outline-offset: 1px;
+}
+.va-root .button-link.va-ref-block:active { opacity: 0.7; }
+@media (hover: hover) and (pointer: fine) {
+	.va-root .button-link.va-ref-block:hover { text-decoration: underline; }
 }
 
 /* ---- Empty states --------------------------------------------------- */
@@ -1330,6 +1814,7 @@
 	font-weight: 600;
 	color: var(--va-text);
 	margin: 0 0 4px;
+	text-wrap: balance;
 }
 .va-empty-sub {
 	font-size: 12.5px;
@@ -1339,6 +1824,7 @@
 	line-height: 1.45;
 }
 .va-empty-inline .va-empty-sub { margin: 0; }
+.va-empty-sub.va-source-note { max-width: none; margin: 12px 0 0; text-align: left; }
 
 /* ---- Responsive ------------------------------------------------------ */
 
@@ -1346,11 +1832,196 @@
 	.va-root {
 		padding: 16px 12px 48px;
 	}
+	/* The toolbar bleeds to the page edge; at this padding that is 12px. */
+	.va-root .va-toolbar {
+		margin-inline: -12px;
+		padding-inline: 12px;
+	}
 	.va-hero-num { font-size: 34px; }
 	.va-card { padding: 16px; }
 	.va-chart-card { padding: 16px 12px 22px; }
 	.va-chart-host .va-chart-svg { height: 220px; }
 	.va-chart-host { min-height: 220px; }
+}
+@media (max-width: 640px) {
+	/* Report tables scroll inside their card on a phone rather than pushing the
+	   page sideways. A display:block table is its own scroll box while its rows
+	   still lay out as a table, so the Search Console, 404 and add-on tables are
+	   covered without each template opting in. */
+	.va-root .va-table {
+		display: block;
+		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+	}
+	.va-root .va-table-scroll > .va-table {
+		display: table;
+	}
+	/* The Fix column is what the table is for, so the path and the linking
+	   page wrap on a phone to leave it in view. */
+	.va-root .va-table-fix th,
+	.va-root .va-table-fix td {
+		padding: 8px 6px;
+	}
+	.va-root .va-table-fix span[title] {
+		max-width: 110px;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.va-root .va-table-fix td a {
+		overflow-wrap: anywhere;
+	}
+	.va-root .va-redirect input[type="text"] {
+		min-width: 0;
+		width: 100%;
+	}
+	.va-root .va-redirect .va-muted {
+		flex-basis: 100%;
+	}
+}
+@media (max-width: 640px) {
+	/* 44px touch targets for every segmented control on a phone. */
+	.va-root .va-preset-btn,
+	.va-root .va-chart-metric-btn,
+	.va-root .va-chart-mode-btn,
+	.va-root .va-psi-strategy-btn,
+	.va-root .va-tab {
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+	}
+	/* Everything else a thumb presses on the dashboard, at 44px. */
+	.va-root .va-filter-chip select,
+	.va-root .va-compare-toggle,
+	.va-root .va-yir-link,
+	.va-root .va-back-link,
+	.va-root .button-link.va-drivers-more,
+	.va-root .va-bot-explainer .button-link.va-bot-explainer-dismiss,
+	.va-root .va-card-action {
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+	}
+	/* Padding, not flex: a flex summary loses its disclosure triangle. */
+	.va-root .va-bot-explainer-more > summary { padding: 12px 0; }
+	/* Reordering is a pointer-and-keyboard job; the handle took a row of
+	   space on a phone and was too small to drag anyway. */
+	.va-root .va-section-handle { display: none; }
+	/* One row of report tabs that scrolls, rather than Issues & campaigns
+	   dropping to a line of its own under the active underline. */
+	.va-tabs {
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.va-root .va-tab {
+		flex: 0 0 auto;
+		white-space: nowrap;
+	}
+	/* Title on its own row, controls full width beneath it. Side by side, the
+	   chart and technology headers ran past the card in longer languages and
+	   squeezed "Daily traffic" onto two lines. */
+	.va-root .va-card .va-card-head {
+		flex-direction: column;
+		align-items: stretch;
+	}
+	/* Except where the right side is column headings for the rows below:
+	   stacked, Count and Unique no longer sat over their numbers. */
+	.va-root .va-card .va-card-head:has(.va-event-head-meta) {
+		flex-direction: row;
+		align-items: flex-end;
+	}
+	/* The event screen forced three hero columns even at 390px. */
+	.va-wrap .va-event-detail .va-hero { grid-template-columns: minmax(0, 1fr); }
+	/* Three hero cards stacked to 600px on a phone before the chart came into
+	   view. Each becomes one compact band: the figure beside its sparkline,
+	   the title above and the note below, so all three fit in one screen. */
+	.va-root .va-hero.va-row-3 {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 8px;
+	}
+	.va-root .va-hero.va-hero-5 > .va-hero-card,
+	.va-root .va-hero.va-hero-5 > .va-hero-card:nth-child(n+4) { grid-column: auto; }
+	.va-root .va-hero-card {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 112px;
+		grid-template-areas:
+			"title title"
+			"body  spark"
+			"sub   spark";
+		align-items: center;
+		column-gap: 12px;
+		padding: 12px 14px;
+	}
+	.va-root .va-hero-card .va-card-title {
+		grid-area: title;
+		margin-bottom: 4px;
+		padding-bottom: 0;
+		border-bottom: 0;
+	}
+	.va-root .va-hero-body { grid-area: body; margin: 0; }
+	.va-root .va-hero-num { font-size: 30px; }
+	.va-root .va-hero-spark {
+		grid-area: spark;
+		margin: 0;
+		height: 36px;
+		min-height: 36px;
+		align-self: center;
+	}
+	.va-root .va-hero-sub { grid-area: sub; margin-top: 2px; }
+	/* Filter chips wrapped into two ragged rows of unequal width. One chip per
+	   row, each the full width, with the select taking the rest of the row. */
+	.va-root .va-filter-bar {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 8px;
+	}
+	.va-root .va-filter-label { margin-bottom: -2px; }
+	.va-root .va-filter-chip {
+		display: flex;
+		width: 100%;
+		min-height: 44px;
+		padding: 0 10px 0 14px;
+		border-radius: var(--va-c-radius);
+	}
+	.va-root .va-filter-chip-label { flex: 0 0 auto; }
+	.va-root .va-filter-chip select {
+		flex: 1 1 auto;
+		min-width: 0;
+		width: 100%;
+	}
+	.va-root .va-filter-active { margin-left: 0; }
+	.va-root .va-views { margin-inline-start: 0; width: 100%; }
+	.va-root .va-views-pick { flex: 1 1 auto; }
+	.va-root .va-views-form input[type="text"] { width: 100%; }
+	.va-root .va-compare-mode { width: 100%; }
+	.va-root .va-compare-mode select { width: 100%; }
+	.va-chart-head-right {
+		display: flex;
+		width: 100%;
+		gap: 10px;
+	}
+	.va-chart-metric,
+	.va-chart-mode {
+		display: flex;
+		width: 100%;
+	}
+	.va-root .va-chart-metric-btn,
+	.va-root .va-chart-mode-btn {
+		flex: 1 1 0;
+		min-width: 0;
+		white-space: normal;
+		text-align: center;
+	}
+}
+.va-range-select { display: none; }
+@media (max-width: 640px) {
+	.va-range-select { display: block; flex: 1 1 auto; }
+	.va-range-select select {
+		width: 100%;
+		max-width: none;
+	}
+	.va-controls .va-preset-bar { display: none; }
 }
 @media (max-width: 480px) {
 	.va-preset-bar { width: 100%; }
@@ -1361,32 +2032,41 @@
 
 /* ---- Pro tables (UTM / search / outbound / 404) ---------------------- */
 
+/* WPRA Table: 13px/20px cells, semibold header with a soft inset rule, 1px
+   gray-200 between rows, and the tint on hover. The card already pads the
+   table's outer edges, so the first and last cell sit flush with it. */
 .va-table {
 	width: 100%;
 	border-collapse: collapse;
-	font-size: 13px;
-	color: var(--va-sub);
+	font-size: var(--va-c-fs-md);
+	line-height: var(--va-c-lh-md);
+	color: var(--va-text);
 }
 .va-table th,
 .va-table td {
-	padding: 8px 10px;
+	padding: var(--va-c-pad-cell);
 	text-align: left;
 	vertical-align: middle;
-	border-bottom: 1px solid var(--va-border-soft);
-}
-.va-table thead th {
-	font-size: 11px;
-	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	color: var(--va-muted);
 	border-bottom: 1px solid var(--va-border);
+}
+.va-table :is(th, td):first-child { padding-inline-start: 0; }
+.va-table :is(th, td):last-child { padding-inline-end: 0; }
+.va-table thead th {
+	font-size: var(--va-c-fs-md);
+	font-weight: 600;
+	text-transform: none;
+	letter-spacing: 0;
+	color: var(--va-text);
+	border-bottom: 0;
+	box-shadow: inset 0 -1px 1px rgba(0, 0, 0, 0.1);
 }
 .va-table tbody tr:last-child td {
 	border-bottom: 0;
 }
-.va-table tbody tr:hover {
-	background: var(--va-bg-hover);
+@media (hover: hover) and (pointer: fine) {
+	.va-table tbody tr:hover {
+		background: var(--va-bg-hover);
+	}
 }
 .va-table .va-num {
 	text-align: right;
@@ -1404,20 +2084,40 @@
 	white-space: nowrap;
 	vertical-align: bottom;
 }
+/* Most-clicked links and buttons. The label takes the first line and where it
+   points the second; on a phone the page moves under them instead of into a
+   third column that would have to scroll. */
+.va-root .va-clicks-card .va-table-scroll > .va-table { min-width: 0; table-layout: fixed; }
+.va-clicks-card th.va-clicks-page,
+.va-clicks-card td.va-clicks-page { width: 32%; }
+.va-clicks-card th.va-num { width: 110px; }
+.va-clicks-card .va-clicks-what,
+.va-clicks-card .va-clicks-page { overflow: hidden; }
+.va-clicks-card .va-table .va-clicks-name,
+.va-clicks-card .va-clicks-sub,
+.va-clicks-card .va-clicks-page-inline { display: block; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.va-clicks-card .va-clicks-page code { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.va-clicks-card .va-clicks-page-inline { display: none; }
+@media (max-width: 640px) {
+	.va-clicks-card .va-clicks-page { display: none; }
+	.va-clicks-card .va-clicks-page-inline { display: block; }
+	.va-clicks-card th.va-num { width: 92px; }
+}
 .va-badge {
 	display: inline-block;
-	font-size: 10px;
-	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-	padding: 1px 6px;
-	border-radius: 4px;
+	font-size: var(--va-c-fs-xs);
+	font-weight: 400;
+	line-height: var(--va-c-lh-xs);
+	padding: 1px 5px;
+	border-radius: var(--va-c-radius-pill);
 	margin-left: 6px;
 	vertical-align: middle;
+	background: var(--va-track);
+	color: var(--va-c-text-2);
 }
 .va-badge-warn {
-	background: rgba(234, 88, 12, 0.12);
-	color: #c2410c;
+	background: var(--va-c-tint-warn);
+	color: var(--va-c-text-3);
 }
 .va-outbound-host td {
 	font-weight: 500;
@@ -1450,7 +2150,7 @@
 	width: 28px;
 	min-width: 28px;
 	height: 22px;
-	border-radius: 5px;
+	border-radius: var(--va-c-radius);
 	background: var(--va-bg-soft);
 	border: 1px solid var(--va-border-soft);
 	color: var(--va-sub);
@@ -1578,7 +2278,7 @@
 	background: var(--va-accent-soft);
 	color: var(--va-accent);
 	padding: 2px 6px;
-	border-radius: 4px;
+	border-radius: var(--va-c-radius);
 }
 .va-event-clear {
 	font-size: 12px;
@@ -1590,7 +2290,6 @@
 .va-event-head-meta {
 	display: flex;
 	gap: 48px;
-	padding-right: 8px;
 }
 .va-event-col-head {
 	font-size: 11px;
@@ -1613,7 +2312,7 @@
 	font-size: 12.5px;
 	background: var(--va-bg-soft);
 	padding: 1px 6px;
-	border-radius: 4px;
+	border-radius: var(--va-c-radius);
 }
 .va-event-row .va-board-label-main a {
 	text-decoration: none;
@@ -1638,126 +2337,29 @@
 	color: var(--va-sub);
 }
 
-/* ---- World map / Countries toggle ---------------------------------- */
-
-.va-countries-card .va-card-head {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	gap: 12px;
-	margin-bottom: 10px;
+/* ---- Technology: three columns, one card ------------------------------- */
+.va-tech-cols {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 20px 32px;
 }
-
-.va-view-toggle {
-	display: inline-flex;
-	background: var(--va-track);
-	border: 1px solid var(--va-border);
-	border-radius: var(--va-radius-sm);
-	padding: 2px;
-}
-.va-view-btn {
-	background: transparent;
-	border: 0;
-	padding: 4px 10px;
-	font-size: 11.5px;
-	color: var(--va-sub);
-	font-weight: 500;
-	border-radius: 5px;
-	cursor: pointer;
-	line-height: 1.4;
-}
-.va-view-btn:hover {
-	background: rgba(255, 255, 255, 0.6);
-	color: var(--va-text);
-}
-.va-view-btn.is-active {
-	background: #ffffff;
-	color: var(--va-accent);
-	font-weight: 600;
-	box-shadow: var(--va-shadow-sm);
-}
-
-.va-world-map {
-	position: relative;
-	width: 100%;
-	/* The SVG is 2:1. A fixed min-height left a blank band under it in a
-	   narrow column; reserving the ratio keeps the box the map's size. */
-	box-sizing: border-box;
-	aspect-ratio: 2 / 1;
-	background: var(--va-bg-soft);
-	border-radius: var(--va-radius-sm);
-	overflow: hidden;
-	padding: 8px;
-}
-.va-world-map[hidden] { display: none; }
-.va-world-map-svg {
-	display: block;
-	width: 100%;
-	height: auto;
-	max-height: 340px;
-}
-.va-country {
-	transition: fill 0.15s ease, opacity 0.15s ease;
-}
-.va-country.is-active {
-	cursor: default;
-}
-.va-country.is-active:hover {
-	opacity: 0.85;
-	stroke: var(--va-accent);
-	stroke-width: 1;
-}
-
-.va-world-tip {
-	position: absolute;
-	pointer-events: none;
-	background: #0f172a;
-	color: #f8fafc;
-	padding: 8px 10px;
-	border-radius: 6px;
+.va-tech-col { min-inline-size: 0; }
+.va-tech-head {
+	margin: 0 0 10px;
 	font-size: 12px;
-	min-width: 160px;
-	box-shadow: var(--va-shadow-lg);
-	z-index: 5;
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-}
-.va-world-tip[hidden] { display: none; }
-.va-world-tip-head {
-	display: flex;
-	align-items: center;
-	gap: 6px;
 	font-weight: 600;
-	margin-bottom: 2px;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--va-muted);
 }
-.va-world-tip-flag {
-	width: 18px;
-	height: 13px;
-	background-size: cover;
-	border-radius: 2px;
-	flex-shrink: 0;
+.va-tech-bars { gap: 8px; }
+.va-tech-bars .va-bar-row { grid-template-columns: 20px minmax(0, 1fr) 44px auto; gap: 8px; }
+.va-tech-bars .va-bar-icon .va-tech-icon { inline-size: 15px; block-size: 15px; }
+.va-tech-more {
+	margin: 8px 0 0;
+	font-size: 12px;
+	color: var(--va-muted);
 }
-.va-world-tip-name { flex: 1; }
-.va-world-tip-rank {
-	font-size: 11px;
-	color: #94a3b8;
-	font-weight: 500;
-}
-.va-world-tip-row {
-	display: flex;
-	justify-content: space-between;
-	color: #cbd5e1;
-	font-size: 11.5px;
-	font-variant-numeric: tabular-nums;
-}
-.va-world-tip-row b {
-	color: #f8fafc;
-	font-weight: 600;
-}
-
-.va-countries-table[hidden] { display: none; }
-.va-world-map:not([hidden]) + .va-countries-table { margin-top: 6px; }
 
 /* ---- Post detail --------------------------------------------------- */
 
@@ -1787,6 +2389,26 @@
 	font-weight: 600;
 	margin-right: 4px;
 }
+
+/* ---- Search Console clicks beside counted visits ---------------------- */
+
+.va-post-gap .va-post-gap-nums { margin-top: 0; padding-top: 0; border-top: 0; }
+.va-post-gap-diff { font-weight: 500; color: var(--va-text); }
+.va-post-gap-why { margin-top: 12px; font-size: 13px; color: var(--va-sub); }
+.va-post-gap-why > summary {
+	cursor: pointer;
+	font-size: 12.5px;
+	font-weight: 500;
+	color: var(--va-accent);
+}
+.va-post-gap-why > summary:focus-visible {
+	outline: 2px solid var(--va-accent);
+	outline-offset: 2px;
+	border-radius: var(--va-c-radius);
+}
+.va-post-gap-why p { margin: 8px 0 0; }
+.va-post-gap-why ul { margin: 8px 0 0 18px; list-style: disc; }
+.va-post-gap-why li { margin: 2px 0; }
 
 /* ---- Top-pages link affordance ------------------------------------ */
 
@@ -1818,10 +2440,10 @@
 	align-items: center;
 	padding: 4px 10px;
 	font-size: 11.5px;
-	font-weight: 500;
-	color: var(--va-sub);
+	font-weight: 400;
+	color: var(--va-c-text-3);
 	text-decoration: none;
-	border-radius: 6px;
+	border-radius: var(--va-c-radius);
 	background: transparent;
 	transition: background 0.12s ease, color 0.12s ease;
 }
@@ -1879,7 +2501,7 @@
 }
 .va-board-icon-globe {
 	width: 22px; height: 22px;
-	border-radius: 5px;
+	border-radius: var(--va-c-radius);
 	background: var(--va-bg-soft);
 	border: 1px solid var(--va-border-soft);
 	color: var(--va-muted);
@@ -1888,7 +2510,8 @@
 	justify-content: center;
 	flex-shrink: 0;
 }
-.va-board-icon-globe .va-globe-icon { width: 14px; height: 14px; }
+.va-board-icon-globe .va-globe-icon,
+.va-board-icon-globe .va-ref-icon { width: 14px; height: 14px; }
 .va-board-row .va-board-label-main a { color: inherit; text-decoration: none; }
 .va-board-row .va-board-label-main a:hover { color: var(--va-accent); }
 
@@ -1921,6 +2544,71 @@
 }
 .va-referrer-detail .va-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
+/* ---- Card period ------------------------------------------------------- */
+/* Every card says which range it covers; past the presets nothing else did. */
+.va-card-period {
+	font-weight: 400;
+	color: var(--va-muted);
+	white-space: nowrap;
+}
+.va-card-period::before {
+	content: "·";
+	margin-inline-end: 0.35em;
+}
+
+/* ---- Toolbar: range + filters, stuck while scrolling ------------------- */
+.va-toolbar {
+	position: sticky;
+	top: 32px; /* under the admin bar */
+	z-index: 20;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin-inline: -20px;
+	padding: 6px 20px;
+	background: color-mix(in oklch, var(--va-c-page) 92%, transparent);
+	backdrop-filter: blur(6px);
+}
+.va-toolbar-period {
+	display: none;
+	font-size: 12.5px;
+	font-weight: 600;
+	color: var(--va-text);
+}
+.va-toolbar.is-stuck {
+	gap: 8px;
+	padding-block: 8px;
+	box-shadow: 0 1px 0 var(--va-border), 0 6px 14px -10px rgba(15, 23, 42, 0.25);
+}
+.va-toolbar.is-stuck .va-filter-bar,
+.va-toolbar.is-stuck .va-controls {
+	gap: 8px;
+}
+/* Stuck, the bar keeps the range and the filters; the page actions wait at
+   the top of the page. */
+.va-toolbar.is-stuck :is(.va-yir-link, .va-print-btn, .va-export) { display: none; }
+@media (max-width: 782px) {
+	.va-toolbar { top: 46px; }
+}
+@media (max-width: 600px) {
+	.va-toolbar { top: 0; }
+}
+@media (max-width: 960px) {
+	/* Where the presets wrap, the stuck bar is one chip saying the range;
+	   the full controls stay in the flow above it. */
+	.va-root .va-toolbar.is-stuck > .va-filter-bar,
+	.va-root .va-toolbar.is-stuck > .va-controls { display: none; }
+	.va-toolbar.is-stuck .va-toolbar-period {
+		display: inline-block;
+		align-self: flex-start;
+		padding: 6px 12px;
+		border-radius: 999px;
+		background: var(--va-bg);
+		border: 1px solid var(--va-border);
+		box-shadow: var(--va-shadow-sm);
+	}
+}
+
 /* ---- Filter chip bar ----------------------------------------------- */
 
 .va-filter-bar {
@@ -1937,15 +2625,19 @@
 	text-transform: uppercase;
 	letter-spacing: 0.06em;
 }
+/* The same height as a preset button, one line, no vertical slack. */
 .va-filter-chip {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
-	padding: 4px 8px 4px 10px;
+	gap: 4px;
+	block-size: var(--va-c-h-sm);
+	padding: 0 4px 0 10px;
 	background: #fff;
-	border: 1px solid #e5e7eb;
-	border-radius: 999px;
-	font-size: 13px;
+	border: 1px solid var(--va-c-gray-600);
+	border-radius: var(--va-c-radius);
+	font-size: var(--va-c-font-size);
+	line-height: 1;
+	white-space: nowrap;
 }
 .va-filter-chip-label {
 	color: var(--va-muted);
@@ -1954,18 +2646,19 @@
 .va-filter-chip select {
 	border: 0;
 	background: transparent;
-	font-size: 13px;
+	font-size: var(--va-c-font-size);
+	line-height: 1.4;
 	padding: 0 20px 0 2px;
 	margin: 0;
 	min-height: 0;
-	height: auto;
+	height: 30px;
 	box-shadow: none;
 	cursor: pointer;
 }
 .va-filter-chip select:focus {
-	outline: 2px solid #94a3b8;
+	outline: 2px solid var(--va-accent);
 	outline-offset: 2px;
-	border-radius: 4px;
+	border-radius: var(--va-c-radius);
 }
 .va-filter-active {
 	display: inline-flex;
@@ -1993,6 +2686,161 @@
 	text-decoration: underline;
 	text-underline-offset: 2px;
 }
+.va-filter-tag-x {
+	font-size: 14px;
+	line-height: 1;
+}
+/* A select that cannot be combined with what is already on. It stays in the
+   bar, greyed, so the bar keeps its shape and the title says why. */
+.va-filter-more[open] { flex: 0 0 100%; }
+.va-filter-more > summary {
+	cursor: pointer;
+	color: var(--va-muted);
+	font-size: 12px;
+	padding: 0 6px;
+	line-height: var(--va-c-h-sm);
+}
+.va-filter-more-body {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	align-items: center;
+	margin-top: 6px;
+}
+.va-filter-chip input[type="text"],
+.va-filter-chip input[type="number"] {
+	border: 0;
+	background: transparent;
+	font-size: var(--va-c-font-size);
+	height: 30px;
+	min-height: 0;
+	margin: 0;
+	padding: 0 6px 0 2px;
+	box-shadow: none;
+	inline-size: 9em;
+}
+.va-filter-chip input[type="number"] { inline-size: 5em; }
+.va-filter-chip input:focus {
+	outline: 2px solid var(--va-accent);
+	outline-offset: 2px;
+	border-radius: var(--va-c-radius);
+}
+.va-filter-chip.is-locked {
+	color: var(--va-muted);
+	background: var(--va-bg-soft);
+	opacity: 0.7;
+}
+/* Core paints a disabled select with its own arrow, repeated edge to edge
+   once the chip's background shorthand is overridden; the chip shows none. */
+.va-filter-chip select:disabled,
+.va-filter-chip.is-locked select {
+	background: transparent;
+	color: var(--va-muted);
+	cursor: not-allowed;
+	opacity: 1;
+}
+
+/* The one line under the bar: what the filters do, or why they cannot. */
+.va-filter-note {
+	margin: -6px 0 0;
+	font-size: 12.5px;
+	color: var(--va-sub);
+}
+.va-filter-note a {
+	color: var(--va-accent);
+	margin-inline-start: 4px;
+}
+.va-filter-note-blocked {
+	margin: 0;
+	padding: 10px 14px;
+	border: 1px solid oklch(85% 0.12 80);
+	border-inline-start: 3px solid oklch(72% 0.16 70);
+	border-radius: var(--va-radius-sm);
+	background: oklch(97% 0.03 85);
+	color: var(--va-text);
+}
+
+/* ---- Saved views ---------------------------------------------------- */
+
+.va-views {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-inline-start: auto;
+}
+.va-views-form {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.va-views-form[hidden] { display: none; }
+.va-views-form input[type="text"] {
+	width: 14em;
+	max-width: 100%;
+}
+.va-views-status {
+	font-size: 12px;
+	color: var(--va-muted);
+}
+.va-views-status:empty { display: none; }
+
+/* ---- Compare mode ---------------------------------------------------- */
+
+.va-root .va-compare-mode select {
+	height: var(--va-c-h-sm);
+	min-height: var(--va-c-h-sm);
+	padding-block: 6px;
+	max-width: 100%;
+}
+
+/* ---- Row filters ----------------------------------------------------- */
+
+/* The funnel on a row. Hidden until the row is hovered or something in it
+   has focus, so ten rows don't show ten icons; a touch screen has no hover,
+   so there it is always there. */
+.va-row-filter {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border-radius: var(--va-c-radius);
+	color: var(--va-muted);
+	text-decoration: none;
+	opacity: 0;
+}
+.va-row-filter::after {
+	content: "";
+	position: absolute;
+	inset: min(0px, (100% - 44px) / 2);
+}
+@media (hover: hover) and (pointer: fine) {
+	.va-board-row:hover .va-row-filter,
+	.va-bar-row:hover .va-row-filter { opacity: 1; }
+	.va-row-filter:hover {
+		color: var(--va-accent);
+		background: var(--va-accent-soft);
+	}
+}
+@media (hover: none), (pointer: coarse) {
+	.va-row-filter { opacity: 1; }
+}
+.va-board-row:focus-within .va-row-filter,
+.va-bar-row:focus-within .va-row-filter { opacity: 1; }
+.va-row-filter:active { transform: scale(0.95); }
+.va-row-filter:focus-visible {
+	opacity: 1;
+	outline: 2px solid var(--va-accent);
+	outline-offset: 1px;
+}
+.va-bar-row {
+	grid-template-columns: 22px 1fr 44px auto;
+}
+
+/* A card whose table cannot answer the filters on. */
+.va-empty-unavailable .va-empty-title { color: var(--va-sub); }
 
 /* ---- Chart granularity toggle -------------------------------------- */
 
@@ -2001,16 +2849,18 @@
 	gap: 2px;
 	padding: 2px;
 	background: var(--va-track);
-	border-radius: 6px;
+	/* Same track as the metric switch beside it. */
+	border: 1px solid var(--va-border);
+	border-radius: var(--va-radius-sm);
 }
 .va-chart-mode-btn {
 	display: inline-block;
 	padding: 4px 10px;
 	font-size: 12px;
-	font-weight: 500;
-	color: var(--va-muted);
+	font-weight: 400;
+	color: var(--va-c-text-3);
 	text-decoration: none;
-	border-radius: 4px;
+	border-radius: var(--va-c-radius);
 	line-height: 1.4;
 }
 .va-chart-mode-btn:hover { color: #0f172a; background: #fff; }
@@ -2035,8 +2885,9 @@
 .va-board-note {
 	color: var(--va-muted);
 	font-size: 12px;
+	/* Flush with the rows under it; the 14px inset made it look misplaced. */
 	margin: 0 0 8px;
-	padding: 0 14px;
+	padding: 0;
 }
 
 /* Wide tables scroll inside their card rather than pushing the page sideways.
@@ -2071,7 +2922,7 @@
 	padding: 12px 14px;
 	background: var(--va-bg-soft);
 	border: 1px solid var(--va-border-soft);
-	border-radius: 8px;
+	border-radius: var(--va-c-radius);
 }
 .va-ai-rate {
 	background: var(--va-bg);
@@ -2083,7 +2934,7 @@
 	font-weight: 600;
 	line-height: 1.15;
 	font-variant-numeric: tabular-nums;
-	color: var(--va-fg);
+	color: var(--va-text);
 }
 .va-ai-label {
 	display: block;
@@ -2103,9 +2954,24 @@
 	text-align: left;
 	border-bottom: 1px solid var(--va-border-soft);
 }
+/* Header cells read like every other table on the dashboard. */
+.va-ai-table thead th {
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: var(--va-muted);
+	border-bottom-color: var(--va-border);
+}
 .va-ai-table .va-num {
 	text-align: right;
 	font-variant-numeric: tabular-nums;
+}
+.va-ai-since {
+	margin: -6px 0 12px;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--va-muted);
 }
 .va-ai-note,
 .va-ai-none {
@@ -2113,6 +2979,158 @@
 	font-size: 12.5px;
 	line-height: 1.5;
 	color: var(--va-muted);
+}
+
+/* AI visibility scan ----------------------------------------------------- */
+.va-ai-scan-intro {
+	margin: 0 0 12px;
+	font-size: 13.5px;
+	line-height: 1.5;
+	color: var(--va-sub);
+}
+.va-ai-scan-form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 10px;
+	margin: 0 0 8px;
+}
+.va-ai-scan-form label {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--va-text);
+}
+.va-ai-scan-form .regular-text {
+	flex: 1 1 240px;
+	max-width: 420px;
+	min-width: 0;
+}
+.va-ai-scan-note,
+.va-ai-scan-when {
+	margin: 0 0 12px;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--va-muted);
+}
+.va-ai-scan-when {
+	color: var(--va-sub);
+}
+.va-ai-scan-error {
+	margin: 0 0 12px;
+	font-size: 13.5px;
+	line-height: 1.5;
+	color: var(--va-down);
+}
+.va-ai-scan-summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: stretch;
+	gap: 10px;
+	margin: 14px 0 6px;
+}
+.va-ai-scan-score {
+	flex: 0 0 150px;
+	padding: 12px 14px;
+	background: var(--va-bg-soft);
+	border: 1px solid var(--va-border-soft);
+	border-left-width: 3px;
+	border-radius: var(--va-c-radius);
+}
+.va-ai-scan-score-good { border-left-color: #0a7c42; }
+.va-ai-scan-score-mid { border-left-color: #b26a00; }
+.va-ai-scan-score-poor { border-left-color: #b32d2e; }
+.va-ai-scan-score-num {
+	display: block;
+	font-size: 34px;
+	font-weight: 600;
+	line-height: 1.1;
+	font-variant-numeric: tabular-nums;
+	color: var(--va-text);
+}
+.va-ai-scan-score-label {
+	display: block;
+	margin-top: 3px;
+	font-size: 12.5px;
+	color: var(--va-sub);
+}
+.va-ai-scan-cats {
+	flex: 1 1 260px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: 13.5px;
+}
+.va-ai-scan-cats li {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 7px 4px;
+	border-bottom: 1px solid var(--va-border-soft);
+}
+.va-ai-scan-cats .va-num {
+	font-variant-numeric: tabular-nums;
+}
+.va-ai-scan-heading {
+	margin: 18px 0 6px;
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: var(--va-muted);
+}
+.va-ai-scan-checks {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.va-ai-scan-check {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 9px 4px;
+	border-bottom: 1px solid var(--va-border-soft);
+}
+.va-ai-scan-dot {
+	flex: 0 0 auto;
+	width: 9px;
+	height: 9px;
+	margin-top: 5px;
+	border-radius: 50%;
+	background: var(--va-neutral);
+}
+.va-ai-scan-check-pass .va-ai-scan-dot { background: #0a7c42; }
+.va-ai-scan-check-warn .va-ai-scan-dot { background: #b26a00; }
+.va-ai-scan-check-fail .va-ai-scan-dot { background: #b32d2e; }
+.va-ai-scan-body {
+	min-width: 0;
+	flex: 1 1 auto;
+}
+.va-ai-scan-title {
+	display: block;
+	font-size: 13.5px;
+	font-weight: 600;
+	color: var(--va-text);
+}
+.va-ai-scan-status {
+	margin-left: 6px;
+	font-size: 12px;
+	font-weight: 600;
+}
+.va-ai-scan-check-pass .va-ai-scan-status { color: #0a7c42; }
+.va-ai-scan-check-warn .va-ai-scan-status { color: #b26a00; }
+.va-ai-scan-check-fail .va-ai-scan-status { color: #b32d2e; }
+.va-ai-scan-text,
+.va-ai-scan-fix {
+	display: block;
+	margin-top: 2px;
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--va-sub);
+	overflow-wrap: anywhere;
+}
+.va-ai-scan-fix {
+	margin-top: 4px;
+	color: var(--va-text);
 }
 
 /* Core Web Vitals -------------------------------------------------------- */
@@ -2128,7 +3146,7 @@
 	background: var(--va-bg-soft);
 	border: 1px solid var(--va-border-soft);
 	border-left-width: 3px;
-	border-radius: 8px;
+	border-radius: var(--va-c-radius);
 }
 .va-vitals-value {
 	display: block;
@@ -2219,7 +3237,9 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	justify-content: space-between;
+	/* The device switch follows the title, so it sits over the button it
+	   changes rather than at the far side of the card from it. */
+	justify-content: flex-start;
 	gap: 8px 16px;
 	margin-bottom: 12px;
 }
@@ -2232,14 +3252,14 @@
 .va-psi-strategy {
 	display: inline-flex;
 	border: 1px solid var(--va-border);
-	border-radius: 6px;
+	border-radius: var(--va-c-radius);
 	overflow: hidden;
 }
 .va-psi-strategy-btn {
 	padding: 4px 12px;
 	border: 0;
 	background: var(--va-bg);
-	color: var(--va-sub);
+	color: var(--va-c-text-3);
 	font-size: 12px;
 	cursor: pointer;
 }
@@ -2248,7 +3268,7 @@
 }
 .va-psi-strategy-btn[aria-pressed="true"] {
 	background: var(--va-accent-soft);
-	color: var(--va-accent);
+	color: var(--va-accent-hover);
 	font-weight: 600;
 }
 .va-psi-strategy-btn:disabled {
@@ -2279,7 +3299,7 @@
 	align-items: center;
 	justify-content: center;
 	padding: 12px 10px;
-	border-radius: 8px;
+	border-radius: var(--va-c-radius);
 	border: 1px solid var(--va-border-soft);
 	background: var(--va-bg-soft);
 	text-align: center;
@@ -2396,15 +3416,13 @@
 	padding: 12px 14px;
 	background: var(--va-bg-soft);
 	border: 1px solid var(--va-border-soft);
-	border-radius: 8px;
+	border-radius: var(--va-c-radius);
 }
 .va-annotations-title {
 	margin: 0 0 8px;
-	font-size: 11px;
+	font-size: 14px;
 	font-weight: 600;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	color: var(--va-sub);
+	color: var(--va-text);
 }
 .va-annotations-list {
 	margin: 0;
@@ -2429,15 +3447,41 @@
 	/* User text: keep it from pushing the row wider than the card. */
 	overflow-wrap: anywhere;
 }
+.va-annotation-badge {
+	flex: 0 0 auto;
+	font-size: 10px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--va-muted);
+}
+.va-annotations-list li.is-auto .va-annotation-label {
+	color: var(--va-sub);
+}
 .va-annotation-remove {
 	flex: 0 0 auto;
-	padding: 0 4px;
+	/* A delete control needs a target a thumb can find: 32px, growing to 44px
+	   on phones below, with the glyph centred inside it. */
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 32px;
+	min-height: 32px;
+	margin: -8px -8px -8px 0;
+	padding: 0;
 	border: 0;
+	border-radius: var(--va-radius-sm);
 	background: none;
-	font-size: 14px;
+	font-size: 16px;
 	line-height: 1;
 	color: var(--va-muted);
 	cursor: pointer;
+}
+.va-annotation-remove:focus-visible {
+	outline: 2px solid var(--va-accent);
+	outline-offset: 0;
+}
+@media (max-width: 640px) {
+	.va-annotation-remove { min-width: 44px; min-height: 44px; margin: -12px -8px -12px 0; }
 }
 .va-annotation-remove:hover {
 	color: var(--va-down);
@@ -2457,6 +3501,10 @@
 .va-annotation-form input[type="text"] {
 	flex: 1 1 200px;
 	min-width: 0;
+}
+.va-annotation-form .button {
+	flex: none;
+	white-space: nowrap;
 }
 .va-annotation-error {
 	flex: 1 1 100%;
@@ -2497,6 +3545,70 @@
 .va-yir-link:focus {
 	color: var(--va-accent-hover);
 	text-decoration: underline;
+}
+/* Same look as the year-in-review link: a quiet action beside the controls. */
+.va-root .va-print-btn {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: 12.5px;
+	font-weight: 500;
+	color: var(--va-accent);
+	cursor: pointer;
+}
+.va-root .va-print-btn:hover,
+.va-root .va-print-btn:focus {
+	color: var(--va-accent-hover);
+	text-decoration: underline;
+}
+.va-root .va-print-btn:focus-visible {
+	outline: 2px solid var(--va-accent);
+	outline-offset: 2px;
+}
+/* Export menu: same quiet look as the print link, the list opens beneath it. */
+.va-root .va-export {
+	position: relative;
+}
+.va-root .va-export summary {
+	list-style: none;
+	font-size: 12.5px;
+	font-weight: 500;
+	color: var(--va-accent);
+	cursor: pointer;
+}
+.va-root .va-export summary::-webkit-details-marker { display: none; }
+.va-root .va-export summary:hover { color: var(--va-accent-hover); text-decoration: underline; }
+.va-root .va-export summary:focus-visible {
+	outline: 2px solid var(--va-accent);
+	outline-offset: 2px;
+}
+.va-root .va-export-menu {
+	position: absolute;
+	inset-block-start: calc(100% + 4px);
+	inset-inline-end: 0;
+	z-index: 20;
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 200px;
+	padding: 4px;
+	background: #fff;
+	border: 1px solid var(--va-border);
+	border-radius: var(--va-radius-sm);
+	box-shadow: var(--va-shadow-sm);
+}
+.va-root .va-export-menu a {
+	padding: 8px 12px;
+	font-size: 13px;
+	color: inherit;
+	text-decoration: none;
+}
+.va-root .va-export-menu a:hover,
+.va-root .va-export-menu a:focus { background: var(--va-accent-soft); }
+/* Paper only; print.css shows it. */
+.va-print-meta {
+	display: none;
 }
 
 .va-yir-notice {
@@ -2617,6 +3729,7 @@
 }
 .va-yir-barcol {
 	width: 100%;
+	height: var(--va-yir-h, 0%);
 	min-height: 2px;
 	display: flex;
 	flex-direction: column;
@@ -2643,6 +3756,18 @@
 .va-yir-col.is-future .va-yir-month {
 	color: var(--va-muted);
 }
+.va-yir-col.is-future .va-yir-track {
+	border-bottom-style: dashed;
+}
+/* The month in progress is lighter and labelled "so far". */
+.va-yir-col.is-partial .va-yir-bar-own {
+	background: #86c3ad;
+}
+.va-yir-sofar {
+	display: block;
+	font-size: 10.5px;
+	color: var(--va-muted);
+}
 .va-yir-legend {
 	display: flex;
 	flex-wrap: wrap;
@@ -2661,7 +3786,7 @@
 	display: inline-block;
 	width: 12px;
 	height: 12px;
-	border-radius: 3px;
+	border-radius: var(--va-c-radius);
 }
 
 .va-yir-origins {
@@ -2713,22 +3838,58 @@
 }
 
 .va-yir-ai {
+	/* Stacked: side by side in a third-width card, the two figures left most
+	   of the card empty next to the lists beside it. */
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 16px;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 20px;
 }
 
 @media (max-width: 640px) {
+	/* Twelve columns squeezed labels to 9.5px on a phone. Each month becomes a
+	   row instead: name, bar, value. */
 	.va-yir-chart {
-		gap: 3px;
-		height: 180px;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 6px;
+		height: auto;
 	}
-	.va-yir-val {
-		font-size: 9.5px;
+	.va-yir-col {
+		flex-direction: row;
+		align-items: center;
+		gap: 10px;
 	}
 	.va-yir-month {
-		font-size: 10.5px;
+		order: 1;
+		flex: 0 0 5.4em;
+		white-space: nowrap;
+		margin: 0;
+		font-size: 12.5px;
+		text-align: left;
 	}
+	.va-yir-track {
+		order: 2;
+		height: 14px;
+		align-items: stretch;
+		border-bottom: 0;
+		border-left: 1px solid var(--va-border);
+	}
+	.va-yir-barcol {
+		height: 100%;
+		width: var(--va-yir-h, 0%);
+		min-height: 0;
+		min-width: 2px;
+		flex-direction: row;
+		border-radius: 0 3px 3px 0;
+	}
+	.va-yir-col.is-future .va-yir-barcol { min-width: 0; }
+	.va-yir-val {
+		order: 3;
+		flex: 0 0 3.2em;
+		height: auto;
+		font-size: 12.5px;
+		text-align: right;
+	}
+	.va-yir-sofar { display: inline; margin-left: 2px; }
 	.va-yir-stat-num {
 		font-size: 26px;
 	}
@@ -2788,8 +3949,13 @@
 	gap: 4px 10px;
 	margin-bottom: 10px;
 }
-.va-highlights-head .va-yir-title {
+.va-highlights-head .va-yir-title,
+.va-highlights-title {
 	margin: 0;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.4;
+	color: var(--va-text);
 }
 .va-highlights-range {
 	font-size: 12.5px;
@@ -2808,3 +3974,408 @@
 .va-highlights-list li:last-child {
 	margin-bottom: 0;
 }
+
+/* Page speed: the basis up front, Google's metric names beside the plain ones. */
+.va-vitals-basis {
+	margin: -6px 0 12px;
+	font-size: 13px;
+	color: var(--va-sub);
+}
+.va-vitals-abbr {
+	margin-left: 4px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.03em;
+	color: var(--va-muted);
+}
+
+.va-empty-action {
+	margin: 10px 0 0;
+}
+
+/* ---- Pages tab ------------------------------------------------------- */
+
+.va-board-more {
+	display: inline-block;
+	margin-block-start: 8px;
+	padding-block: 4px;
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--va-accent);
+	text-decoration: none;
+}
+.va-board-more:active { color: var(--va-accent-hover); }
+.va-board-more:focus-visible {
+	outline: 2px solid var(--va-accent);
+	outline-offset: 2px;
+	border-radius: var(--va-c-radius);
+}
+@media (hover: hover) and (pointer: fine) {
+	.va-board-more:hover { color: var(--va-accent-hover); text-decoration: underline; }
+}
+
+.va-pages-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 16px;
+	margin-block-end: 12px;
+}
+.va-pages-head .va-card-title { margin: 0; }
+.va-pages-search {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	flex: 1 1 18rem;
+	justify-content: flex-end;
+}
+.va-pages-search input[type="search"] {
+	flex: 1 1 12rem;
+	max-inline-size: 22rem;
+	min-inline-size: 0;
+	min-block-size: 32px;
+}
+.va-pages-clear { font-size: 13px; }
+.va-pages-note {
+	margin: 0 0 12px;
+	font-size: 13px;
+	color: var(--va-muted);
+}
+.va-pages-scroll { overflow-x: auto; }
+.va-root .va-pages-table { display: table; table-layout: auto; }
+.va-pages-table th.va-num { text-align: end; }
+.va-pages-table td.va-pages-page {
+	min-inline-size: 12rem;
+	inline-size: 100%;
+}
+.va-pages-table td.va-num,
+.va-pages-table th.va-num {
+	white-space: nowrap;
+}
+.va-root .va-pages-table span.va-pages-title,
+.va-root .va-pages-table span.va-pages-path,
+.va-root .va-pages-table a.va-pages-title {
+	display: block;
+}
+.va-pages-title {
+	font-weight: 500;
+	color: var(--va-text);
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+a.va-pages-title:active { color: var(--va-accent-hover); }
+a.va-pages-title:focus-visible,
+.va-sort:focus-visible,
+.va-pages-step:focus-visible {
+	outline: 2px solid var(--va-accent);
+	outline-offset: 2px;
+	border-radius: var(--va-c-radius);
+}
+.va-pages-path {
+	display: block;
+	font-size: 12px;
+	color: var(--va-muted);
+	overflow-wrap: anywhere;
+}
+.va-sort {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: inherit;
+	text-decoration: none;
+	white-space: nowrap;
+}
+.va-sort.is-active { color: var(--va-text); }
+.va-sort-arrow { font-size: 8px; min-inline-size: 8px; }
+.va-sort:active,
+.va-pages-step:active { color: var(--va-accent-hover); }
+@media (hover: hover) and (pointer: fine) {
+	.va-sort:hover,
+	a.va-pages-title:hover,
+	.va-pages-step:hover { color: var(--va-accent); }
+}
+.va-pages-pager {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 16px;
+	margin-block-start: 12px;
+	font-size: 13px;
+	color: var(--va-muted);
+}
+.va-pages-steps {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+.va-pages-step {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: 32px;
+	padding-inline: 12px;
+	border: 1px solid var(--va-border);
+	border-radius: var(--va-radius-sm);
+	color: var(--va-text);
+	text-decoration: none;
+}
+@media (max-width: 640px) {
+	.va-root .va-pages-table { table-layout: fixed; }
+	.va-root .va-pages-table th,
+	.va-root .va-pages-table td { padding-inline: 3px; }
+	.va-root .va-pages-table th { letter-spacing: 0; font-size: 10px; }
+	.va-root .va-pages-table .va-sort { gap: 2px; }
+	.va-root .va-pages-table .va-sort-arrow { min-inline-size: 0; }
+	.va-root .va-pages-table th.va-num:nth-child(2) { inline-size: 5.2rem; }
+	.va-root .va-pages-table th.va-num:nth-child(3),
+	.va-root .va-pages-table th.va-num:nth-child(4) { inline-size: 3.7rem; }
+	.va-root .va-pages-table td.va-pages-page { min-inline-size: 0; }
+	.va-root .va-pages-table span.va-pages-title,
+	.va-root .va-pages-table span.va-pages-path,
+	.va-root .va-pages-table a.va-pages-title {
+		max-width: none;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.va-root .va-pages-search { justify-content: stretch; }
+	.va-root .va-pages-search input[type="search"] { max-inline-size: none; }
+	.va-root .va-pages-step { min-block-size: 44px; }
+}
+.va-pages-clear { color: var(--va-accent); }
+
+/* Last hour: the count beside a bar per five minutes. */
+.va-last-hour {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px 28px;
+	flex-wrap: wrap;
+}
+.va-last-hour-main {
+	flex: 1 1 200px;
+}
+.va-last-hour-num {
+	font-size: 28px;
+	font-weight: 600;
+	line-height: 1.1;
+	letter-spacing: -0.02em;
+	font-variant-numeric: tabular-nums;
+}
+.va-last-hour-sub {
+	font-size: 12.5px;
+	color: var(--va-sub);
+}
+.va-last-hour-bars {
+	display: flex;
+	align-items: flex-end;
+	gap: 4px;
+	height: 44px;
+	flex: 1 1 220px;
+	max-width: 420px;
+}
+.va-last-hour-bar {
+	flex: 1;
+	min-height: 2px;
+	background: var(--va-accent-2);
+	border-radius: 2px 2px 0 0;
+}
+.va-last-hour-bar:last-child {
+	background: var(--va-accent);
+}
+
+/* Extra series on the chart (supplied through vireo_chart_extra_series).
+   The mark's shape is the second cue after its colour. */
+.va-chart-extra-mark {
+	fill: var(--va-extra-color);
+	stroke: #ffffff;
+	stroke-width: 1.5;
+	pointer-events: none;
+}
+.va-chart-extra-label {
+	fill: var(--va-extra-color);
+	font-weight: 600;
+}
+.va-mark {
+	display: inline-block;
+	width: 9px; height: 9px;
+	margin-right: 6px;
+	background: var(--va-extra-color, #b45309);
+	vertical-align: baseline;
+}
+.va-mark-diamond  { transform: rotate(45deg) scale(0.85); }
+.va-mark-triangle { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.va-mark-square   { border-radius: 1px; }
+.va-mark-gap { display: inline-block; width: 15px; }
+.va-chart-tooltip-row .va-mark {
+	background: color-mix(in srgb, var(--va-extra-color, #b45309) 55%, #ffffff);
+}
+.va-legend-toggle {
+	white-space: nowrap;
+	display: inline-flex;
+	align-items: center;
+	margin: 0;
+	padding: 2px 8px;
+	border: 1px solid var(--va-border);
+	border-radius: 999px;
+	background: transparent;
+	color: var(--va-sub);
+	font: inherit;
+	cursor: pointer;
+}
+.va-legend-toggle .va-mark { margin-right: 6px; }
+.va-legend-toggle[aria-pressed="false"] { color: var(--va-muted); border-style: dashed; }
+.va-legend-toggle[aria-pressed="false"] .va-mark { opacity: 0.4; }
+.va-legend-toggle:focus-visible { outline: 2px solid var(--va-accent); outline-offset: 2px; }
+
+.va-redirect summary { cursor: pointer; color: var(--va-accent, #2271b1); }
+.va-redirect form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.va-redirect input[type="text"] { min-width: 220px; max-width: 100%; }
+.va-redirect-fixed { color: #1a7f37; font-weight: 600; }
+
+/* ---- Phone controls, toasts, scroll cues ------------------------------- */
+
+.va-filters-toggle,
+.va-more-btn { display: none; }
+.va-more,
+.va-more-menu { display: contents; }
+
+.va-root { accent-color: var(--va-accent); }
+
+.va-toast {
+	position: fixed;
+	inset-block-end: 24px;
+	inset-inline-start: max(24px, env(safe-area-inset-left));
+	z-index: 100000;
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	max-width: calc(100vw - 48px);
+	padding: 12px 16px;
+	background: #1d2327;
+	color: #fff;
+	border-radius: var(--va-c-radius);
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+	font-size: 13.5px;
+}
+.va-toast-action {
+	padding: 6px 4px;
+	background: none;
+	border: 0;
+	color: #fff;
+	font: inherit;
+	font-weight: 600;
+	text-decoration: underline;
+	cursor: pointer;
+}
+.va-toast-action:focus-visible {
+	outline: 2px solid #fff;
+	outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+	.va-root .va-filter-bar.has-toggle {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+	}
+	.va-root .va-filter-bar.has-toggle:not(.is-open) .va-filter-label,
+	.va-root .va-filter-bar.has-toggle:not(.is-open) .va-filter-chip,
+	.va-root .va-filter-bar.has-toggle:not(.is-open) .va-views,
+	.va-root .va-filter-bar.has-toggle:not(.is-open) .va-filter-more { display: none; }
+	.va-root .va-filter-bar.has-toggle.is-open .va-filter-label { flex: 0 0 100%; }
+	.va-root .va-filters-toggle,
+	.va-root .va-more-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		padding: 0 16px;
+		background: #fff;
+		border: 1px solid var(--va-border);
+		border-radius: var(--va-c-radius);
+		color: var(--va-text);
+		font: inherit;
+		font-size: 14px;
+		font-weight: 500;
+		cursor: pointer;
+	}
+	.va-root .va-filters-toggle[aria-expanded="true"],
+	.va-root .va-more-btn[aria-expanded="true"] { border-color: var(--va-accent); }
+	.va-root .va-filters-count {
+		min-width: 20px;
+		padding: 0 6px;
+		border-radius: 999px;
+		background: var(--va-accent);
+		color: #fff;
+		font-size: 12px;
+		line-height: 20px;
+		text-align: center;
+	}
+	.va-root .va-more { position: relative; display: block; }
+	.va-root .va-more-menu {
+		display: none;
+		position: absolute;
+		inset-block-start: calc(100% + 4px);
+		inset-inline-start: 0;
+		z-index: 20;
+		min-width: 200px;
+		flex-direction: column;
+		padding: 4px;
+		background: #fff;
+		border: 1px solid var(--va-border);
+		border-radius: var(--va-radius-sm);
+		box-shadow: var(--va-shadow-sm);
+	}
+	.va-root .va-more.is-open .va-more-menu { display: flex; }
+	.va-root .va-more-menu .va-export summary {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 12px;
+		font-size: 14px;
+	}
+	.va-root .va-more-menu .va-export-menu {
+		position: static;
+		min-inline-size: 0;
+		padding: 0 0 4px 12px;
+		border: 0;
+		box-shadow: none;
+	}
+	.va-root .va-more-menu .va-export-menu a { padding: 10px 12px; font-size: 14px; }
+	.va-root .va-more-menu .va-yir-link,
+	.va-root .va-more-menu .va-print-btn {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 12px;
+		text-align: start;
+		font-size: 14px;
+	}
+	.va-root .va-controls-end { flex-wrap: nowrap; }
+
+	.va-root .va-views-btn,
+	.va-root .va-print-btn,
+	.va-root .va-compare-mode select,
+	.va-root .va-pages-search input[type="search"],
+	.va-root .va-board-more,
+	.va-root .va-ref-section-head { min-height: 44px; }
+	.va-root .va-board-more { display: flex; align-items: center; }
+
+	.va-tabs.has-more-end:not(.has-more-start) {
+		-webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+		mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+	}
+	.va-tabs.has-more-start:not(.has-more-end) {
+		-webkit-mask-image: linear-gradient(to right, transparent, #000 32px);
+		mask-image: linear-gradient(to right, transparent, #000 32px);
+	}
+	.va-tabs.has-more-start.has-more-end {
+		-webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+		mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+	}
+}
+
+[data-va-annotation][hidden] { display: none; }

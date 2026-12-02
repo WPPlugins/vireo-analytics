@@ -191,6 +191,43 @@ final class GA4_Importer extends Importer_Base {
 	}
 
 	/**
+	 * The first day the property recorded a page view, '' when it has none.
+	 * 2015-08-14 is the earliest date the Data API accepts.
+	 *
+	 * @return string|\WP_Error
+	 */
+	public function first_day( string $key_json, string $property, string $end ) {
+		$token = $this->access_token( $key_json );
+		if ( is_wp_error( $token ) ) {
+			return $token;
+		}
+
+		$rows = $this->run_report( preg_replace( '/\D+/', '', $property ), $token, '2015-08-14', $end, [ 'date' ], [ 'screenPageViews' ] );
+		if ( is_wp_error( $rows ) ) {
+			return $rows;
+		}
+
+		return $this->first_viewed_day( $rows );
+	}
+
+	/**
+	 * @param array<int, array{dimensions:array<int,string>, metrics:array<int,string>}> $rows
+	 */
+	public function first_viewed_day( array $rows ): string {
+		$first = '';
+		foreach ( $rows as $row ) {
+			$date = $this->normalize_date( (string) ( $row['dimensions'][0] ?? '' ) );
+			if ( '' === $date || (int) ( $row['metrics'][0] ?? 0 ) <= 0 ) {
+				continue;
+			}
+			if ( '' === $first || $date < $first ) {
+				$first = $date;
+			}
+		}
+		return $first;
+	}
+
+	/**
 	 * @return true|\WP_Error
 	 */
 	private function import_report( string $report, string $property, string $token, string $from, string $to ) {
@@ -422,16 +459,18 @@ final class GA4_Importer extends Importer_Base {
 			if ( 200 !== $code ) {
 				$message = is_array( $decoded ) ? (string) ( $decoded['error']['message'] ?? '' ) : '';
 				if ( 403 === $code ) {
-					// Two different 403s arrive here. PERMISSION_DENIED means the
-					// service account cannot see the property, and Google's own
-					// wording buries that under a link about property IDs, so we
-					// say it plainly. The other one is SERVICE_DISABLED, raised
-					// when the Data API is not enabled on the project, and its
-					// message names the API and links the page that turns it on.
-					// Overwriting that sent people to check property access when
-					// the problem was a switch in a different console.
-					$status = is_array( $decoded ) ? (string) ( $decoded['error']['status'] ?? '' ) : '';
-					if ( 'PERMISSION_DENIED' === $status || '' === $message ) {
+					// Two different 403s arrive here, both with status
+					// PERMISSION_DENIED. One means the service account cannot see
+					// the property, and Google's wording buries that under a link
+					// about property IDs, so we say it plainly. The other carries
+					// SERVICE_DISABLED in error.details, raised when the Data API is
+					// not enabled on the project, and its message names the API and
+					// links the page that turns it on. Overwriting that sent people
+					// to check property access when the problem was a switch in a
+					// different console.
+					$details  = is_array( $decoded ) ? (array) ( $decoded['error']['details'] ?? [] ) : [];
+					$disabled = in_array( 'SERVICE_DISABLED', array_column( array_filter( $details, 'is_array' ), 'reason' ), true );
+					if ( ! $disabled || '' === $message ) {
 						$message = __( 'Google refused the request. Check the service account has Viewer access on this GA4 property.', 'vireo-analytics' );
 					}
 				}
@@ -556,6 +595,8 @@ final class GA4_Importer extends Importer_Base {
 
 	/** @return array{done:bool,processed:int,total:int,next_offset:int,label:string} */
 	private function envelope_done( int $total ): array {
+		// The key isn't needed once the last window is in.
+		$this->clear_params();
 		return [
 			'done'        => true,
 			'processed'   => $total,

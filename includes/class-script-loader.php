@@ -63,6 +63,10 @@ final class Script_Loader {
 		// the pixel URL carries the same path the cached HTML was built for.
 		add_action( 'wp_footer', [ $this, 'render_noscript_pixel' ], 99 );
 
+		// AMP pages can't run the tracker, so the AMP plugin's analytics hook
+		// gets a tag that sends the pageview itself.
+		add_action( 'amp_print_analytics', [ $this, 'print_amp_analytics' ] );
+
 		// Some themes, page builders and landing-page templates never call
 		// wp_footer(), so footer scripts never print and nothing is counted.
 		// They can call do_action( 'vireo_print_tracking_script' ) instead.
@@ -91,6 +95,12 @@ final class Script_Loader {
 	 */
 	public function record_bot_request(): void {
 		if ( wp_doing_ajax() || wp_doing_cron() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return;
+		}
+
+		// The AI visibility scan fetches pages as GPTBot, ClaudeBot and
+		// PerplexityBot. Those requests are ours, not the crawlers'.
+		if ( Bot_Filter::is_scan_request() ) {
 			return;
 		}
 
@@ -173,19 +183,9 @@ final class Script_Loader {
 			return;
 		}
 
-		$path = isset( $_SERVER['REQUEST_URI'] )
-			? sanitize_text_field( wp_unslash( (string) $_SERVER['REQUEST_URI'] ) )
-			: '';
-		$path = (string) wp_parse_url( $path, PHP_URL_PATH );
-		if ( '' === $path ) {
-			$path = '/';
-		}
-
-		if ( function_exists( 'vireo_path_matches_rules' ) ) {
-			$excluded_paths = vireo_parse_lines( (string) ( $settings['excluded_paths'] ?? '' ) );
-			if ( $excluded_paths && vireo_path_matches_rules( $path, $excluded_paths ) ) {
-				return;
-			}
+		$path = $this->request_path();
+		if ( $this->path_is_excluded( $path, $settings ) ) {
+			return;
 		}
 
 		$src = add_query_arg(
@@ -204,6 +204,89 @@ final class Script_Loader {
 			esc_url( $src )
 		);
 		$this->pixel_printed = true;
+	}
+
+	/**
+	 * Emit an amp-analytics tag that sends the pageview as an image request to
+	 * the collector, with the canonical path and referrer filled in by the AMP
+	 * runtime. No script runs on an AMP page, and the collector reads the same
+	 * fields from a GET as from the tracker's POST.
+	 *
+	 * What AMP can't do: the tracker's checks that read the visitor's browser
+	 * (Do Not Track, Global Privacy Control, automation flags) don't run, and a
+	 * logged-in user's excluded role can't be known on a page served from an
+	 * AMP cache. The collector still applies its own DNT and bot checks to the
+	 * request it receives.
+	 */
+	public function print_amp_analytics(): void {
+		if ( ! $this->should_track() ) {
+			return;
+		}
+		if ( $this->path_is_excluded( $this->request_path(), vireo_get_settings() ) ) {
+			return;
+		}
+
+		// A site that has put Vireo behind a consent category gets the tag only
+		// on a page that says it has an amp-consent to wait for (the
+		// `vireo_amp_has_consent` filter, which a consent integration turns on
+		// for its AMP output). PHP can't see the AMP page's markup, so without
+		// that signal the safe answer is no tag at all.
+		$category = class_exists( Consent::class ) ? Consent::category_for_tracker() : '';
+		if ( '' !== $category && ! apply_filters( 'vireo_amp_has_consent', false ) ) {
+			return;
+		}
+
+		echo '<amp-analytics' . ( '' !== $category ? ' data-block-on-consent' : '' ) . '><script type="application/json">'
+			. wp_json_encode( self::amp_config( self::collect_url(), is_singular() ? (int) get_queried_object_id() : 0 ), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT )
+			. '</script></amp-analytics>';
+	}
+
+	/**
+	 * The amp-analytics configuration. The `${...}` pieces are AMP's own
+	 * variables, filled in by the runtime and URL-encoded by it, so they go in
+	 * the URL as they are rather than through add_query_arg().
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function amp_config( string $collect_url, int $post_id ): array {
+		$url = $collect_url . ( false === strpos( $collect_url, '?' ) ? '?' : '&' )
+			. 'action=vireo_collect&kind=pageview&nojs=1&post_id=' . max( 0, $post_id )
+			. '&path=${canonicalPath}&referrer=${documentReferrer}';
+
+		return [
+			'requests'  => [ 'pageview' => $url ],
+			'triggers'  => [
+				'trackPageview' => [
+					'on'      => 'visible',
+					'request' => 'pageview',
+				],
+			],
+			'transport' => [
+				'beacon'  => false,
+				'xhrpost' => false,
+				'image'   => true,
+			],
+		];
+	}
+
+	/** The path of the request in flight, '/' when it can't be read. */
+	private function request_path(): string {
+		$path = isset( $_SERVER['REQUEST_URI'] )
+			? sanitize_text_field( wp_unslash( (string) $_SERVER['REQUEST_URI'] ) )
+			: '';
+		$path = (string) wp_parse_url( $path, PHP_URL_PATH );
+		return '' === $path ? '/' : $path;
+	}
+
+	/**
+	 * @param array<string,mixed> $settings
+	 */
+	private function path_is_excluded( string $path, array $settings ): bool {
+		if ( ! function_exists( 'vireo_path_matches_rules' ) ) {
+			return false;
+		}
+		$excluded_paths = vireo_parse_lines( (string) ( $settings['excluded_paths'] ?? '' ) );
+		return (bool) $excluded_paths && vireo_path_matches_rules( $path, $excluded_paths );
 	}
 
 	private function exclude_from_optimizers(): void {
@@ -311,6 +394,14 @@ final class Script_Loader {
 			$config['consent'] = $consent_category;
 		}
 
+		// Links to a connected Shopify store get the page they were clicked on
+		// added as vireo_ref, so Pro can credit the store's orders to it:
+		// across domains a browser sends the referrer without its path.
+		$stores = class_exists( Sites::class ) ? Sites::origins_of_kind( Sites::KIND_SHOPIFY ) : [];
+		if ( [] !== $stores ) {
+			$config['stores'] = $stores;
+		}
+
 		$auto_events = $this->resolve_auto_events( $settings );
 
 		// JSON_HEX_* flags so the encoded blob can't break out of the <script>
@@ -405,6 +496,8 @@ final class Script_Loader {
 		$forms     = ! empty( $settings['auto_event_forms'] );
 		$mailto    = ! empty( $settings['auto_event_mailto'] );
 		$tel       = ! empty( $settings['auto_event_tel'] );
+		$clicks    = ! empty( $settings['auto_event_clicks'] );
+		$tagmgr    = ! empty( $settings['auto_event_tagmanager'] );
 		// Pro's Outbound_Tracker writes to a dedicated table when active —
 		// skip the Free handler to avoid double-fires.
 		$outbound = ! empty( $settings['auto_event_outbound'] ) && ! $pro_on;
@@ -419,16 +512,27 @@ final class Script_Loader {
 		$wpra      = Integrations::wpra_active() && (bool) apply_filters( 'vireo_track_wpra', true );
 		$spotlight = Integrations::spotlight_active() && (bool) apply_filters( 'vireo_track_spotlight', true );
 
-		if ( ! $downloads && ! $forms && ! $mailto && ! $tel && ! $outbound && ! $wpra && ! $spotlight ) {
+		if ( ! $downloads && ! $forms && ! $mailto && ! $tel && ! $outbound && ! $clicks && ! $tagmgr && ! $wpra && ! $spotlight ) {
 			return null;
+		}
+
+		// Forms whose accepted submissions the server records (Form_Events).
+		// The generic submit listener leaves those alone, or an attempt that
+		// bounced on validation would still count beside the real one.
+		$served = [];
+		if ( $forms && class_exists( Form_Events::class ) && Form_Events::enabled() ) {
+			$served = array_values( array_intersect_key( Form_Events::selectors(), Form_Events::active() ) );
 		}
 
 		return [
 			'dl'   => $downloads,
 			'fm'   => $forms,
+			'fs'   => $served,
 			'ml'   => $mailto,
 			'tl'   => $tel,
 			'ob'   => $outbound,
+			'ck'   => $clicks,
+			'tg'   => $tagmgr,
 			'wr'   => $wpra,
 			'sl'   => $spotlight,
 			// File-extension regex surfaced to JS so admins can override via
@@ -449,6 +553,14 @@ final class Script_Loader {
 			return false;
 		}
 
+		// A page that does not exist is not a pageview. Crawlers that run
+		// scripts request thousands of made-up URLs, and counting each one
+		// turned a quiet day into a spike. The 404 tracker records the miss
+		// server-side, so the broken-link report is unaffected.
+		if ( is_404() ) {
+			return false;
+		}
+
 		// Do Not Track is checked at the beacon and again in tracker.js, not here,
 		// for the same reason as the bot filter above: this decision would be
 		// baked into cached HTML. One visitor sending DNT would otherwise strip
@@ -456,10 +568,8 @@ final class Script_Loader {
 		// honoured — the script refuses to fire for them, and the endpoint
 		// refuses the pageview even if it somehow arrives.
 
-		$settings = vireo_get_settings();
-
-		// Logged-in admin check — match the existing Bot_Filter convention.
-		if ( ! empty( $settings['exclude_logged_in_admins'] ) && is_user_logged_in() && current_user_can( 'manage_options' ) ) {
+		// Logged-in users with an excluded role, administrators by default.
+		if ( function_exists( 'vireo_user_is_excluded' ) && vireo_user_is_excluded() ) {
 			return false;
 		}
 

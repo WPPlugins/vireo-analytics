@@ -101,14 +101,10 @@ final class Feedback {
 	 * Days Vireo itself recorded visits on. Imported history is left out, so
 	 * the request never credits Vireo with counting that another tool did.
 	 */
-	private static function days_counted(): int {
+	public static function days_counted(): int {
 		global $wpdb;
 
-		$after = '';
-		foreach ( Import_History::all() as $import ) {
-			$last  = '' !== $import['last'] ? $import['last'] : $import['end'];
-			$after = max( $after, $last );
-		}
+		$after = self::own_data_cutoff();
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- one COUNT over a table keyed by date, only once the cheap checks pass.
 		return (int) $wpdb->get_var(
@@ -118,6 +114,16 @@ final class Feedback {
 				'' !== $after ? $after : '0000-00-00'
 			)
 		);
+	}
+
+	/** The last day any import covers, or '' when nothing was imported. */
+	public static function own_data_cutoff(): string {
+		$after = '';
+		foreach ( Import_History::all() as $import ) {
+			$last  = '' !== $import['last'] ? $import['last'] : $import['end'];
+			$after = max( $after, $last );
+		}
+		return $after;
 	}
 
 	public static function handle_choice(): void {

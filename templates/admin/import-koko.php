@@ -18,12 +18,22 @@ defined( 'ABSPATH' ) || exit;
 use VireoAnalytics\Import_Controller;
 ?>
 <div class="wrap va-import">
+	<?php include VIREO_DIR . 'templates/admin/import-brand.php'; ?>
 	<h1><?php esc_html_e( 'Import from Koko Analytics', 'vireo-analytics' ); ?></h1>
+
+	<?php include VIREO_DIR . 'templates/admin/import-undo-notice.php'; ?>
 
 	<?php if ( ! $is_available ) : ?>
 		<div class="notice notice-warning">
-			<p><?php esc_html_e( 'No Koko Analytics data found in this database. If you just activated Koko Analytics, let it collect some pageviews first and come back.', 'vireo-analytics' ); ?></p>
+			<p><?php esc_html_e( 'Once Koko Analytics has collected some pageviews on this site, its history can be imported from here.', 'vireo-analytics' ); ?></p>
 		</div>
+		<p>
+			<a class="button" href="<?php echo esc_url( \VireoAnalytics\Settings::url( 'data' ) ); ?>"><?php esc_html_e( 'Back to import & export', 'vireo-analytics' ); ?></a>
+		</p>
+		<?php
+		$va_history = \VireoAnalytics\Import_History::all( 'koko' );
+		include VIREO_DIR . 'templates/admin/import-history.php';
+		?>
 	<?php else : ?>
 		<div class="va-import-card">
 			<?php if ( null !== $last_run ) : ?>
@@ -48,7 +58,7 @@ use VireoAnalytics\Import_Controller;
 					<?php if ( ! empty( $summary['min_date'] ) && ! empty( $summary['max_date'] ) ) : ?>
 						<div class="va-import-summary-row">
 							<span class="va-import-summary-label"><?php esc_html_e( 'Date range', 'vireo-analytics' ); ?></span>
-							<strong><?php echo esc_html( $summary['min_date'] . ' — ' . $summary['max_date'] ); ?></strong>
+							<strong><?php echo esc_html( $summary['min_date'] . ' to ' . $summary['max_date'] ); ?></strong>
 						</div>
 					<?php endif; ?>
 				</div>
@@ -56,12 +66,8 @@ use VireoAnalytics\Import_Controller;
 				<div class="va-import-warnings" data-va-import-before>
 					<p>
 						<strong><?php esc_html_e( 'What this does:', 'vireo-analytics' ); ?></strong>
-						<?php esc_html_e( 'Copies Koko\'s daily rollups into Vireo Analytics\'s tables. Koko\'s data is not modified.', 'vireo-analytics' ); ?>
-						<?php esc_html_e( 'Pageviews, visitors, pages and referrers come across. Countries, devices and events from Koko Analytics Pro are not imported.', 'vireo-analytics' ); ?>
-					</p>
-					<p>
-						<strong><?php esc_html_e( 'Run it once.', 'vireo-analytics' ); ?></strong>
-						<?php esc_html_e( 'An import adds what it reads to what Vireo Analytics already holds, so a second run would count the same history twice. Imports cannot be undone.', 'vireo-analytics' ); ?>
+						<?php esc_html_e( 'Copies Koko\'s daily rollups into Vireo Analytics\'s tables. Koko\'s data stays as it is.', 'vireo-analytics' ); ?>
+						<?php esc_html_e( 'Pageviews, visitors, pages and referrers come across.', 'vireo-analytics' ); ?>
 					</p>
 				</div>
 			<?php endif; ?>
@@ -69,36 +75,29 @@ use VireoAnalytics\Import_Controller;
 			<form id="va-import-koko-form" class="va-import-form" data-va-import-before>
 				<?php include VIREO_DIR . 'templates/admin/import-own-data.php'; ?>
 
-				<?php if ( null !== $last_run ) : ?>
-					<details class="va-import-again">
-						<summary><?php esc_html_e( 'Import again anyway', 'vireo-analytics' ); ?></summary>
-						<p><?php esc_html_e( 'Only if Vireo Analytics no longer holds the history from Koko Analytics, for example after its data was reset. Otherwise every day imported above is counted twice, and there is no way to take it back out.', 'vireo-analytics' ); ?></p>
-						<label class="va-import-checkbox">
-							<input type="checkbox" name="confirm_overlap" value="1" data-va-import-confirm />
-							<?php esc_html_e( 'I understand this adds the same history a second time.', 'vireo-analytics' ); ?>
-						</label>
-						<div class="va-import-actions">
-							<button type="submit" class="button" id="va-import-start" disabled>
-								<?php esc_html_e( 'Import again', 'vireo-analytics' ); ?>
-							</button>
-							<button type="button" class="button" id="va-import-cancel" hidden>
-								<?php esc_html_e( 'Cancel', 'vireo-analytics' ); ?>
-							</button>
-						</div>
-					</details>
-				<?php else : ?>
-					<div class="va-import-actions">
+				<p>
+					<?php esc_html_e( 'Days already imported, from any tool, are skipped, so running it again adds only the new days.', 'vireo-analytics' ); ?>
+				</p>
+
+				<div class="va-import-actions">
+					<?php if ( null !== $last_run ) : ?>
+						<button type="submit" class="button" id="va-import-start">
+							<?php esc_html_e( 'Import again', 'vireo-analytics' ); ?>
+						</button>
+					<?php else : ?>
 						<button type="submit" class="button button-primary" id="va-import-start">
 							<?php esc_html_e( 'Start import', 'vireo-analytics' ); ?>
 						</button>
-						<button type="button" class="button" id="va-import-cancel" hidden>
-							<?php esc_html_e( 'Cancel', 'vireo-analytics' ); ?>
-						</button>
-						<a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=vireo-analytics' ) ); ?>">
-							<?php esc_html_e( 'Back to Overview', 'vireo-analytics' ); ?>
+					<?php endif; ?>
+					<button type="button" class="button" id="va-import-cancel" hidden>
+						<?php esc_html_e( 'Cancel', 'vireo-analytics' ); ?>
+					</button>
+					<?php if ( null === $last_run ) : ?>
+						<a class="button" href="<?php echo esc_url( \VireoAnalytics\Settings::url( 'data' ) ); ?>">
+							<?php esc_html_e( 'Back to import & export', 'vireo-analytics' ); ?>
 						</a>
-					</div>
-				<?php endif; ?>
+					<?php endif; ?>
+				</div>
 			</form>
 
 			<div id="va-import-progress" class="va-import-progress" hidden>

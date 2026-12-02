@@ -1,0 +1,409 @@
+/*
+ * Buttons and form controls for every Vireo admin screen.
+ *
+ * The geometry and states follow the WP RSS Aggregator v5 admin app (its Button,
+ * TextInput, TextArea, Select, Checkbox and Radio components), so RebelCode's
+ * plugins share one style. Vireo keeps its own green as the primary colour.
+ * The tokens below are the only place these values live; screens don't
+ * override them.
+ *
+ * The surface tokens further down (page, panels, tables, tabs, badges, notices)
+ * come from the same app: tailwind.config.cjs for colours, type sizes and radii,
+ * and the components under core/js/src/admin/components for how they combine.
+ */
+
+:is(.va-root, .va-import, .va-sc) {
+	--va-c-primary: #2b7a64;
+	--va-c-primary-dark: #205e4c;
+	--va-c-ink: #1e1e1e;
+	--va-c-ink-soft: #2f2f2f;
+	--va-c-danger: #cc1818;
+	--va-c-danger-dark: #a20d0d;
+	--va-c-gray-100: #f0f0f0;
+	--va-c-gray-400: #ccc;
+	--va-c-gray-600: #949494;
+	--va-c-gray-700: #757575;
+	--va-c-white: #fff;
+
+	--va-c-radius: 2px;
+	--va-c-radius-check: 4px;
+	--va-c-font-size: 13px;
+	--va-c-gap: 8px;
+
+	--va-c-h-sm: 32px;
+	--va-c-h-md: 36px;
+	--va-c-h-lg: 40px;
+	--va-c-h-field: 40px;
+	--va-c-h-touch: 44px;
+
+	--va-c-pad-sm: 6px 14px;
+	--va-c-pad-md: 10px 14px;
+	--va-c-pad-lg: 12px 16px;
+	--va-c-pad-field: 12px 16px;
+	--va-c-pad-area: 8px 12px;
+	--va-c-pad-select: 12px 40px 12px 16px;
+
+	--va-c-check: 20px;
+	--va-c-ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+	accent-color: var(--va-c-primary);
+}
+
+/* ---- Surfaces ---------------------------------------------------------- */
+
+/*
+ * Source: wpra tailwind.config.cjs unless a component is named.
+ *   page          light-blue #f6f7fb      PeninsulaContent, ListPageLayout
+ *   line          gray-200 #e0e0e0        Divider, Table.Row, PeninsulaContent border
+ *   text          gray-900 #1e1e1e        Label, PeninsulaContent h1
+ *   text-2        gray-dark rgba(30,30,30,.62)  the gray-700 role (#757575 on white) as an
+ *                 alpha, so it keeps 4.5:1 on the page tint and the track where #757575 doesn't
+ *   text-3        gray-800 #2f2f2f        SidebarNotice
+ *   tint-*        InfoPanel bg-light-blue, SidebarNotice pale-yellow / pale-red
+ *   radius        rounded-xs 2px          InfoPanel, Menu, Toast
+ *   radius-pill   Badge rounded-[12px]
+ *   text sizes    fontSize scale: xs 11, sm 12, md 13, lg 16, xl 20, 2xl 24, 3xl 32
+ *   leading       leading-4 16, leading-5 20, leading-7 28 (default Tailwind scale)
+ */
+:is(.va-wrap, .va-root, .va-import, .va-sc) {
+	--va-c-page: #f6f7fb;
+	--va-c-line: #e0e0e0;
+	--va-c-text: #1e1e1e;
+	--va-c-text-2: rgba(30, 30, 30, 0.62);
+	--va-c-text-3: #2f2f2f;
+	--va-c-tint: #f6f7fb;
+	--va-c-tint-warn: #fef6eb;
+	--va-c-tint-error: #fdeded;
+	--va-c-tint-good: #f5fee5;
+	--va-c-warn: #f0b849;
+	--va-c-error: #cc1818;
+	--va-c-ok: #109331;
+
+	--va-c-radius-pill: 12px;
+	--va-c-fs-xs: 11px;
+	--va-c-fs-sm: 12px;
+	--va-c-fs-md: 13px;
+	--va-c-fs-lg: 16px;
+	--va-c-fs-xl: 20px;
+	--va-c-lh-xs: 16px;
+	--va-c-lh-md: 20px;
+	--va-c-lh-xl: 28px;
+
+	/* InfoPanel: px-8 py-6. The inline step narrows on a phone. */
+	--va-c-pad-panel: 24px clamp(16px, 4vw, 32px);
+	/* Table.Cell py-3, px-[25px]; Table.HeaderCell h-14. */
+	--va-c-pad-cell: 12px 16px;
+	/* Menu: shadow-md shadow-gray-300, only on floating surfaces. */
+	--va-c-shadow-float: 0 4px 6px -1px #ccc, 0 2px 4px -2px #ccc;
+}
+
+/* ---- Buttons ----------------------------------------------------------- */
+
+/* Each variant sets a few values and the state rules below read them. */
+:is(.va-root, .va-import, .va-sc) .button {
+	--_bg: var(--va-c-white);
+	--_fg: var(--va-c-primary);
+	--_bd: var(--va-c-primary);
+	--_bg-hover: var(--va-c-gray-100);
+	--_ring: 0 0 0 1px var(--va-c-primary);
+	--_bg-off: var(--va-c-white);
+	--_bd-off: var(--va-c-gray-600);
+
+	box-sizing: border-box;
+	position: relative;
+	display: inline-flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
+	gap: var(--va-c-gap);
+	min-height: var(--va-c-h-md);
+	margin: 0;
+	padding: var(--va-c-pad-md);
+	border: 1px solid var(--_bd);
+	border-radius: var(--va-c-radius);
+	background: var(--_bg);
+	color: var(--_fg);
+	font-family: inherit;
+	font-size: var(--va-c-font-size);
+	font-weight: 400;
+	line-height: 1;
+	text-align: center;
+	text-decoration: none;
+	text-shadow: none;
+	vertical-align: top;
+	box-shadow: none;
+	cursor: pointer;
+}
+:is(.va-root, .va-import, .va-sc) .button.button-primary {
+	--_bg: var(--va-c-primary);
+	--_fg: var(--va-c-white);
+	--_bd: transparent;
+	--_bg-hover: var(--va-c-primary-dark);
+	--_ring: 0 0 0 2px var(--va-c-white), 0 0 0 4px var(--va-c-primary);
+	--_bg-off: var(--va-c-gray-100);
+	--_bd-off: transparent;
+	border-width: 0;
+}
+:is(.va-root, .va-import, .va-sc) .button.button-secondary {
+	--_bg: var(--va-c-ink);
+	--_fg: var(--va-c-white);
+	--_bd: transparent;
+	--_bg-hover: var(--va-c-ink-soft);
+	--_ring: 0 0 0 2px var(--va-c-white), 0 0 0 4px var(--va-c-ink);
+	--_bg-off: var(--va-c-gray-100);
+	--_bd-off: transparent;
+	border-width: 0;
+}
+:is(.va-root, .va-import, .va-sc) .button.va-button-danger {
+	--_bg: var(--va-c-danger);
+	--_fg: var(--va-c-white);
+	--_bd: transparent;
+	--_bg-hover: var(--va-c-danger-dark);
+	--_ring: 0 0 0 2px var(--va-c-white), 0 0 0 5px var(--va-c-danger);
+	--_bg-off: var(--va-c-gray-100);
+	--_bd-off: transparent;
+	border-width: 0;
+}
+:is(.va-root, .va-import, .va-sc) .button.button-small {
+	min-height: var(--va-c-h-sm);
+	padding: var(--va-c-pad-sm);
+	font-size: var(--va-c-font-size);
+	line-height: 1;
+}
+:is(.va-root, .va-import, .va-sc) .button.button-large {
+	min-height: var(--va-c-h-lg);
+	padding: var(--va-c-pad-lg);
+	font-size: 16px;
+	line-height: 1;
+}
+
+/* WordPress colours hover, focus and pressed buttons in the admin colour
+   scheme. Every state is restated from the variant so the scheme never shows. */
+:is(.va-root, .va-import, .va-sc) .button:hover,
+:is(.va-root, .va-import, .va-sc) .button:focus,
+:is(.va-root, .va-import, .va-sc) .button:active {
+	border-color: var(--_bd);
+	background: var(--_bg);
+	color: var(--_fg);
+	box-shadow: none;
+	transform: none;
+	outline: 2px solid transparent;
+	outline-offset: 0;
+}
+:is(.va-root, .va-import, .va-sc) .button:active {
+	background: var(--_bg-hover);
+}
+@media (hover: hover) and (pointer: fine) {
+	:is(.va-root, .va-import, .va-sc) .button:hover {
+		background: var(--_bg-hover);
+	}
+}
+:is(.va-root, .va-import, .va-sc) .button:focus-visible {
+	box-shadow: var(--_ring);
+}
+
+/* WordPress marks its disabled buttons !important, so this has to as well.
+   A button busy with a request takes the disabled look, as in the WPRA app. */
+:is(.va-root, .va-import, .va-sc) .button:disabled,
+:is(.va-root, .va-import, .va-sc) .button[disabled],
+:is(.va-root, .va-import, .va-sc) .button.disabled,
+:is(.va-root, .va-import, .va-sc) .button[aria-disabled="true"],
+:is(.va-root, .va-import, .va-sc) .button[aria-busy="true"] {
+	border-color: var(--_bd-off) !important;
+	background: var(--_bg-off) !important;
+	color: var(--va-c-gray-600) !important;
+	box-shadow: none !important;
+	cursor: not-allowed;
+	transform: none;
+}
+:is(.va-root, .va-import, .va-sc) .button[aria-busy="true"] {
+	cursor: progress;
+}
+
+/* Links that look like text: the colour and focus ring of the app's text
+   button, without padding, so they still sit inside a sentence. */
+:is(.va-root, .va-import, .va-sc) .button-link {
+	border-radius: var(--va-c-radius);
+	color: var(--va-c-primary);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	box-shadow: none;
+}
+:is(.va-root, .va-import, .va-sc) .button-link:hover,
+:is(.va-root, .va-import, .va-sc) .button-link:focus,
+:is(.va-root, .va-import, .va-sc) .button-link:active {
+	color: var(--va-c-primary-dark);
+	box-shadow: none;
+	outline: 2px solid transparent;
+}
+:is(.va-root, .va-import, .va-sc) .button-link:focus-visible {
+	box-shadow: 0 0 0 2px var(--va-c-primary);
+}
+
+/* ---- Text fields and select -------------------------------------------- */
+
+/* The select is listed on its own lines. Its scope is doubled to outrank
+   core's `.wp-admin .form-table select` at phone widths; a screen's own select
+   rule needs the `.va-root` prefix to override it. */
+:is(.va-root, .va-import, .va-sc) :is(input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="date"], input[type="search"], input[type="email"], textarea),
+:is(.va-root, .va-import, .va-sc):is(.va-root, .va-import, .va-sc) select:not(:where([multiple], .va-filter-chip select)) {
+	box-sizing: border-box;
+	margin: 0;
+	border: 1px solid var(--va-c-gray-600);
+	border-radius: var(--va-c-radius);
+	background-color: var(--va-c-white);
+	color: #000;
+	font-family: inherit;
+	font-size: var(--va-c-font-size);
+	font-weight: 400;
+	box-shadow: none;
+	outline: 2px solid transparent;
+	outline-offset: 0;
+}
+:is(.va-root, .va-import, .va-sc) :is(input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="date"], input[type="search"], input[type="email"]),
+:is(.va-root, .va-import, .va-sc):is(.va-root, .va-import, .va-sc) select:not(:where([multiple], .va-filter-chip select)) {
+	height: var(--va-c-h-field);
+	min-height: var(--va-c-h-field);
+	padding: var(--va-c-pad-field);
+	line-height: 24px;
+}
+:is(.va-root, .va-import, .va-sc) textarea {
+	padding: var(--va-c-pad-area);
+	line-height: 24px;
+}
+:is(.va-root, .va-import, .va-sc) :is(input, textarea)::placeholder {
+	color: var(--va-c-gray-700);
+	opacity: 1;
+}
+:is(.va-root, .va-import, .va-sc):is(.va-root, .va-import, .va-sc) select:not(:where([multiple], .va-filter-chip select)) {
+	padding: var(--va-c-pad-select);
+	line-height: 16px;
+	color: var(--va-c-ink);
+	-webkit-appearance: none;
+	appearance: none;
+	background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%231e1e1e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 12px center;
+	background-size: 16px 16px;
+}
+:is(.va-root, .va-import, .va-sc) :is(input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="date"], input[type="search"], input[type="email"], textarea):hover,
+:is(.va-root, .va-import, .va-sc):is(.va-root, .va-import, .va-sc) select:not(:where([multiple], .va-filter-chip select)):hover {
+	border-color: var(--va-c-gray-600);
+}
+:is(.va-root, .va-import, .va-sc):is(.va-root, .va-import, .va-sc) select:not(:where([multiple], .va-filter-chip select)):hover {
+	color: var(--va-c-ink);
+}
+:is(.va-root, .va-import, .va-sc) :is(input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="date"], input[type="search"], input[type="email"], textarea):focus,
+:is(.va-root, .va-import, .va-sc):is(.va-root, .va-import, .va-sc) select:not(:where([multiple], .va-filter-chip select)):focus {
+	border-color: var(--va-c-primary);
+	box-shadow: 0 0 0 1px var(--va-c-primary);
+}
+:is(.va-root, .va-import, .va-sc):is(.va-root, .va-import, .va-sc) select:not(:where([multiple], .va-filter-chip select)):focus {
+	color: var(--va-c-ink);
+}
+:is(.va-root, .va-import, .va-sc) :is(input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="date"], input[type="search"], input[type="email"], textarea)[aria-invalid="true"],
+:is(.va-root, .va-import, .va-sc):is(.va-root, .va-import, .va-sc) select:not(:where([multiple], .va-filter-chip select))[aria-invalid="true"] {
+	border-color: var(--va-c-danger);
+}
+:is(.va-root, .va-import, .va-sc) :is(input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="date"], input[type="search"], input[type="email"], textarea)[aria-invalid="true"]:focus,
+:is(.va-root, .va-import, .va-sc):is(.va-root, .va-import, .va-sc) select:not(:where([multiple], .va-filter-chip select))[aria-invalid="true"]:focus {
+	box-shadow: 0 0 0 1px var(--va-c-danger);
+}
+:is(.va-root, .va-import, .va-sc) :is(input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="date"], input[type="search"], input[type="email"], textarea):disabled,
+:is(.va-root, .va-import, .va-sc):is(.va-root, .va-import, .va-sc) select:not(:where([multiple], .va-filter-chip select)):disabled {
+	border-color: var(--va-c-gray-400);
+	background-color: var(--va-c-gray-100);
+	color: var(--va-c-gray-600);
+	cursor: not-allowed;
+	opacity: 1;
+}
+
+/* ---- Checkbox and radio ------------------------------------------------ */
+
+:is(.va-root, .va-import, .va-sc) :is(input[type="checkbox"], input[type="radio"]) {
+	-webkit-appearance: none;
+	appearance: none;
+	box-sizing: border-box;
+	display: inline-block;
+	flex: none;
+	width: var(--va-c-check);
+	min-width: var(--va-c-check);
+	height: var(--va-c-check);
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--va-c-gray-700);
+	border-radius: var(--va-c-radius-check);
+	background: var(--va-c-white) no-repeat center / 100% 100%;
+	color: var(--va-c-primary);
+	vertical-align: middle;
+	box-shadow: none;
+	outline: 2px solid transparent;
+	cursor: pointer;
+}
+:is(.va-root, .va-import, .va-sc) input[type="radio"] {
+	border-radius: 100%;
+}
+:is(.va-root, .va-import, .va-sc) :is(input[type="checkbox"], input[type="radio"])::before {
+	content: none;
+}
+:is(.va-root, .va-import, .va-sc) input[type="checkbox"]:checked {
+	border-color: transparent;
+	background-color: var(--va-c-primary);
+	background-image: url("data:image/svg+xml;utf8,%3Csvg viewBox='0 0 16 16' fill='white' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%3E%3C/svg%3E");
+}
+:is(.va-root, .va-import, .va-sc) input[type="radio"]:checked {
+	border-color: transparent;
+	background-color: var(--va-c-primary);
+	background-image: url("data:image/svg+xml;utf8,%3Csvg viewBox='0 0 16 16' fill='white' xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle cx='8' cy='8' r='3'/%3E%3C/svg%3E");
+}
+:is(.va-root, .va-import, .va-sc) :is(input[type="checkbox"], input[type="radio"]):hover,
+:is(.va-root, .va-import, .va-sc) :is(input[type="checkbox"], input[type="radio"]):focus {
+	box-shadow: none;
+}
+:is(.va-root, .va-import, .va-sc) :is(input[type="checkbox"], input[type="radio"]):focus-visible {
+	border-width: 2px;
+	border-color: var(--va-c-primary);
+}
+:is(.va-root, .va-import, .va-sc) :is(input[type="checkbox"], input[type="radio"]):checked:focus-visible {
+	border-color: transparent;
+	box-shadow: 0 0 0 2px var(--va-c-white), 0 0 0 4px var(--va-c-primary);
+}
+:is(.va-root, .va-import, .va-sc) :is(input[type="checkbox"], input[type="radio"]):disabled {
+	border-color: #bbb;
+	background-color: #f6f7fb;
+	cursor: not-allowed;
+	opacity: 1;
+}
+:is(.va-root, .va-import, .va-sc) :is(input[type="checkbox"], input[type="radio"]):disabled:checked {
+	background-color: var(--va-c-gray-600);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	:is(.va-root, .va-import, .va-sc) :is(.button, input, select, textarea) {
+		transition-property: box-shadow;
+		transition-duration: 150ms;
+		transition-timing-function: var(--va-c-ease);
+	}
+}
+
+/* Phones and tablets: the control's own box stays the app's size, and the
+   thing a thumb has to find grows to 44px. */
+@media (pointer: coarse) {
+	:is(.va-root, .va-import, .va-sc) .button.button,
+	:is(.va-root, .va-import, .va-sc) :is(input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="date"], input[type="search"], input[type="email"]),
+	:is(.va-root, .va-import, .va-sc):is(.va-root, .va-import, .va-sc) select:not(:where([multiple], .va-filter-chip select)) {
+		min-height: var(--va-c-h-touch);
+	}
+	:is(.va-root, .va-import, .va-sc) label:has(> :is(input[type="checkbox"], input[type="radio"])) {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: var(--va-c-h-touch);
+	}
+}
+
+/* The WP admin background behind every Vireo screen takes the WPRA page tint.
+   The body class WordPress adds holds the screen's slug. */
+body[class*="_page_vireo-"] #wpcontent {
+	background: var(--va-c-page, #f6f7fb);
+}

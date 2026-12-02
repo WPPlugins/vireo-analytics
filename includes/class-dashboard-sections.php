@@ -26,7 +26,14 @@ final class Dashboard_Sections {
 	 * @return array<string, array{label:string, template:string, width:string}>
 	 */
 	public static function definitions(): array {
+		// The trend comes first, straight under the totals, as in every
+		// analytics tool people already know; what changed explains it below.
 		return [
+			'chart'         => [
+				'label'    => __( 'Traffic chart', 'vireo-analytics' ),
+				'template' => 'chart.php',
+				'width'    => 'full',
+			],
 			'drivers'       => [
 				'label'    => __( 'What changed', 'vireo-analytics' ),
 				'template' => 'drivers.php',
@@ -38,7 +45,7 @@ final class Dashboard_Sections {
 				'width'    => 'third',
 			],
 			'top-referrers' => [
-				'label'    => __( 'Top referrers', 'vireo-analytics' ),
+				'label'    => __( 'Where visitors come from', 'vireo-analytics' ),
 				'template' => 'top-referrers.php',
 				'width'    => 'third',
 			],
@@ -46,11 +53,6 @@ final class Dashboard_Sections {
 				'label'    => __( 'Top countries', 'vireo-analytics' ),
 				'template' => 'countries.php',
 				'width'    => 'third',
-			],
-			'chart'         => [
-				'label'    => __( 'Traffic chart', 'vireo-analytics' ),
-				'template' => 'chart.php',
-				'width'    => 'full',
 			],
 			'devices'       => [
 				'label'    => __( 'Technology', 'vireo-analytics' ),

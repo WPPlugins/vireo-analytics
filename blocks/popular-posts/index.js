@@ -34,10 +34,15 @@
 				} )
 				.map( function ( t ) {
 					var on = props.value.indexOf( t.slug ) !== -1;
+					// The last ticked type can't be unticked. It used to snap
+					// back to Posts without a word, switching what the block shows.
+					var last = on && props.value.length === 1;
 					return el( CheckboxControl, {
 						key: t.slug,
 						label: t.name,
 						checked: on,
+						disabled: last,
+						help: last ? __( 'At least one type stays selected.', 'vireo-analytics' ) : undefined,
 						onChange: function ( checked ) {
 							var next = props.value.filter( function ( s ) {
 								return s !== t.slug;
@@ -108,6 +113,9 @@
 								{ value: 'list', label: __( 'List', 'vireo-analytics' ) },
 								{ value: 'thumbnails', label: __( 'List with featured images', 'vireo-analytics' ) },
 							],
+							help: 'thumbnails' === a.display
+								? __( 'Posts without a featured image are listed by title only.', 'vireo-analytics' )
+								: undefined,
 							onChange: function ( v ) {
 								set( { display: v } );
 							},
@@ -134,6 +142,15 @@
 					el( ServerSideRender, {
 						block: 'vireo/popular-posts',
 						attributes: a,
+						// The block prints nothing on the site when no post qualifies;
+						// in the editor that left a blank gap with no reason given.
+						EmptyResponsePlaceholder: function () {
+							return el(
+								'p',
+								{ className: 'vireo-popular-posts__empty' },
+								__( 'No posts of the selected types have views in this period yet. Visitors see nothing here until they do.', 'vireo-analytics' )
+							);
+						},
 						urlQueryArgs: 'number' === typeof postId ? { post_id: postId } : {},
 					} )
 				)

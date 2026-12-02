@@ -27,10 +27,7 @@ foreach ( $va_vitals as $va_metric_data ) {
 }
 ?>
 <div class="va-card va-vitals">
-	<h2 class="va-card-title">
-		<?php esc_html_e( 'Page speed, as your readers got it', 'vireo-analytics' ); ?>
-		<span class="va-speed-source va-speed-source-field"><?php esc_html_e( 'Field: your real visitors', 'vireo-analytics' ); ?></span>
-	</h2>
+	<h2 class="va-card-title"<?php echo $va_vitals_samples > 0 ? ' title="' . esc_attr( sprintf( /* translators: %s: formatted number of measured visits */ _n( '75th percentile of %s real visit', '75th percentile of %s real visits', $va_vitals_samples, 'vireo-analytics' ), number_format_i18n( $va_vitals_samples ) ) ) . '"' : ''; ?>><?php esc_html_e( 'Page speed from real visits', 'vireo-analytics' ); ?></h2>
 
 	<?php if ( empty( $va_vitals ) ) : ?>
 		<p class="va-vitals-footnote"><?php esc_html_e( 'No speed measurements from real visits in this range yet. They appear as people load your pages.', 'vireo-analytics' ); ?></p>
@@ -43,36 +40,20 @@ foreach ( $va_vitals as $va_metric_data ) {
 			}
 			$va_data = $va_vitals[ $va_metric ];
 			?>
-			<div class="va-vitals-metric va-vitals-<?php echo esc_attr( $va_data['rating'] ); ?>">
+			<div class="va-vitals-metric va-vitals-<?php echo esc_attr( $va_data['rating'] ); ?>" title="<?php echo esc_attr( Vitals::explanation( $va_metric ) ); ?>">
 				<span class="va-vitals-value">
 					<?php echo esc_html( $va_data['display'] ); ?>
 					<span class="va-vitals-grade"><?php echo esc_html( Vitals::rating_label( $va_data['rating'] ) ); ?></span>
 				</span>
-				<span class="va-vitals-label"><?php echo esc_html( Vitals::label( $va_metric ) ); ?></span>
-				<span class="va-vitals-note"><?php echo esc_html( Vitals::explanation( $va_metric ) ); ?></span>
+				<span class="va-vitals-label">
+					<?php echo esc_html( Vitals::label( $va_metric ) ); ?>
+					<?php // Google's names, so these line up with PageSpeed Insights below. ?>
+					<span class="va-vitals-abbr"><?php echo esc_html( strtoupper( $va_metric ) ); ?></span>
+				</span>
 			</div>
 		<?php endforeach; ?>
 	</div>
 
-	<p class="va-vitals-footnote">
-		<?php esc_html_e( 'Three in four visits did at least this well. Google grades pages on this line rather than the average, so the slowest quarter of visits counts against you.', 'vireo-analytics' ); ?>
-		<?php
-		$va_vitals_count = '<strong>' . esc_html( number_format_i18n( $va_vitals_samples ) ) . '</strong>';
-		if ( $va_vitals_samples < 30 ) {
-			printf(
-				/* translators: %s: formatted number of measured visits */
-				esc_html( _n( 'Only %s real visit measured so far, so expect these to move.', 'Only %s real visits measured so far, so expect these to move.', $va_vitals_samples, 'vireo-analytics' ) ),
-				$va_vitals_count // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above
-			);
-		} else {
-			printf(
-				/* translators: %s: formatted number of measured visits */
-				esc_html( _n( 'Measured from %s real visit, not a lab test.', 'Measured from %s real visits, not a lab test.', $va_vitals_samples, 'vireo-analytics' ) ),
-				$va_vitals_count // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above
-			);
-		}
-		?>
-	</p>
 	<?php endif; ?>
 
 	<?php

@@ -37,7 +37,7 @@ final class Event_Detail {
 			return;
 		}
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view reached only via the nonce-verified view router
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view read-only view state
 		$name = isset( $_GET['name'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['name'] ) ) : '';
 		$name = strtolower( (string) preg_replace( '/[^a-z0-9_\-]/i', '', $name ) );
 		$name = substr( $name, 0, 100 );
@@ -54,10 +54,13 @@ final class Event_Detail {
 		$totals = $this->get_totals( $name, $start, $end );
 		$daily  = $this->get_daily_series( $name, $start, $end );
 		$values = $this->get_top_values( $name, $start, $end, 20 );
+		// The leaderboard stops at 20, so its length can't stand in for the total.
+		$va_value_count = $this->count_values( $name, $start, $end );
 
 		// Template locals.
 		$va_event_name = $name;
-		$va_back_url   = admin_url( 'admin.php?page=vireo-analytics' );
+		// Events live on the Campaigns tab, so that's where Back goes.
+		$va_back_url   = admin_url( 'admin.php?page=vireo-analytics&tab=campaigns' );
 		$va_page_title = sprintf(
 			/* translators: %s: event name */
 			__( 'Event · %s', 'vireo-analytics' ),
@@ -73,11 +76,11 @@ final class Event_Detail {
 	 * @return array{0:string,1:string,2:string}
 	 */
 	private function resolve_range_from_request(): array {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view reached only via the nonce-verified view router
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view read-only view state
 		$period = isset( $_GET['period'] ) ? sanitize_key( (string) $_GET['period'] ) : '';
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view reached only via the nonce-verified view router
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view read-only view state
 		$start  = isset( $_GET['start_date'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['start_date'] ) ) : '';
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view reached only via the nonce-verified view router
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view read-only view state
 		$end    = isset( $_GET['end_date'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['end_date'] ) ) : '';
 
 		$valid = static fn( string $s ): bool => (bool) preg_match( '/^\d{4}-\d{2}-\d{2}$/', $s );
@@ -89,25 +92,14 @@ final class Event_Detail {
 			return [ $start, $end, 'custom' ];
 		}
 
+		$range = '' !== $period ? Dashboard::preset_range( $period ) : null;
+		if ( null !== $range ) {
+			return [ $range['start'], $range['end'], $period ];
+		}
+
 		$tz    = wp_timezone();
 		$today = ( new \DateTimeImmutable( 'now', $tz ) )->setTime( 0, 0, 0 );
 		$fmt   = 'Y-m-d';
-
-		switch ( $period ) {
-			case 'today':
-				return [ $today->format( $fmt ), $today->format( $fmt ), 'today' ];
-			case 'yesterday':
-				$d = $today->modify( '-1 day' );
-				return [ $d->format( $fmt ), $d->format( $fmt ), 'yesterday' ];
-			case 'last_7':
-				return [ $today->modify( '-6 days' )->format( $fmt ), $today->format( $fmt ), 'last_7' ];
-			case 'last_14':
-				return [ $today->modify( '-13 days' )->format( $fmt ), $today->format( $fmt ), 'last_14' ];
-			case 'last_30':
-				return [ $today->modify( '-29 days' )->format( $fmt ), $today->format( $fmt ), 'last_30' ];
-			case 'last_90':
-				return [ $today->modify( '-89 days' )->format( $fmt ), $today->format( $fmt ), 'last_90' ];
-		}
 
 		return [
 			$today->modify( '-' . ( self::DEFAULT_DAYS - 1 ) . ' days' )->format( $fmt ),
@@ -214,6 +206,31 @@ final class Event_Detail {
 
 		set_transient( $cache_key, $series, self::CACHE_TTL );
 		return $series;
+	}
+
+	/**
+	 * How many different values this event carried in the range.
+	 */
+	public function count_values( string $name, string $start, string $end ): int {
+		$cache_key = self::CACHE_GROUP . 'nvals_' . md5( Sites::current() . '|' . $name . '|' . $start . '|' . $end );
+		$cached    = get_transient( $cache_key );
+		if ( false !== $cached ) {
+			return (int) $cached;
+		}
+
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
+		$n = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(DISTINCT event_value) FROM %i WHERE event_name = %s AND date BETWEEN %s AND %s AND event_value <> ''",
+				Sites::table( 'event_stats' ),
+				$name,
+				$start,
+				$end
+			)
+		);
+		set_transient( $cache_key, $n, self::CACHE_TTL );
+		return $n;
 	}
 
 	/**

@@ -5,3 +5,4 @@
 #wpadminbar .va-ab-wrap { display: flex; align-items: center; gap: 8px; height: 32px; }
 #wpadminbar .va-ab-spark { vertical-align: middle; opacity: 0.95; }
 #wpadminbar .va-ab-count { font-size: 11px; font-weight: 600; color: #e0e0e0; font-variant-numeric: tabular-nums; }
+#wpadminbar .va-ab-unit { font-size: 11px; color: #a7aaad; margin-left: -4px; }

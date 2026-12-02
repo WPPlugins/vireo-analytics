@@ -136,12 +136,42 @@
 			nav.addEventListener( 'keydown', function ( ev ) {
 				var tab = ev.target.closest( '[data-va-tab]' );
 				if ( ! tab ) return;
+				// Tabs are links, which Space doesn't press; a tab should.
+				if ( ' ' === ev.key ) {
+					ev.preventDefault();
+					activate( nav, tab.getAttribute( 'data-va-tab' ), { focus: true } );
+					return;
+				}
 				var step = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
 				if ( ! step ) return;
 				ev.preventDefault();
 				var next = tabs[ ( tabs.indexOf( tab ) + step + tabs.length ) % tabs.length ];
 				activate( nav, next.getAttribute( 'data-va-tab' ), { focus: true } );
 			} );
+
+			// On a phone the bar scrolls sideways; start it at the open tab so a
+			// page loaded on the last tab doesn't hide which one is showing.
+			var current = nav.querySelector( '[data-va-tab][aria-selected="true"]' );
+			if ( current && nav.scrollWidth > nav.clientWidth ) {
+				nav.scrollLeft += current.getBoundingClientRect().left - nav.getBoundingClientRect().left - 12;
+			}
+
+			// Fade whichever edge has more tabs past it, and keep the open tab in view.
+			var markEdges = function () {
+				var max = nav.scrollWidth - nav.clientWidth;
+				nav.classList.toggle( 'has-more-start', nav.scrollLeft > 4 );
+				nav.classList.toggle( 'has-more-end', max > 4 && nav.scrollLeft < max - 4 );
+			};
+			nav.addEventListener( 'scroll', markEdges, { passive: true } );
+			window.addEventListener( 'resize', markEdges );
+			nav.addEventListener( 'vireo:tab', function () {
+				var open = nav.querySelector( '[data-va-tab][aria-selected="true"]' );
+				if ( open && nav.scrollWidth > nav.clientWidth ) {
+					nav.scrollLeft += open.getBoundingClientRect().left - nav.getBoundingClientRect().left - 12;
+				}
+				markEdges();
+			} );
+			markEdges();
 
 			openHashTarget( nav );
 		} );

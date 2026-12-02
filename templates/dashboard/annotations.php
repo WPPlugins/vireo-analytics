@@ -25,12 +25,18 @@ if ( empty( $va_annotations ) && empty( $va_can_annotate ) ) {
 
 	<ul class="va-annotations-list" data-va-annotations-list>
 		<?php foreach ( (array) $va_annotations as $va_note ) : ?>
-			<li data-va-annotation="<?php echo esc_attr( (string) $va_note['id'] ); ?>">
-				<span class="va-annotation-date"><?php echo esc_html( $va_note['date'] ); ?></span>
+			<li data-va-annotation="<?php echo esc_attr( (string) $va_note['id'] ); ?>"<?php echo 'auto' === ( $va_note['source'] ?? '' ) ? ' class="is-auto"' : ''; ?>>
+				<span class="va-annotation-date"><?php echo esc_html( vireo_format_day( (string) $va_note['date'] ) ); ?></span>
 				<span class="va-annotation-label"><?php echo esc_html( $va_note['label'] ); ?></span>
+				<?php if ( 'auto' === ( $va_note['source'] ?? '' ) ) : ?>
+					<span class="va-annotation-badge"><?php esc_html_e( 'Auto', 'vireo-analytics' ); ?></span>
+				<?php endif; ?>
 				<?php if ( ! empty( $va_can_annotate ) ) : ?>
 					<button type="button" class="va-annotation-remove" data-va-annotation-remove
-						aria-label="<?php esc_attr_e( 'Remove this note', 'vireo-analytics' ); ?>">&times;</button>
+						aria-label="<?php
+						/* translators: %s: the date a note is pinned to. */
+						echo esc_attr( sprintf( __( 'Remove the note for %s', 'vireo-analytics' ), vireo_format_day( (string) $va_note['date'] ) ) );
+						?>">&times;</button>
 				<?php endif; ?>
 			</li>
 		<?php endforeach; ?>
@@ -58,7 +64,7 @@ if ( empty( $va_annotations ) && empty( $va_can_annotate ) ) {
 			<input type="text" id="va-annotation-label" name="label" maxlength="160"
 				placeholder="<?php esc_attr_e( 'Newsletter went out', 'vireo-analytics' ); ?>" required />
 
-			<button type="submit" class="button"><?php esc_html_e( 'Add note', 'vireo-analytics' ); ?></button>
+			<button type="submit" class="button button-large"><?php esc_html_e( 'Add note', 'vireo-analytics' ); ?></button>
 			<span class="va-annotation-error" data-va-annotation-error role="alert"></span>
 		</form>
 	<?php endif; ?>

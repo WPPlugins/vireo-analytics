@@ -359,7 +359,7 @@ final class Year_Review {
 		}
 		if ( ! empty( $extra['top_source']['label'] ) ) {
 			/* translators: 1: referrer name, 2: number of pageviews */
-			$lines[] = sprintf( __( 'Top referrer: %1$s (%2$s pageviews).', 'vireo-analytics' ), $extra['top_source']['label'], number_format_i18n( (int) $extra['top_source']['pageviews'] ) );
+			$lines[] = sprintf( __( 'Top referring site: %1$s (%2$s pageviews).', 'vireo-analytics' ), $extra['top_source']['label'], number_format_i18n( (int) $extra['top_source']['pageviews'] ) );
 		}
 		if ( ! empty( $extra['top_country'] ) ) {
 			/* translators: %s: country name */
@@ -395,7 +395,6 @@ final class Year_Review {
 		$args = [
 			'page' => 'vireo-analytics',
 			'view' => 'year',
-			'_vrn' => Dashboard::view_nonce(),
 		];
 		if ( $year > 0 ) {
 			$args['year'] = $year;
@@ -423,7 +422,8 @@ final class Year_Review {
 	 */
 	public static function build( int $year, string $today ): array {
 		$runs  = Import_History::all();
-		$key   = self::CACHE_GROUP . md5( $year . '|' . $today . '|' . count( $runs ) . '|' . ( $runs[0]['at'] ?? 0 ) );
+		// Labels such as Home are translated before caching, so the locale keys it.
+		$key   = self::CACHE_GROUP . md5( $year . '|' . $today . '|' . determine_locale() . '|' . count( $runs ) . '|' . ( $runs[0]['at'] ?? 0 ) . '|' . Dashboard::cache_generation() );
 		$found = get_transient( $key );
 		if ( is_array( $found ) ) {
 			return $found;
@@ -492,7 +492,19 @@ final class Year_Review {
 		}
 		usort( $sources, static fn( array $a, array $b ): int => $b['pageviews'] <=> $a['pageviews'] );
 
-		$countries = $dashboard->get_countries( $start, $end, 5 );
+		// Countries only over the days that have country data. Imported
+		// history carries totals alone, so a year that starts with imports
+		// ranked "Unknown" first; the card now names the day coverage begins.
+		$coverage  = Country_Coverage::for_range( $start, $end );
+		$geo_start = '' !== $coverage['from'] && $coverage['from'] > $start ? $coverage['from'] : $start;
+		$countries = [];
+		if ( $coverage['known'] > 0 ) {
+			$known_in = Country_Coverage::for_range( $geo_start, $end )['known'];
+			foreach ( $dashboard->get_countries( $geo_start, $end, 5 ) as $row ) {
+				$row['share'] = $known_in > 0 ? round( (int) $row['visitors'] / $known_in * 100, 1 ) : null;
+				$countries[]  = $row;
+			}
+		}
 
 		$gsc     = Search_Console::summary( $start, $end );
 		$queries = null === $gsc ? [] : Search_Console::top_queries( $start, $end, 5 );
@@ -531,6 +543,7 @@ final class Year_Review {
 			'new_posts'    => self::new_posts( $year, $start, $end, 5 ),
 			'sources'      => $sources,
 			'countries'    => $countries,
+			'coverage'     => $coverage + [ 'start' => $geo_start ],
 			'gsc'          => $gsc,
 			'queries'      => $queries,
 			'ai'           => [
@@ -621,7 +634,7 @@ final class Year_Review {
 
 	/** The year in the URL, when it is one with data; otherwise this year. */
 	private static function requested_year( array $years, string $today ): int {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in Dashboard::request_is_trusted()
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 		$asked = Dashboard::request_is_trusted() && isset( $_GET['year'] ) ? absint( $_GET['year'] ) : 0;
 		return in_array( $asked, $years, true ) ? $asked : (int) substr( $today, 0, 4 );
 	}

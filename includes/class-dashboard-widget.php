@@ -1,8 +1,8 @@
 <?php
 /**
- * WP admin dashboard widget — full-width Vireo Analytics snapshot.
- * Today's totals, 30-day bar chart (visitors + pageviews), period deltas,
- * best day, top pages and top referrers.
+ * WP admin dashboard widget — Vireo Analytics snapshot.
+ * Today's totals, a daily chart (14 days in a column, 30 at full width),
+ * period deltas, top pages and top referrers.
  */
 
 namespace VireoAnalytics;
@@ -12,8 +12,12 @@ defined( 'ABSPATH' ) || exit;
 final class Dashboard_Widget {
 
 	private const WIDGET_ID = 'vireo_analytics_overview';
-	private const CACHE_KEY = 'vireo_dashboard_widget_data_v3';
+	private const CACHE_KEY = 'vireo_dashboard_widget_data_v6';
 	private const CACHE_TTL = 300;
+
+	/** Which figure the period block shows, per user: pageviews or visitors. */
+	public const METRIC_META  = 'va_widget_metric';
+	public const METRIC_NONCE = 'vireo_widget_metric';
 
 	private static ?self $instance = null;
 
@@ -27,6 +31,27 @@ final class Dashboard_Widget {
 	private function __construct() {
 		add_action( 'wp_dashboard_setup', [ $this, 'register' ] );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_assets' ] );
+		add_action( 'wp_ajax_vireo_widget_metric', [ $this, 'ajax_save_metric' ] );
+	}
+
+	/** The Pageviews / Visitors choice, remembered per user. */
+	public function ajax_save_metric(): void {
+		if ( ! current_user_can( Installer::CAPABILITY ) ) {
+			wp_send_json_error( [ 'message' => 'forbidden' ], 403 );
+		}
+		check_ajax_referer( self::METRIC_NONCE, 'nonce' );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified by check_ajax_referer above.
+		$metric = isset( $_POST['metric'] ) ? sanitize_key( (string) $_POST['metric'] ) : '';
+		if ( ! in_array( $metric, [ 'pageviews', 'visitors' ], true ) ) {
+			wp_send_json_error( [ 'message' => 'metric' ], 400 );
+		}
+		update_user_meta( get_current_user_id(), self::METRIC_META, $metric );
+		wp_send_json_success( [ 'metric' => $metric ] );
+	}
+
+	public static function user_metric(): string {
+		$metric = (string) get_user_meta( get_current_user_id(), self::METRIC_META, true );
+		return 'visitors' === $metric ? 'visitors' : 'pageviews';
 	}
 
 	/**
@@ -34,7 +59,8 @@ final class Dashboard_Widget {
 	 * Capability-gated to the same check that register() uses for visibility —
 	 * non-eligible users never see the widget so they don't need the CSS.
 	 */
-	public function enqueue_assets( string $hook ): void {
+	public function enqueue_assets( $hook ): void {
+		$hook = (string) $hook;
 		if ( 'index.php' !== $hook ) {
 			return;
 		}
@@ -47,6 +73,21 @@ final class Dashboard_Widget {
 			VIREO_URL . 'assets/css/dashboard-widget.css',
 			[],
 			$ver
+		);
+		wp_enqueue_script(
+			'va-dashboard-widget',
+			VIREO_URL . 'assets/js/dashboard-widget.js',
+			[],
+			(int) @filemtime( VIREO_DIR . 'assets/js/dashboard-widget.js' ) ?: VIREO_VERSION,
+			true
+		);
+		wp_localize_script(
+			'va-dashboard-widget',
+			'vireoWidget',
+			[
+				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
+				'nonce'   => wp_create_nonce( self::METRIC_NONCE ),
+			]
 		);
 	}
 
@@ -74,10 +115,18 @@ final class Dashboard_Widget {
 	public function render(): void {
 		$d = $this->get_data();
 
-		$today_pv = (int) $d['today']['pageviews'];
-		$today_v  = (int) $d['today']['visitors'];
+		// Today's rollup row plus what is still in the buffer. On a host that
+		// runs wp-cron from system cron the buffer holds up to the cron
+		// interval of hits, and just after midnight the new day has no row at
+		// all, so this read 0 beside a live count of 10. The cache above is
+		// five minutes; the buffer is read fresh and cheaply each time.
+		$pending  = Pending::today();
+		$today_pv = (int) $d['today']['pageviews'] + (int) $pending['pageviews'];
+		$today_v  = (int) $d['today']['visitors'] + (int) $pending['visitors'];
 
-		echo '<div class="va-dw">';
+		$metric = self::user_metric();
+
+		echo '<div class="va-dw" data-va-dw data-va-dw-metric="' . esc_attr( $metric ) . '"><div class="va-dw-body">';
 
 		// ---------- Row 1 — hero (signals that change every day) ----------
 		$va_pro_active = (bool) apply_filters( 'vireo_pro_is_active', false );
@@ -89,14 +138,26 @@ final class Dashboard_Widget {
 		echo '<div class="va-dw-stat">';
 		echo '<span class="va-dw-stat-label">' . esc_html__( 'Pageviews today', 'vireo-analytics' ) . '</span>';
 		echo '<div class="va-dw-stat-row"><span class="va-dw-stat-value">' . esc_html( number_format_i18n( $today_pv ) ) . '</span>';
-		$this->render_delta( $today_pv, (int) $d['yesterday']['pageviews'] );
+		// Today is only part of a day, so it is compared with yesterday up to
+		// the same time: the hourly rollups, hour by hour, rather than the
+		// whole of yesterday scaled by the share of the day gone. The scaled
+		// version read -100% at nineteen minutes past midnight.
+		$va_same_time = $this->yesterday_to_now( $d['yesterday_hours'], $d['yesterday'] );
+		$va_tip       = __( 'Compared with yesterday up to the same time of day.', 'vireo-analytics' );
+		$va_yday      = gmdate( 'Y-m-d', strtotime( vireo_bucket_date() . ' 00:00:00 UTC' ) - DAY_IN_SECONDS );
+		$va_yday_note = self::untracked_note( Drivers::tracking_since(), $va_yday, (int) $va_same_time['pageviews'], $va_yday, vireo_bucket_date() );
+		if ( '' === $va_yday_note ) {
+			$this->render_delta( $today_pv, (int) $va_same_time['pageviews'], $va_tip );
+		}
 		echo '</div>';
 		echo '</div>';
 
 		echo '<div class="va-dw-stat">';
 		echo '<span class="va-dw-stat-label">' . esc_html__( 'Visitors today', 'vireo-analytics' ) . '</span>';
 		echo '<div class="va-dw-stat-row"><span class="va-dw-stat-value">' . esc_html( number_format_i18n( $today_v ) ) . '</span>';
-		$this->render_delta( $today_v, (int) $d['yesterday']['visitors'] );
+		if ( '' === $va_yday_note ) {
+			$this->render_delta( $today_v, (int) $va_same_time['visitors'], $va_tip );
+		}
 		echo '</div>';
 		echo '</div>';
 
@@ -109,21 +170,45 @@ final class Dashboard_Widget {
 
 		echo '</div>';
 
-		// ---------- Row 2 — 14-day bar chart (Koko-style overlap) ----------
-		echo '<div class="va-dw-chart-head">';
-		echo '<div class="va-dw-chart-title">' . esc_html__( 'Last 14 days', 'vireo-analytics' ) . '</div>';
-		echo '<div class="va-dw-chart-legend">';
-		echo '<span class="va-dw-legend-dot va-dw-legend-pv"></span>' . esc_html__( 'Pageviews', 'vireo-analytics' );
-		echo '<span class="va-dw-legend-dot va-dw-legend-vis"></span>' . esc_html__( 'Visitors', 'vireo-analytics' );
+		// ---------- Row 2 — daily chart ----------
+		// The chart's last day is today, with the buffer added so it agrees
+		// with the figure above it.
+		$days_30 = $d['days_30'];
+		$last    = count( $days_30 ) - 1;
+		if ( $last >= 0 && $days_30[ $last ]['date'] === vireo_bucket_date() ) {
+			$days_30[ $last ]['pageviews'] += (int) $pending['pageviews'];
+			$days_30[ $last ]['visitors']  += (int) $pending['visitors'];
+		}
+		// Both ranges are drawn and the stylesheet shows the one that fits:
+		// fourteen days in a dashboard column, thirty when the widget has the
+		// whole width. The server can't know which it will be.
+		$extra = $days_30
+			? Chart_Series::for_chart( 'widget', 'day', $days_30[0]['date'], $days_30[ $last ]['date'], array_column( $days_30, 'date' ), false )
+			: [];
+		$extra_on = false;
+		foreach ( $extra as $series ) {
+			$extra_on = $extra_on || $series['enabled'];
+		}
+		echo '<div class="va-dw-trend' . ( $extra ? ' has-extra' : '' ) . ( $extra_on ? ' is-extra-on' : '' ) . '">';
+		echo '<div class="va-dw-trend-14">' . $this->render_chart( array_slice( $days_30, -14 ), __( 'Last 14 days', 'vireo-analytics' ), self::slice_extra( $extra, 14 ) ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '<div class="va-dw-trend-30">' . $this->render_chart( $days_30, __( 'Last 30 days', 'vireo-analytics' ), $extra ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		echo '</div>';
-		echo '</div>';
-		echo $this->render_chart( $d['days_14'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 
 		// ---------- Row 3 — period summaries (compact) ----------
+		// One figure per period, pageviews or visitors, the reader's choice.
+		echo '<div class="va-dw-periods-block">';
+		echo '<div class="va-dw-chart-title va-dw-periods-title">';
+		echo '<div class="va-dw-toggle" role="group" aria-label="' . esc_attr__( 'Figure shown', 'vireo-analytics' ) . '">';
+		foreach ( [ 'pageviews' => __( 'Pageviews', 'vireo-analytics' ), 'visitors' => __( 'Visitors', 'vireo-analytics' ) ] as $va_key => $va_label ) {
+			echo '<button type="button" class="va-dw-toggle-btn' . ( $va_key === $metric ? ' is-active' : '' ) . '" data-va-dw-toggle="' . esc_attr( $va_key ) . '" aria-pressed="' . ( $va_key === $metric ? 'true' : 'false' ) . '">' . esc_html( $va_label ) . '</button>';
+		}
+		echo '</div>';
+		echo '</div>';
 		echo '<div class="va-dw-periods">';
-		$this->render_period( __( '7 days', 'vireo-analytics' ), $d['week'], $d['week_prior'] );
-		$this->render_period( __( '30 days', 'vireo-analytics' ), $d['month'], $d['month_prior'] );
-		$this->render_period( __( '90 days', 'vireo-analytics' ), $d['quarter'], $d['quarter_prior'] );
+		$this->render_period( __( '7 days', 'vireo-analytics' ), $d['week'], $d['week_prior'], 7, $metric );
+		$this->render_period( __( '30 days', 'vireo-analytics' ), $d['month'], $d['month_prior'], 30, $metric );
+		$this->render_period( __( '90 days', 'vireo-analytics' ), $d['quarter'], $d['quarter_prior'], 90, $metric );
+		echo '</div>';
 		echo '</div>';
 
 		// ---------- Row 4 — top pages + top referrers ----------
@@ -133,9 +218,11 @@ final class Dashboard_Widget {
 		$this->render_top_list( $d['top_pages'], 'path' );
 		echo '</div>';
 		echo '<div class="va-dw-top">';
-		echo '<div class="va-dw-top-title">' . esc_html__( 'Top referrers · last 7 days', 'vireo-analytics' ) . '</div>';
+		echo '<div class="va-dw-top-title">' . esc_html__( 'Where visitors come from · last 7 days', 'vireo-analytics' ) . '</div>';
 		$this->render_top_list( $d['top_referrers'], 'url' );
 		echo '</div>';
+		echo '</div>';
+
 		echo '</div>';
 
 		echo '<p class="va-dw-link"><a href="' . esc_url( admin_url( 'admin.php?page=vireo-analytics' ) ) . '">' . esc_html__( 'View full dashboard →', 'vireo-analytics' ) . '</a></p>';
@@ -143,12 +230,52 @@ final class Dashboard_Widget {
 		echo '</div>';
 	}
 
-	private function render_delta( int $current, int $prior ): void {
+	private function render_delta( int $current, int $prior, string $title = '' ): void {
+		// Nothing to compare with draws nothing. An empty grey "—" pill beside
+		// the figure read as a badge that had failed to load.
 		if ( $prior <= 0 ) {
-			echo '<span class="va-dw-delta va-dw-flat">—</span>';
 			return;
 		}
-		echo self::delta_html( $current, $prior ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in delta_html()
+		echo self::delta_html( $current, $prior, $title ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in delta_html()
+	}
+
+	/**
+	 * Short neutral note for a comparison whose earlier window reaches back
+	 * before Vireo recorded, when imported history gives that window numbers
+	 * of its own. The same rule as the Overview headline; '' means compare.
+	 * An imported September against an untracked October read "-99.5%".
+	 * Pass the prior window's last day and the window's last day to let a
+	 * window and prior that are both wholly imported compare.
+	 */
+	public static function untracked_note( string $since, string $prior_start, int $prior, string $prior_end = '', string $end = '' ): string {
+		$prior_range = '' !== $prior_end ? [ $prior_start, $prior_end ] : null;
+		if ( '' === Drivers::untracked_headline( $since, $prior_start, $prior, $end, $prior_range ) ) {
+			return '';
+		}
+		/* translators: %s: the first day Vireo recorded, e.g. Oct 21 */
+		return sprintf( __( 'Recording since %s', 'vireo-analytics' ), vireo_format_day( $since, 'M j' ) );
+	}
+
+	/**
+	 * Yesterday up to this time of day, from the hourly rollups. Without
+	 * them (an install older than the hour table, or a purged day) the whole
+	 * of yesterday is scaled by the share of today gone, as before.
+	 *
+	 * @param array<int,array{pageviews:int,visitors:int}> $hours
+	 * @param array{pageviews:int,visitors:int}            $whole
+	 * @return array{pageviews:int,visitors:int}
+	 */
+	private function yesterday_to_now( array $hours, array $whole ): array {
+		if ( [] !== $hours ) {
+			$now     = new \DateTimeImmutable( 'now', wp_timezone() );
+			$elapsed = ( (int) $now->format( 'i' ) * 60 + (int) $now->format( 's' ) ) / HOUR_IN_SECONDS;
+			return Partial_Day::to_same_time( $hours, (int) $now->format( 'G' ), $elapsed );
+		}
+		$weight = Dashboard::compare_weight( vireo_bucket_date(), vireo_bucket_date() );
+		return [
+			'pageviews' => (int) round( (int) $whole['pageviews'] * $weight ),
+			'visitors'  => (int) round( (int) $whole['visitors'] * $weight ),
+		];
 	}
 
 	/**
@@ -156,19 +283,37 @@ final class Dashboard_Widget {
 	 * figure, so a change that rounds to nothing reads "0.0%" and flat rather
 	 * than a red "-0.0%".
 	 */
-	private static function delta_html( int $current, int $prior ): string {
+	private static function delta_html( int $current, int $prior, string $title = '' ): string {
 		$delta = round( ( ( $current - $prior ) / $prior ) * 100, 1 );
 		$cls   = $delta > 0 ? 'va-dw-up' : ( $delta < 0 ? 'va-dw-down' : 'va-dw-flat' );
 		$sign  = $delta > 0 ? '+' : '';
-		return '<span class="va-dw-delta ' . esc_attr( $cls ) . '">' . esc_html( $sign . number_format_i18n( abs( $delta ) < 0.05 ? 0 : $delta, 1 ) . '%' ) . '</span>';
+		$attr  = '' !== $title ? ' title="' . esc_attr( $title ) . '"' : '';
+		return '<span class="va-dw-delta ' . esc_attr( $cls ) . '"' . $attr . '>' . esc_html( $sign . number_format_i18n( abs( $delta ) < 0.05 ? 0 : $delta, 1 ) . '%' ) . '</span>';
 	}
 
-	private function render_period( string $label, array $current, array $prior ): void {
+	private function render_period( string $label, array $current, array $prior, int $days, string $metric ): void {
+		// These windows end today, which is partial; weigh the prior window the
+		// same way the Overview does.
+		$today  = vireo_bucket_date();
+		$start  = gmdate( 'Y-m-d', strtotime( $today . ' 00:00:00 UTC' ) - ( $days - 1 ) * DAY_IN_SECONDS );
+		$weight = Dashboard::compare_weight( $start, $today );
+		// The prior window starts earliest, so it is the one that meets the
+		// untracked gap first.
+		$since       = Drivers::tracking_since();
+		$prior_start = gmdate( 'Y-m-d', strtotime( $start . ' 00:00:00 UTC' ) - $days * DAY_IN_SECONDS );
+		$prior_end   = gmdate( 'Y-m-d', strtotime( $start . ' 00:00:00 UTC' ) - DAY_IN_SECONDS );
+		$note        = self::untracked_note( $since, $prior_start, (int) $prior['pageviews'], $prior_end, $today );
 		echo '<div class="va-dw-period">';
 		echo '<span class="va-dw-period-label">' . esc_html( $label ) . '</span>';
-		echo '<span class="va-dw-period-value">' . esc_html( number_format_i18n( $current['pageviews'] ) ) . '</span>';
-		if ( $prior['pageviews'] > 0 ) {
-			echo self::delta_html( (int) $current['pageviews'], (int) $prior['pageviews'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in delta_html()
+		// Both figures are in the markup; the toggle shows one. The choice
+		// survives a reload through user meta, so the server picks the same.
+		foreach ( [ 'pageviews', 'visitors' ] as $key ) {
+			$base = (int) round( (int) $prior[ $key ] * $weight );
+			echo '<div class="va-dw-stat-row" data-va-dw-for="' . esc_attr( $key ) . '"' . ( $key === $metric ? '' : ' hidden' ) . '><span class="va-dw-period-value"' . ( '' !== $note ? ' title="' . esc_attr( $note ) . '"' : '' ) . '>' . esc_html( number_format_i18n( (int) $current[ $key ] ) ) . '</span>';
+			if ( '' === $note && $base > 0 ) {
+				echo self::delta_html( (int) $current[ $key ], $base ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in delta_html()
+			}
+			echo '</div>';
 		}
 		echo '</div>';
 	}
@@ -181,20 +326,45 @@ final class Dashboard_Widget {
 			echo '<p class="va-dw-no-data">' . esc_html__( 'No data yet.', 'vireo-analytics' ) . '</p>';
 			return;
 		}
-		echo '<ol class="va-dw-list">';
-		foreach ( $rows as $row ) {
+		$shorts = [];
+		foreach ( $rows as $i => $row ) {
 			$label = (string) ( $row->$col ?? '' );
-			$count = (int) ( $row->pageviews ?? 0 );
 			if ( $col === 'url' ) {
-				$label_short = preg_replace( '#^https?://(www\.)?#', '', $label );
+				$shorts[ $i ] = preg_replace( '#^https?://(www\.)?#', '', $label );
 			} elseif ( $col === 'path' && $label === '/' ) {
-				$label_short = __( 'Home', 'vireo-analytics' );
+				$shorts[ $i ] = __( 'Home', 'vireo-analytics' );
+			} elseif ( $col === 'path' && (int) ( $row->post_id ?? 0 ) > 0 && ! Sites::is_connected() ) {
+				// Titles, as on the Overview. A connected site's ids aren't posts here.
+				$shorts[ $i ] = Dashboard::page_label( get_the_title( (int) $row->post_id ), $label );
 			} else {
-				$label_short = $label;
+				$shorts[ $i ] = $label;
 			}
+		}
+		if ( 'path' === $col ) {
+			$items = [];
+			foreach ( $rows as $i => $row ) {
+				$items[ $i ] = [ 'label' => (string) $shorts[ $i ], 'path' => (string) ( $row->path ?? '' ) ];
+			}
+			$shorts = vireo_distinct_page_labels( $items );
+		}
+		echo '<ol class="va-dw-list">';
+		foreach ( $rows as $i => $row ) {
+			$label       = (string) ( $row->$col ?? '' );
+			$count       = (int) ( $row->pageviews ?? 0 );
+			$label_short = $shorts[ $i ];
 			$label_short = mb_strimwidth( (string) $label_short, 0, 50, '…' );
+			$va_icon     = '';
+			$va_title    = $label;
+			if ( 'url' === $col ) {
+				// The logo, from the bundled set; a host it lacks keeps the globe.
+				$va_icon     = '<span class="va-dw-li-icon" aria-hidden="true">' . Referrer_Icons::svg( $label ) . '</span>';
+				$label_short = vireo_referrer_label( $label_short );
+				$va_note     = Referrer_Icons::description( $label );
+				$va_title    = '' !== $va_note ? $va_note : $label;
+			}
 			echo '<li>';
-			echo '<span class="va-dw-li-label" title="' . esc_attr( $label ) . '">' . esc_html( $label_short ) . '</span>';
+			echo $va_icon; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- bundled SVG, no user data
+			echo '<span class="va-dw-li-label" title="' . esc_attr( $va_title ) . '">' . esc_html( $label_short ) . '</span>';
 			echo '<span class="va-dw-li-count">' . esc_html( number_format_i18n( $count ) ) . '</span>';
 			echo '</li>';
 		}
@@ -204,24 +374,69 @@ final class Dashboard_Widget {
 	/**
 	 * @param array<int,array{date:string,pageviews:int,visitors:int}> $days
 	 */
-	private function render_chart( array $days ): string {
-		$w    = 900;
-		$h    = 180;
-		$padL = 36;
-		$padR = 10;
-		$padT = 10;
-		$padB = 28;
-		$innerW = $w - $padL - $padR;
-		$innerH = $h - $padT - $padB;
+	/** @param array<int,array<string,mixed>> $extra */
+	private static function slice_extra( array $extra, int $last_days ): array {
+		foreach ( $extra as $i => $series ) {
+			$extra[ $i ]['points'] = array_slice( $series['points'], -$last_days );
+		}
+		return $extra;
+	}
+
+	/** Step of a right-hand axis with `$intervals` steps that reaches `$max`. */
+	private static function shared_step( int $max, int $intervals ): int {
+		$need = max( 1, $max / max( 1, $intervals ) );
+		$mag  = pow( 10, floor( log10( $need ) ) );
+		$norm = $need / $mag;
+		foreach ( [ 1, 2, 5, 10 ] as $candidate ) {
+			if ( $norm <= $candidate + 0.000001 ) {
+				return (int) ( $candidate * $mag );
+			}
+		}
+		return (int) ( 10 * $mag );
+	}
+
+	/** @param array<int,array<string,mixed>> $extra */
+	private function render_chart( array $days, string $title, array $extra = [] ): string {
+		// Bars and gridlines only. Text inside a 900-unit SVG shrank with it, to
+		// about 4px on a phone, so the axis labels are HTML around the drawing.
+		$w      = 900;
+		$h      = 150;
+		$padT   = 6;
+		$innerH = $h - $padT;
 
 		$count = count( $days );
-		if ( $count === 0 ) {
-			return '<p class="va-dw-no-data">' . esc_html__( 'No traffic data yet.', 'vireo-analytics' ) . '</p>';
+		// All-zero days are still no data: a fresh site got an empty grid.
+		$va_any = array_filter( $days, static fn( $day ): bool => (int) ( is_array( $day ) ? ( $day['pageviews'] ?? 0 ) : ( $day->pageviews ?? 0 ) ) > 0 );
+		if ( $count === 0 || ! $va_any ) {
+			return '<div class="va-dw-chart-head"><div class="va-dw-chart-title">' . esc_html( $title ) . '</div></div>'
+				. '<p class="va-dw-no-data">' . esc_html__( 'No traffic data yet.', 'vireo-analytics' ) . '</p>';
 		}
+
+		$toggles = '';
+		foreach ( $extra as $series ) {
+			$toggles .= sprintf(
+				'<button type="button" class="va-dw-legend-item va-dw-legend-toggle" data-va-dw-extra="%s" data-action="%s" data-nonce="%s" aria-pressed="%s" style="--va-dw-extra:%s"><span class="va-dw-mark va-dw-mark-%s" aria-hidden="true"></span>%s</button>',
+				esc_attr( $series['key'] ),
+				esc_attr( (string) ( $series['persist']['action'] ?? '' ) ),
+				esc_attr( (string) ( $series['persist']['nonce'] ?? '' ) ),
+				$series['enabled'] ? 'true' : 'false',
+				esc_attr( $series['color'] ),
+				esc_attr( $series['shape'] ),
+				esc_html( $series['label'] )
+			);
+		}
+
+		$head = '<div class="va-dw-chart-head">'
+			. '<div class="va-dw-chart-title">' . esc_html( $title ) . '</div>'
+			. '<div class="va-dw-chart-keys">'
+			. '<div class="va-dw-chart-legend" aria-hidden="true">'
+			. '<span class="va-dw-legend-item"><span class="va-dw-legend-key va-dw-legend-pv"></span>' . esc_html__( 'Pageviews', 'vireo-analytics' ) . '</span>'
+			. '<span class="va-dw-legend-item"><span class="va-dw-legend-key va-dw-legend-vis"></span>' . esc_html__( 'Visitors', 'vireo-analytics' ) . '</span>'
+			. '</div>' . $toggles . '</div></div>';
 
 		$max = 1;
 		foreach ( $days as $d ) {
-			$max = max( $max, (int) $d['pageviews'] );
+			$max = max( $max, (int) $d['pageviews'], (int) $d['visitors'] );
 		}
 
 		// Scale to a round number rather than to the tallest bar. Reading the
@@ -232,89 +447,179 @@ final class Dashboard_Widget {
 		$axis_max = $this->nice_axis_max( $max );
 		$half     = intdiv( $axis_max, 2 );
 
-		// One bar slot per day. Koko's pattern: two rects at the same x / width,
-		// with the visitors rect rendered on top of (shorter than) the pageviews
-		// rect. 14 days @ widget width ≈ 20-50px per bar — very scannable.
-		$slot = $innerW / $count;
-		$barW = max( 4, $slot * 0.72 );
+		// Pageviews are the bars and visitors a line over them. The two used to
+		// be bars of two greens drawn one over the other, which read as one bar
+		// with a stripe in it.
+		$slot = $w / $count;
+		$barW = max( 4, $slot * 0.64 );
 		$gap  = ( $slot - $barW ) / 2;
+		$base = $padT + $innerH;
 
 		$gridlines = '';
 		$labels    = '';
 		foreach ( [ 0, $half, $axis_max ] as $tick ) {
 			$y = $padT + $innerH - ( $tick / $axis_max ) * $innerH;
 			$gridlines .= sprintf(
-				'<line x1="%d" x2="%d" y1="%s" y2="%s" class="va-dw-grid"/>',
-				$padL, $w - $padR, round( $y, 1 ), round( $y, 1 )
+				'<line x1="0" x2="%d" y1="%s" y2="%s" class="va-dw-grid%s" vector-effect="non-scaling-stroke"/>',
+				$w, round( $y, 1 ), round( $y, 1 ), 0 === $tick ? ' va-dw-grid-base' : ''
 			);
 			$labels .= sprintf(
-				'<text x="%s" y="%s" class="va-dw-axis-label" text-anchor="end">%s</text>',
-				$padL - 6, round( $y, 1 ) + 4, esc_html( $this->abbrev( (int) round( $tick ) ) )
+				'<span class="va-dw-ylabel" style="top:%s%%">%s</span>',
+				round( $y / $h * 100, 2 ), esc_html( $this->abbrev( (int) round( $tick ) ) )
 			);
 		}
 
-		$bars = '';
-		$hits = '';
+		$bars   = '';
+		$points = [];
+		$xlabel = '';
+		$table  = '';
+		$today  = vireo_bucket_date();
 		foreach ( $days as $i => $d ) {
-			$pv   = (int) $d['pageviews'];
-			$vis  = (int) $d['visitors'];
-			$hPv  = $pv > 0 ? ( $pv / $axis_max ) * $innerH : 0;
-			$hVis = $vis > 0 ? ( $vis / $axis_max ) * $innerH : 0;
-			$x    = $padL + ( $i * $slot ) + $gap;
-			$yPv  = $padT + $innerH - $hPv;
-			$yVis = $padT + $innerH - $hVis;
+			$pv  = (int) $d['pageviews'];
+			$vis = (int) $d['visitors'];
+			$x   = $i * $slot;
+			$hPv = ( $pv / $axis_max ) * $innerH;
+			// Today is still being written: drawn lighter, and said so.
+			$partial = $d['date'] === $today;
 
-			$data_attrs = sprintf(
-				'data-date="%s" data-label="%s" data-pv="%d" data-vis="%d"',
-				esc_attr( $d['date'] ),
-				esc_attr( $this->fmt_full_date( $d['date'] ) ),
-				$pv,
-				$vis
+			// A day with nothing keeps a short stub on the baseline, so it reads
+			// as a day with zero rather than a day missing from the chart.
+			$bar = $pv > 0
+				? sprintf( '<rect class="va-dw-bar%s" x="%s" y="%s" width="%s" height="%s"/>', $partial ? ' va-dw-bar-partial' : '', round( $x + $gap, 1 ), round( $base - $hPv, 1 ), round( $barW, 1 ), round( max( 1, $hPv ), 1 ) )
+				: sprintf( '<rect class="va-dw-bar-zero" x="%s" y="%s" width="%s" height="2"/>', round( $x + $gap, 1 ), $base - 2, round( $barW, 1 ) );
+
+			$points[] = round( $x + $slot / 2, 1 ) . ',' . round( $base - ( $vis / $axis_max ) * $innerH, 1 );
+
+			// The whole day slot carries a native tooltip with that day's
+			// numbers.
+			$va_tip = sprintf(
+				/* translators: 1: date, 2: pageviews, 3: visitors */
+				__( '%1$s: %2$s pageviews, %3$s visitors', 'vireo-analytics' ),
+				$this->fmt_full_date( $d['date'] ),
+				number_format_i18n( $pv ),
+				number_format_i18n( $vis )
 			);
-
-			// Pageviews rect first (taller, lighter — shows as tint above the visitors rect).
+			if ( $partial ) {
+				/* translators: %s: a day's figures, such as "Oct 14: 23 pageviews, 14 visitors" */
+				$va_tip = sprintf( __( '%s so far today', 'vireo-analytics' ), $va_tip );
+			}
+			$extra_cells = '';
+			foreach ( $extra as $series ) {
+				$pt = $series['points'][ $i ] ?? [ 'v' => 0, 't' => [] ];
+				if ( $series['enabled'] ) {
+					$va_tip .= "\n" . ( $pt['v'] > 0 && $pt['t'] ? implode( ', ', $pt['t'] ) : $series['label'] . ': 0' );
+				}
+				$extra_cells .= '<td>' . esc_html( $pt['v'] > 0 && $pt['t'] ? implode( ', ', $pt['t'] ) : number_format_i18n( (int) $pt['v'] ) ) . '</td>';
+			}
 			$bars .= sprintf(
-				'<rect class="va-dw-bar va-dw-bar-pv" x="%s" y="%s" width="%s" height="%s" rx="2" %s/>',
-				round( $x, 1 ), round( $yPv, 1 ), round( $barW, 1 ), round( $hPv, 1 ), $data_attrs
-			);
-			// Visitors rect on top (shorter, darker — overlaps pv from the bottom).
-			$bars .= sprintf(
-				'<rect class="va-dw-bar va-dw-bar-vis" x="%s" y="%s" width="%s" height="%s" rx="2" %s/>',
-				round( $x, 1 ), round( $yVis, 1 ), round( $barW, 1 ), round( $hVis, 1 ), $data_attrs
+				'<g class="va-dw-day">%s<rect class="va-dw-hit" x="%s" y="0" width="%s" height="%d"><title>%s</title></rect></g>',
+				$bar, round( $x, 1 ), round( $slot, 1 ), $h, esc_html( $va_tip )
 			);
 
-			// Invisible hit target spanning the whole day slot — catches hover
-			// regardless of bar height, including zero-traffic days.
-			$hits .= sprintf(
-				'<rect class="va-dw-hit" x="%s" y="%s" width="%s" height="%s" fill="transparent" %s/>',
-				round( $padL + ( $i * $slot ), 1 ), $padT,
-				round( $slot, 1 ), $innerH,
-				$data_attrs
+			// Ticks a week apart counting back from today, so they always fall
+			// on today's weekday. Alternate days are marked too, for a fourteen-
+			// day chart with room for them; the stylesheet picks the set.
+			$back = $count - 1 - $i;
+			$cls  = [];
+			if ( 0 === $back % 7 ) {
+				$cls[] = 'is-week';
+			}
+			if ( 0 === $back % 2 ) {
+				$cls[] = 'is-alt';
+			}
+			if ( 0 === $i ) {
+				$cls[] = 'is-first';
+			}
+			if ( $cls ) {
+				$cls[] = 0 === $i ? 'is-start' : ( 0 === $back ? 'is-end' : '' );
+				$xlabel .= sprintf(
+					'<span class="%s" style="left:%s%%">%s</span>',
+					esc_attr( trim( implode( ' ', $cls ) ) ),
+					round( ( $x + $slot / 2 ) / $w * 100, 2 ),
+					esc_html( $this->fmt_short_date( $d['date'] ) )
+				);
+			}
+			$table .= '<tr><th scope="row">' . esc_html( $this->fmt_full_date( $d['date'] ) ) . '</th><td>' . esc_html( number_format_i18n( $pv ) ) . '</td><td>' . esc_html( number_format_i18n( $vis ) ) . '</td>' . $extra_cells . '</tr>';
+		}
+
+		$line = sprintf(
+			'<polyline class="va-dw-line" points="%s" vector-effect="non-scaling-stroke"/>',
+			esc_attr( implode( ' ', $points ) )
+		);
+
+		$extra_heads = '';
+		foreach ( $extra as $series ) {
+			$extra_heads .= '<th scope="col">' . esc_html( $series['label'] ) . '</th>';
+		}
+
+		// Screen readers get the days as a table; the drawing is hidden.
+		$sr_table = '<table class="screen-reader-text"><caption>' . esc_html(
+			/* translators: %s: the chart's range, e.g. Last 14 days */
+			sprintf( __( 'Pageviews and visitors, %s', 'vireo-analytics' ), mb_strtolower( $title ) )
+		) . '</caption>'
+			. '<thead><tr><th scope="col">' . esc_html__( 'Day', 'vireo-analytics' ) . '</th><th scope="col">' . esc_html__( 'Pageviews', 'vireo-analytics' ) . '</th><th scope="col">' . esc_html__( 'Visitors', 'vireo-analytics' ) . '</th>' . $extra_heads . '</tr></thead>'
+			. '<tbody>' . $table . '</tbody></table>';
+
+		$overlay = $extra ? $this->render_extra( $extra, $count, $h ) : '';
+
+		return $head . sprintf(
+			'<div class="va-dw-chart-wrap">'
+			. '<div class="va-dw-plot"><div class="va-dw-ylabels" aria-hidden="true">%s</div>'
+			. '<svg class="va-dw-chart" viewBox="0 0 %d %d" preserveAspectRatio="none" aria-hidden="true" focusable="false">%s%s%s</svg>%s</div>'
+			. '<div class="va-dw-xlabels" aria-hidden="true">%s</div>%s'
+			. '</div>',
+			$labels, $w, $h, $gridlines, $bars, $line, $overlay, $xlabel, $sr_table
+		);
+	}
+
+	/**
+	 * Marks and right-hand axis for the extra series. HTML over the SVG, which
+	 * is stretched to fit and would squash a mark drawn inside it.
+	 *
+	 * @param array<int,array<string,mixed>> $extra
+	 */
+	private function render_extra( array $extra, int $count, int $h ): string {
+		$max = 1;
+		foreach ( $extra as $series ) {
+			foreach ( $series['points'] as $pt ) {
+				$max = max( $max, (int) $pt['v'] );
+			}
+		}
+		$step    = self::shared_step( $max, 2 );
+		$top     = $step * 2;
+		$padT    = 6;
+		$inner_h = $h - $padT;
+
+		$axis = '';
+		foreach ( [ 0, $step, $top ] as $tick ) {
+			$y     = $padT + $inner_h - ( $tick / $top ) * $inner_h;
+			$axis .= sprintf(
+				'<span class="va-dw-ylabel" style="top:%s%%">%s</span>',
+				round( $y / $h * 100, 2 ), esc_html( $this->abbrev( $tick ) )
 			);
 		}
 
-		// X-axis: first + last date only (14 per-day labels would be unreadable).
-		$first_date = $days[0]['date'];
-		$last_date  = $days[ $count - 1 ]['date'];
-		$xaxis = sprintf(
-			'<text x="%s" y="%s" class="va-dw-axis-label" text-anchor="start">%s</text>'
-			. '<text x="%s" y="%s" class="va-dw-axis-label" text-anchor="end">%s</text>',
-			$padL, $h - 8, esc_html( $this->fmt_short_date( $first_date ) ),
-			$w - $padR, $h - 8, esc_html( $this->fmt_short_date( $last_date ) )
-		);
+		$marks = '';
+		foreach ( $extra as $series ) {
+			foreach ( $series['points'] as $i => $pt ) {
+				if ( (int) $pt['v'] <= 0 ) {
+					continue;
+				}
+				$y      = $padT + $inner_h - ( min( (int) $pt['v'], $top ) / $top ) * $inner_h;
+				$marks .= sprintf(
+					'<span class="va-dw-mark va-dw-mark-%s" data-va-dw-series="%s"%s style="left:%s%%;top:%s%%;--va-dw-extra:%s"></span>',
+					esc_attr( $series['shape'] ),
+					esc_attr( $series['key'] ),
+					$series['enabled'] ? '' : ' hidden',
+					round( ( $i + 0.5 ) / $count * 100, 2 ),
+					round( $y / $h * 100, 2 ),
+					esc_attr( $series['color'] )
+				);
+			}
+		}
 
-		$crosshair = sprintf(
-			'<line class="va-dw-crosshair" x1="0" x2="0" y1="%d" y2="%d" style="opacity:0"/>',
-			$padT, $padT + $innerH
-		);
-
-		return sprintf(
-			'<div class="va-dw-chart-wrap" data-va-dw-chart>'
-			. '<svg class="va-dw-chart" viewBox="0 0 %d %d" preserveAspectRatio="none">%s%s%s%s%s%s</svg>'
-			. '<div class="va-dw-tooltip" role="tooltip" aria-hidden="true"></div>'
-			. '</div>',
-			$w, $h, $gridlines, $labels, $bars, $crosshair, $hits, $xaxis
-		);
+		return '<div class="va-dw-extra-axis" aria-hidden="true" style="--va-dw-extra:' . esc_attr( $extra[0]['color'] ) . '">' . $axis . '</div>'
+			. '<div class="va-dw-extra-marks" aria-hidden="true">' . $marks . '</div>';
 	}
 
 	private function fmt_full_date( string $ymd ): string {
@@ -395,18 +700,19 @@ final class Dashboard_Widget {
 			return [ 'pageviews' => (int) ( $r->pv ?? 0 ), 'visitors' => (int) ( $r->v ?? 0 ) ];
 		};
 
-		// 14-day daily series for the overlap bar chart.
-		$spark_start = gmdate( 'Y-m-d', strtotime( '-13 days', strtotime( $today ) ) );
-		$rows14      = $wpdb->get_results( $wpdb->prepare(
+		// Thirty-day daily series for the chart; the narrow chart takes the
+		// last fourteen of it.
+		$spark_start = gmdate( 'Y-m-d', strtotime( '-29 days', strtotime( $today ) ) );
+		$rows30      = $wpdb->get_results( $wpdb->prepare(
 			'SELECT date, pageviews, visitors FROM %i WHERE date BETWEEN %s AND %s',
 			$t, $spark_start, $today
 		), OBJECT_K );
-		$days_14 = [];
+		$days_30 = [];
 		$ts      = strtotime( $spark_start );
-		for ( $i = 0; $i < 14; $i++ ) {
+		for ( $i = 0; $i < 30; $i++ ) {
 			$d          = gmdate( 'Y-m-d', $ts );
-			$row        = $rows14[ $d ] ?? null;
-			$days_14[]  = [
+			$row        = $rows30[ $d ] ?? null;
+			$days_30[]  = [
 				'date'      => $d,
 				'pageviews' => $row ? (int) $row->pageviews : 0,
 				'visitors'  => $row ? (int) $row->visitors : 0,
@@ -437,21 +743,45 @@ final class Dashboard_Widget {
 		$post_t    = Sites::table( 'post_stats' );
 		$paths_t   = Sites::table( 'paths' );
 		$top_pages = $wpdb->get_results( $wpdb->prepare(
-			'SELECT p.path AS path, SUM(ps.pageviews) AS pageviews FROM %i ps JOIN %i p ON ps.path_id = p.id WHERE ps.date BETWEEN %s AND %s GROUP BY ps.path_id ORDER BY pageviews DESC LIMIT 5',
+			'SELECT p.path AS path, MAX(ps.post_id) AS post_id, SUM(ps.pageviews) AS pageviews FROM %i ps JOIN %i p ON ps.path_id = p.id WHERE ps.date BETWEEN %s AND %s GROUP BY ps.path_id ORDER BY pageviews DESC LIMIT 5',
 			$post_t, $paths_t, $w_start, $today
 		) );
 		$ref_s         = Sites::table( 'referrer_stats' );
 		$ref_u         = Sites::table( 'referrer_urls' );
-		$top_referrers = $wpdb->get_results( $wpdb->prepare(
-			'SELECT r.url AS url, SUM(rs.pageviews) AS pageviews FROM %i rs JOIN %i r ON rs.url_id = r.id WHERE rs.date BETWEEN %s AND %s GROUP BY rs.url_id ORDER BY pageviews DESC LIMIT 5',
-			$ref_s, $ref_u, $w_start, $today
+		// The site's own host and internal addresses are not referrers; rows
+		// recorded before the aggregator refused them are left out here.
+		// www. and bare hosts fold into one, as on the Overview.
+		[ $ref_xw, $ref_xa ] = Filters::excluded_where( 'r.id' );
+		$ref_rows = (array) $wpdb->get_results( $wpdb->prepare(
+			'SELECT r.url AS url, SUM(rs.pageviews) AS pageviews FROM %i rs JOIN %i r ON rs.url_id = r.id WHERE rs.date BETWEEN %s AND %s' . $ref_xw . ' GROUP BY rs.url_id ORDER BY pageviews DESC LIMIT 25', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- the fragment is a literal with its ids bound below
+			array_merge( [ $ref_s, $ref_u, $w_start, $today ], $ref_xa )
 		) );
+		$by_host = [];
+		foreach ( $ref_rows as $ref_row ) {
+			$canon = vireo_canonical_host( (string) $ref_row->url ) ?: (string) $ref_row->url;
+			$by_host[ $canon ] = ( $by_host[ $canon ] ?? 0 ) + (int) $ref_row->pageviews;
+		}
+		arsort( $by_host );
+		$top_referrers = [];
+		foreach ( array_slice( $by_host, 0, 5, true ) as $canon => $pv ) {
+			$top_referrers[] = (object) [ 'url' => $canon, 'pageviews' => $pv ];
+		}
+
+		// Yesterday by the hour, for "up to the same time of day".
+		$yesterday_hours = [];
+		$hour_t          = Sites::table( 'hour_stats' );
+		if ( Aggregator::table_ready( $hour_t ) ) {
+			foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SELECT hour, pageviews, visitors FROM %i WHERE date = %s', $hour_t, $yday ) ) as $h ) {
+				$yesterday_hours[ (int) $h->hour ] = [ 'pageviews' => (int) $h->pageviews, 'visitors' => (int) $h->visitors ];
+			}
+		}
 
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 
 		$data = [
 			'today'         => $period( $today, $today ),
 			'yesterday'     => $period( $yday, $yday ),
+			'yesterday_hours' => $yesterday_hours,
 			'week'          => $period( $w_start, $today ),
 			'week_prior'    => $period( $wp_start, $wp_end ),
 			'month'         => $period( $m_start, $today ),
@@ -460,7 +790,7 @@ final class Dashboard_Widget {
 			'quarter_prior' => $period( $qp_start, $qp_end ),
 			'best'          => $best,
 			'lifetime'      => [ 'pageviews' => (int) ( $life->pv ?? 0 ), 'visitors' => (int) ( $life->v ?? 0 ) ],
-			'days_14'       => $days_14,
+			'days_30'       => $days_30,
 			'top_pages'     => $top_pages ?: [],
 			'top_referrers' => $top_referrers ?: [],
 		];

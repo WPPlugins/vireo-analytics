@@ -1,16 +1,16 @@
 <?php
 /**
- * IP -> country code lookup, backed by a self-hosted MaxMind GeoLite2-Country
- * database. Results are cached (hashed IP -> country) in wp_la_ip_cache so
- * repeat lookups skip the file read.
+ * IP -> country code lookup against a local MMDB country database. Results
+ * are cached (hashed IP -> country) in wp_la_ip_cache so repeat lookups skip
+ * the file read.
  *
- * Setup: site owner downloads GeoLite2-Country.mmdb from MaxMind (free
- * license key required) and places it at:
+ * The database sits at:
  *   wp-content/uploads/vireo-analytics-geoip/GeoLite2-Country.mmdb
+ * It gets there by the DB-IP download button, by MaxMind_Updater (the site
+ * owner's own MaxMind account), or by uploading the file by hand.
  *
- * If the file is missing, every lookup returns 'XX' (unknown). Phase 2's
- * settings page will surface a one-time admin notice pointing to setup docs.
- * No HTTP calls are made from this class.
+ * If the file is missing, every lookup returns 'XX' (unknown). Lookups make
+ * no HTTP calls.
  */
 
 namespace VireoAnalytics;
@@ -67,9 +67,22 @@ final class Geo_Lookup {
 	 * Only valid during the request that produced it, so the collector stores it
 	 * with the pageview rather than leaving it for the cron to figure out.
 	 *
+	 * These headers are only believed when the connection came from the proxy
+	 * that sets them. On a site that isn't behind one, any visitor could
+	 * otherwise send one and be counted in, or excluded from, whichever country
+	 * they liked.
+	 *
 	 * @param array<string, mixed> $server $_SERVER, or an equivalent map.
 	 */
 	public static function country_from_headers( array $server ): string {
+		$remote = isset( $server['REMOTE_ADDR'] ) ? trim( (string) $server['REMOTE_ADDR'] ) : '';
+		if ( ! filter_var( $remote, FILTER_VALIDATE_IP ) ) {
+			return '';
+		}
+
+		$cloudflare  = vireo_ip_matches_rules( $remote, vireo_cloudflare_ranges() ) || self::proxied_from_cloudflare( $server, $remote );
+		$geo_proxies = vireo_ip_matches_rules( $remote, (array) apply_filters( 'vireo_geo_trusted_proxies', [] ) );
+
 		$headers = (array) apply_filters(
 			'vireo_geo_country_headers',
 			[
@@ -86,6 +99,13 @@ final class Geo_Lookup {
 				continue;
 			}
 
+			// Cloudflare sets its own header on every request, replacing anything
+			// the visitor sent. The others pass through Cloudflare untouched, so
+			// they're believed only from a proxy the site named.
+			if ( ! $geo_proxies && ! ( $cloudflare && 'HTTP_CF_IPCOUNTRY' === $key ) ) {
+				continue;
+			}
+
 			$code = strtoupper( substr( preg_replace( '/[^A-Za-z]/', '', (string) $server[ $key ] ) ?? '', 0, 2 ) );
 
 			// Cloudflare sends XX for unknown and T1 for Tor. Neither is a country.
@@ -99,19 +119,70 @@ final class Geo_Lookup {
 		return '';
 	}
 
+	/**
+	 * Whether a request that reached PHP through one of the site's own proxies
+	 * came into that proxy from Cloudflare.
+	 *
+	 * Where Cloudflare sits in front of a host's proxy (Kinsta runs its own
+	 * Cloudflare layer this way), REMOTE_ADDR is the host's proxy, so the edge
+	 * check never matches and every visit was recorded as unknown. That proxy
+	 * appends the address that connected to it to X-Forwarded-For, so the chain
+	 * is walked from the nearest hop back past the site's own proxies, the same
+	 * way vireo_get_client_ip() reads it. If the next address is Cloudflare's,
+	 * Cloudflare set CF-IPCountry. A visitor who reaches the proxy directly
+	 * shows up there as their own address, whatever they put further left, so
+	 * they still can't pick a country.
+	 *
+	 * An owner who set the visitor IP source to CF-Connecting-IP has said
+	 * Cloudflare is in front, which covers proxies that rewrite the chain. One
+	 * who chose the connecting address only has said not to read proxy headers.
+	 *
+	 * @param array<string, mixed> $server
+	 */
+	private static function proxied_from_cloudflare( array $server, string $remote ): bool {
+		$proxies = vireo_proxy_rules();
+		if ( ! vireo_ip_matches_rules( $remote, $proxies ) ) {
+			return false;
+		}
+
+		$source = vireo_ip_source();
+		if ( 'remote' === $source ) {
+			return false;
+		}
+		if ( 'cf-connecting-ip' === $source ) {
+			return true;
+		}
+
+		$chain = array_map( 'trim', explode( ',', (string) ( $server['HTTP_X_FORWARDED_FOR'] ?? '' ) ) );
+		for ( $i = count( $chain ) - 1; $i >= 0; $i-- ) {
+			if ( ! filter_var( $chain[ $i ], FILTER_VALIDATE_IP ) ) {
+				return false;
+			}
+			if ( vireo_ip_matches_rules( $chain[ $i ], vireo_cloudflare_ranges() ) ) {
+				return true;
+			}
+			if ( ! vireo_ip_matches_rules( $chain[ $i ], $proxies ) ) {
+				return false;
+			}
+		}
+
+		return false;
+	}
+
 	/** Option recording which database is installed and when. */
 	private const SOURCE_OPTION = 'vireo_geo_source';
 
 	/**
 	 * How the installed database got there: 'dbip', 'maxmind', or '' if none.
 	 *
-	 * @return array{source:string, updated:int}
+	 * @return array{source:string, updated:int, sha256:string}
 	 */
 	public static function db_source(): array {
 		$v = get_option( self::SOURCE_OPTION, [] );
 		return [
 			'source'  => is_array( $v ) ? (string) ( $v['source'] ?? '' ) : '',
 			'updated' => is_array( $v ) ? (int) ( $v['updated'] ?? 0 ) : 0,
+			'sha256'  => is_array( $v ) ? (string) ( $v['sha256'] ?? '' ) : '',
 		];
 	}
 
@@ -167,24 +238,88 @@ final class Geo_Lookup {
 			return new \WP_Error( 'vireo_geo_decompress', __( 'The downloaded database could not be unpacked.', 'vireo-analytics' ) );
 		}
 
+		return self::install_database( $mmdb, 'dbip' );
+	}
+
+	/** Daily check that refreshes an installed DB-IP database once a month. */
+	public const DBIP_CRON_HOOK = 'vireo_dbip_update';
+
+	public static function ensure_dbip_scheduled(): void {
+		if ( ! wp_next_scheduled( self::DBIP_CRON_HOOK ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', self::DBIP_CRON_HOOK );
+		}
+	}
+
+	/**
+	 * DB-IP publishes a new file each month and nothing replaced the one
+	 * installed by the button, so it aged from the day it went in. This fetches
+	 * the current month's file once the installed one is from an earlier month.
+	 *
+	 * It runs daily so a failed download is tried again the next day. A failure
+	 * changes nothing: download_dbip() stops before writing, and
+	 * install_database() only swaps in a file that opens as a database.
+	 * A MaxMind database (which has its own updater) or a file the owner
+	 * uploaded by hand is left alone.
+	 */
+	public static function refresh_dbip(): void {
+		$installed = self::db_source();
+		if ( 'dbip' !== $installed['source'] || ! self::mmdb_exists() ) {
+			return;
+		}
+		if ( gmdate( 'Y-m', $installed['updated'] ) === gmdate( 'Y-m' ) ) {
+			return;
+		}
+		self::download_dbip();
+	}
+
+	/**
+	 * Put a database in place. The new file is written beside the old one and
+	 * opened before it replaces it, so a bad download leaves the working
+	 * database untouched.
+	 *
+	 * @param string $mmdb   The raw .mmdb bytes.
+	 * @param string $source 'dbip' or 'maxmind'.
+	 * @param string $sha256 Checksum of the download this came from, for sources that update on a schedule.
+	 * @return true|\WP_Error
+	 */
+	public static function install_database( string $mmdb, string $source, string $sha256 = '' ) {
+		$dest = self::mmdb_path();
+		if ( '' === $dest ) {
+			return new \WP_Error( 'vireo_geo_no_uploads', __( 'The uploads directory is not writable, so the database cannot be saved.', 'vireo-analytics' ) );
+		}
+
 		$dir = dirname( $dest );
 		if ( ! wp_mkdir_p( $dir ) ) {
 			return new \WP_Error( 'vireo_geo_mkdir', __( 'Could not create the database directory.', 'vireo-analytics' ) );
 		}
 
-		// The database itself is a public dataset, so nothing here is secret —
+		// The database itself is a public dataset, so nothing here is secret,
 		// but the directory should not be browsable on a host that leaves
 		// autoindex on, and the data dir next door is hardened the same way.
 		if ( class_exists( __NAMESPACE__ . '\\Salt_Manager' ) ) {
 			Salt_Manager::harden_directory( $dir );
 		}
 
-		if ( false === file_put_contents( $dest, $mmdb ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents -- writing binary DB to uploads
+		$staged = $dest . '.new';
+		if ( false === file_put_contents( $staged, $mmdb ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents -- writing binary DB to uploads
+			return new \WP_Error( 'vireo_geo_write', __( 'Could not write the database file.', 'vireo-analytics' ) );
+		}
+
+		require_once VIREO_DIR . 'lib/mmdb-reader/class-reader.php';
+		try {
+			new \VireoAnalytics\MMDB_Reader\Reader( $staged );
+		} catch ( \Throwable $e ) {
+			wp_delete_file( $staged );
+			return new \WP_Error( 'vireo_geo_invalid', __( 'The downloaded file is not a valid country database, so the current one was kept.', 'vireo-analytics' ) );
+		}
+
+		if ( ! @rename( $staged, $dest ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.rename_rename -- same-directory swap, checked here
+			wp_delete_file( $staged );
 			return new \WP_Error( 'vireo_geo_write', __( 'Could not write the database file.', 'vireo-analytics' ) );
 		}
 
 		// Reset the cached reader so the new file is picked up this request.
-		self::$reader      = null;
+		self::$reader       = null;
 		self::$reader_tried = false;
 
 		// Every lookup made before this point resolved to nothing and was
@@ -194,7 +329,7 @@ final class Geo_Lookup {
 		// Hits stay: they were right when they were written.
 		self::flush_cached_misses();
 
-		update_option( self::SOURCE_OPTION, [ 'source' => 'dbip', 'updated' => time() ], false );
+		update_option( self::SOURCE_OPTION, [ 'source' => $source, 'updated' => time(), 'sha256' => $sha256 ], false );
 		return true;
 	}
 
@@ -217,6 +352,9 @@ final class Geo_Lookup {
 	}
 
 	public static function lookup( string $ip ): string {
+		// Shortened before the database read and the cache key, so with the
+		// setting on the full address never reaches either.
+		$ip = function_exists( 'vireo_maybe_shorten_ip' ) ? vireo_maybe_shorten_ip( $ip ) : $ip;
 		if ( '' === $ip ) {
 			return 'XX';
 		}
@@ -359,3 +497,5 @@ final class Geo_Lookup {
 }
 
 add_action( 'vireo_purge_ip_cache', [ Geo_Lookup::class, 'purge_expired' ] );
+add_action( Geo_Lookup::DBIP_CRON_HOOK, [ Geo_Lookup::class, 'refresh_dbip' ] );
+add_action( 'admin_init', [ Geo_Lookup::class, 'ensure_dbip_scheduled' ] );

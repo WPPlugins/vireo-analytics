@@ -16,8 +16,9 @@
  *
  * Upsert helpers use INSERT ... ON DUPLICATE KEY UPDATE with
  * `visitors = visitors + VALUES(visitors)`. This is idempotent-across-chunks
- * but NOT idempotent across reruns — running the same import twice doubles
- * the numbers. The UI warns about this.
+ * but NOT idempotent across reruns. Days an import already brought in are
+ * skipped instead (see set_skip()), so a rerun only fills the gaps. Every
+ * write is mirrored in Import_Ledger under the run, so a run can be undone.
  */
 
 namespace VireoAnalytics\Importers;
@@ -27,6 +28,41 @@ use VireoAnalytics\Upserter;
 defined( 'ABSPATH' ) || exit;
 
 abstract class Importer_Base {
+
+	protected static function site_timezone(): \DateTimeZone {
+		return function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
+	}
+
+	/**
+	 * The unix times that bound one local day, under the timezone's rules for
+	 * that date, so a daylight saving day is 23 or 25 hours long.
+	 *
+	 * @return array{0:int,1:int}
+	 */
+	public static function unix_day_bounds( string $date, \DateTimeZone $tz ): array {
+		$next = gmdate( 'Y-m-d', (int) strtotime( $date . ' 00:00:00 UTC' ) + 86400 );
+		return [
+			( new \DateTimeImmutable( $date . ' 00:00:00', $tz ) )->getTimestamp(),
+			( new \DateTimeImmutable( $next . ' 00:00:00', $tz ) )->getTimestamp(),
+		];
+	}
+
+	/**
+	 * The distinct local dates, oldest first, that a list of quarter hours
+	 * since the epoch (floor( unix time / 900 )) fall on.
+	 *
+	 * @param array<int|string> $quarters
+	 * @return string[]
+	 */
+	public static function local_dates_of_quarters( array $quarters, \DateTimeZone $tz ): array {
+		$days = [];
+		foreach ( $quarters as $q ) {
+			$days[ ( new \DateTimeImmutable( '@' . ( (int) $q * 900 ) ) )->setTimezone( $tz )->format( 'Y-m-d' ) ] = true;
+		}
+		ksort( $days );
+		return array_map( 'strval', array_keys( $days ) );
+	}
+
 
 	/** Maximum rows to pack into a single bulk INSERT. Keeps prepared queries
 	 * well under MySQL's default max_allowed_packet (16 MB) with plenty of
@@ -66,6 +102,22 @@ abstract class Importer_Base {
 	}
 
 	/**
+	 * Days an import already brought in, as inclusive from/to pairs. Imported
+	 * figures are added to what is stored, so writing one of these days again
+	 * would count it twice; skipping them lets a rerun fill only the gaps.
+	 *
+	 * @var array<int, array{from:string, to:string}>
+	 */
+	private array $skip = [];
+
+	/**
+	 * @param array<int, array{from:string, to:string}> $ranges
+	 */
+	public function set_skip( array $ranges ): void {
+		$this->skip = $ranges;
+	}
+
+	/**
 	 * The run this request belongs to. Per-run state (the replay ledger, the
 	 * cutoff, a staged upload) is stored under it, so two runs, or a tab left
 	 * open from an earlier one, can't read or overwrite each other's.
@@ -97,7 +149,15 @@ abstract class Importer_Base {
 	}
 
 	private function allowed( string $date ): bool {
-		return '' === $this->cutoff || $date < $this->cutoff;
+		if ( '' !== $this->cutoff && $date >= $this->cutoff ) {
+			return false;
+		}
+		foreach ( $this->skip as $range ) {
+			if ( $date >= $range['from'] && $date <= $range['to'] ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -105,7 +165,7 @@ abstract class Importer_Base {
 	 * @return array<int, array{date:string}>
 	 */
 	protected function before_cutoff( array $rows ): array {
-		if ( '' === $this->cutoff ) {
+		if ( '' === $this->cutoff && [] === $this->skip ) {
 			return $rows;
 		}
 		return array_values( array_filter( $rows, fn( array $r ): bool => $this->allowed( (string) $r['date'] ) ) );
@@ -174,23 +234,31 @@ abstract class Importer_Base {
 	 * across reruns.
 	 */
 	protected function upsert_site_stats( string $date, int $visitors, int $pageviews ): void {
+		$visitors  = self::clamp_count( $visitors );
+		$pageviews = self::clamp_count( $pageviews );
 		if ( ( $visitors <= 0 && $pageviews <= 0 ) || ! $this->allowed( $date ) ) {
 			return;
 		}
 		global $wpdb;
 		$table = \VireoAnalytics\Sites::table( 'site_stats' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
-		$wpdb->query(
-			$wpdb->prepare(
-				'INSERT INTO %i (date, pageviews, visitors) VALUES (%s, %d, %d)
-				 ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)',
-				$table,
-				$date,
-				$pageviews,
-				$visitors
-			)
+		$this->ledgered(
+			'site_stats',
+			[ [ 'date' => $date, 'c1' => $pageviews, 'c2' => $visitors ] ],
+			function () use ( $wpdb, $table, $date, $pageviews, $visitors ): void {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
+				$wpdb->query(
+					$wpdb->prepare(
+						'INSERT INTO %i (date, pageviews, visitors) VALUES (%s, %d, %d)
+						 ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)',
+						$table,
+						$date,
+						$pageviews,
+						$visitors
+					)
+				);
+				$this->assert_no_db_error();
+			}
 		);
-		$this->assert_no_db_error();
 
 		if ( '' === $this->written['first'] || $date < $this->written['first'] ) {
 			$this->written['first'] = $date;
@@ -223,6 +291,7 @@ abstract class Importer_Base {
 		// Chunk to keep prepared queries a sane size.
 		foreach ( array_chunk( $rows, self::MAX_BULK_ROWS ) as $batch ) {
 			$values = [];
+			$ledger = [];
 			$count  = 0;
 			foreach ( $batch as $r ) {
 				if ( ! isset( $path_ids[ $r['path'] ] ) ) {
@@ -233,26 +302,33 @@ abstract class Importer_Base {
 					$r['date'],
 					(int) $r['post_id'],
 					(int) $path_ids[ $r['path'] ],
-					(int) $r['pageviews'],
-					(int) $r['visitors']
+					self::clamp_count( $r['pageviews'] ),
+					self::clamp_count( $r['visitors'] )
 				);
+				$ledger[] = [ 'date' => $r['date'], 'i1' => (int) $r['post_id'], 'i2' => (int) $path_ids[ $r['path'] ], 'c1' => self::clamp_count( $r['pageviews'] ), 'c2' => self::clamp_count( $r['visitors'] ) ];
 				++$count;
 			}
 			if ( 0 === $count ) {
 				continue;
 			}
 			$placeholders = rtrim( str_repeat( '(%s,%d,%d,%d,%d),', $count ), ',' );
-			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter -- bulk upsert; $placeholders is generated above with only %s/%d markers
-			$wpdb->query(
-				$wpdb->prepare(
-					"INSERT INTO %i (date, post_id, path_id, pageviews, visitors) VALUES {$placeholders}
-					 ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)",
-					$table,
-					...$values
-				)
+			$this->ledgered(
+				'post_stats',
+				$ledger,
+				function () use ( $wpdb, $table, $placeholders, $values ): void {
+					// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter -- bulk upsert; $placeholders is generated above with only %s/%d markers
+					$wpdb->query(
+						$wpdb->prepare(
+							"INSERT INTO %i (date, post_id, path_id, pageviews, visitors) VALUES {$placeholders}
+							 ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)",
+							$table,
+							...$values
+						)
+					);
+					// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter
+					$this->assert_no_db_error();
+				}
 			);
-			// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter
-			$this->assert_no_db_error();
 		}
 	}
 
@@ -275,6 +351,7 @@ abstract class Importer_Base {
 
 		foreach ( array_chunk( $rows, self::MAX_BULK_ROWS ) as $batch ) {
 			$values = [];
+			$ledger = [];
 			$count  = 0;
 			foreach ( $batch as $r ) {
 				if ( ! isset( $url_ids[ $r['host'] ] ) ) {
@@ -284,26 +361,33 @@ abstract class Importer_Base {
 					$values,
 					$r['date'],
 					(int) $url_ids[ $r['host'] ],
-					(int) $r['pageviews'],
-					(int) $r['visitors']
+					self::clamp_count( $r['pageviews'] ),
+					self::clamp_count( $r['visitors'] )
 				);
+				$ledger[] = [ 'date' => $r['date'], 'i1' => (int) $url_ids[ $r['host'] ], 'c1' => self::clamp_count( $r['pageviews'] ), 'c2' => self::clamp_count( $r['visitors'] ) ];
 				++$count;
 			}
 			if ( 0 === $count ) {
 				continue;
 			}
 			$placeholders = rtrim( str_repeat( '(%s,%d,%d,%d),', $count ), ',' );
-			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter -- bulk upsert; $placeholders is generated above with only %s/%d markers
-			$wpdb->query(
-				$wpdb->prepare(
-					"INSERT INTO %i (date, url_id, pageviews, visitors) VALUES {$placeholders}
-					 ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)",
-					$table,
-					...$values
-				)
+			$this->ledgered(
+				'referrer_stats',
+				$ledger,
+				function () use ( $wpdb, $table, $placeholders, $values ): void {
+					// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter -- bulk upsert; $placeholders is generated above with only %s/%d markers
+					$wpdb->query(
+						$wpdb->prepare(
+							"INSERT INTO %i (date, url_id, pageviews, visitors) VALUES {$placeholders}
+							 ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)",
+							$table,
+							...$values
+						)
+					);
+					// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter
+					$this->assert_no_db_error();
+				}
 			);
-			// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter
-			$this->assert_no_db_error();
 		}
 	}
 
@@ -311,6 +395,8 @@ abstract class Importer_Base {
 	 * Upsert a single geo row.
 	 */
 	protected function upsert_geo_stats( string $date, string $country_code, int $visitors, int $pageviews ): void {
+		$visitors  = self::clamp_count( $visitors );
+		$pageviews = self::clamp_count( $pageviews );
 		if ( ( $visitors <= 0 && $pageviews <= 0 ) || ! $this->allowed( $date ) ) {
 			return;
 		}
@@ -329,45 +415,60 @@ abstract class Importer_Base {
 
 		global $wpdb;
 		$table = \VireoAnalytics\Sites::table( 'geo_stats' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
-		$wpdb->query(
-			$wpdb->prepare(
-				'INSERT INTO %i (date, country_code, pageviews, visitors) VALUES (%s, %s, %d, %d)
-				 ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)',
-				$table,
-				$date,
-				strtoupper( $country_code ),
-				$pageviews,
-				$visitors
-			)
+		$code  = strtoupper( $country_code );
+		$this->ledgered(
+			'geo_stats',
+			[ [ 'date' => $date, 's1' => $code, 'c1' => $pageviews, 'c2' => $visitors ] ],
+			function () use ( $wpdb, $table, $date, $code, $pageviews, $visitors ): void {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
+				$wpdb->query(
+					$wpdb->prepare(
+						'INSERT INTO %i (date, country_code, pageviews, visitors) VALUES (%s, %s, %d, %d)
+						 ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)',
+						$table,
+						$date,
+						$code,
+						$pageviews,
+						$visitors
+					)
+				);
+				$this->assert_no_db_error();
+			}
 		);
-		$this->assert_no_db_error();
 	}
 
 	/**
 	 * Upsert a single device row.
 	 */
 	protected function upsert_device_stats( string $date, string $browser, string $os, string $device_type, int $visitors, int $pageviews ): void {
+		$visitors  = self::clamp_count( $visitors );
+		$pageviews = self::clamp_count( $pageviews );
 		if ( ( $visitors <= 0 && $pageviews <= 0 ) || ! $this->allowed( $date ) ) {
 			return;
 		}
 		global $wpdb;
 		$table = \VireoAnalytics\Sites::table( 'device_stats' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
-		$wpdb->query(
-			$wpdb->prepare(
-				'INSERT INTO %i (date, browser, os, device_type, pageviews, visitors) VALUES (%s, %s, %s, %s, %d, %d)
-				 ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)',
-				$table,
-				$date,
-				$browser,
-				$os,
-				$device_type,
-				$pageviews,
-				$visitors
-			)
+		$this->ledgered(
+			'device_stats',
+			[ [ 'date' => $date, 's1' => $browser, 's2' => $os, 's3' => $device_type, 'c1' => $pageviews, 'c2' => $visitors ] ],
+			function () use ( $wpdb, $table, $date, $browser, $os, $device_type, $pageviews, $visitors ): void {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
+				$wpdb->query(
+					$wpdb->prepare(
+						'INSERT INTO %i (date, browser, os, device_type, pageviews, visitors) VALUES (%s, %s, %s, %s, %d, %d)
+						 ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)',
+						$table,
+						$date,
+						$browser,
+						$os,
+						$device_type,
+						$pageviews,
+						$visitors
+					)
+				);
+				$this->assert_no_db_error();
+			}
 		);
-		$this->assert_no_db_error();
 	}
 
 	/**
@@ -380,7 +481,7 @@ abstract class Importer_Base {
 		$rows = array_values(
 			array_filter(
 				$this->before_cutoff( $rows ),
-				static fn( array $r ): bool => (int) $r['post_id'] > 0 && '' !== (string) $r['host'] && ( (int) $r['pageviews'] > 0 || (int) $r['visitors'] > 0 )
+				static fn( array $r ): bool => (int) $r['post_id'] > 0 && '' !== (string) $r['host'] && ( self::clamp_count( $r['pageviews'] ) > 0 || self::clamp_count( $r['visitors'] ) > 0 )
 			)
 		);
 		if ( empty( $rows ) ) {
@@ -394,29 +495,37 @@ abstract class Importer_Base {
 
 		foreach ( array_chunk( $rows, self::MAX_BULK_ROWS ) as $batch ) {
 			$values = [];
+			$ledger = [];
 			$count  = 0;
 			foreach ( $batch as $r ) {
 				if ( ! isset( $url_ids[ $r['host'] ] ) ) {
 					continue;
 				}
-				array_push( $values, $r['date'], (int) $r['post_id'], (int) $url_ids[ $r['host'] ], (int) $r['pageviews'], (int) $r['visitors'] );
+				array_push( $values, $r['date'], (int) $r['post_id'], (int) $url_ids[ $r['host'] ], self::clamp_count( $r['pageviews'] ), self::clamp_count( $r['visitors'] ) );
+				$ledger[] = [ 'date' => $r['date'], 'i1' => (int) $r['post_id'], 'i2' => (int) $url_ids[ $r['host'] ], 'c1' => self::clamp_count( $r['pageviews'] ), 'c2' => self::clamp_count( $r['visitors'] ) ];
 				++$count;
 			}
 			if ( 0 === $count ) {
 				continue;
 			}
 			$placeholders = rtrim( str_repeat( '(%s,%d,%d,%d,%d),', $count ), ',' );
-			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter -- bulk upsert; $placeholders is generated above with only %s/%d markers
-			$wpdb->query(
-				$wpdb->prepare(
-					"INSERT INTO %i (date, post_id, url_id, pageviews, visitors) VALUES {$placeholders}
-					 ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)",
-					$table,
-					...$values
-				)
+			$this->ledgered(
+				'post_referrer_stats',
+				$ledger,
+				function () use ( $wpdb, $table, $placeholders, $values ): void {
+					// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter -- bulk upsert; $placeholders is generated above with only %s/%d markers
+					$wpdb->query(
+						$wpdb->prepare(
+							"INSERT INTO %i (date, post_id, url_id, pageviews, visitors) VALUES {$placeholders}
+							 ON DUPLICATE KEY UPDATE pageviews = pageviews + VALUES(pageviews), visitors = visitors + VALUES(visitors)",
+							$table,
+							...$values
+						)
+					);
+					// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter
+					$this->assert_no_db_error();
+				}
 			);
-			// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,PluginCheck.Security.DirectDB.UnescapedDBParameter
-			$this->assert_no_db_error();
 		}
 	}
 
@@ -436,23 +545,30 @@ abstract class Importer_Base {
 			// instead of sitting beside it, and so nothing a visitor typed into
 			// another plugin's form reaches the dashboard as markup.
 			$name = self::event_name( (string) $r['name'] );
-			if ( '' === $name || (int) $r['count'] <= 0 ) {
+			if ( '' === $name || self::clamp_count( $r['count'] ) <= 0 ) {
 				continue;
 			}
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
-			$wpdb->query(
-				$wpdb->prepare(
-					'INSERT INTO %i (date, event_name, event_value, count, unique_count) VALUES (%s, %s, %s, %d, %d)
-					 ON DUPLICATE KEY UPDATE count = count + VALUES(count), unique_count = unique_count + VALUES(unique_count)',
-					$table,
-					$r['date'],
-					$name,
-					\VireoAnalytics\Collector::clip( self::plain_text( (string) $r['value'] ), 100 ),
-					(int) $r['count'],
-					(int) $r['unique_count']
-				)
+			$value = \VireoAnalytics\Collector::clip( self::plain_text( (string) $r['value'] ), 100 );
+			$this->ledgered(
+				'event_stats',
+				[ [ 'date' => $r['date'], 's1' => $name, 's2' => $value, 'c1' => self::clamp_count( $r['count'] ), 'c2' => self::clamp_count( $r['unique_count'] ) ] ],
+				function () use ( $wpdb, $table, $r, $name, $value ): void {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
+					$wpdb->query(
+						$wpdb->prepare(
+							'INSERT INTO %i (date, event_name, event_value, count, unique_count) VALUES (%s, %s, %s, %d, %d)
+							 ON DUPLICATE KEY UPDATE count = count + VALUES(count), unique_count = unique_count + VALUES(unique_count)',
+							$table,
+							$r['date'],
+							$name,
+							$value,
+							self::clamp_count( $r['count'] ),
+							self::clamp_count( $r['unique_count'] )
+						)
+					);
+					$this->assert_no_db_error();
+				}
 			);
-			$this->assert_no_db_error();
 		}
 	}
 
@@ -475,24 +591,31 @@ abstract class Importer_Base {
 			$path         = \VireoAnalytics\Collector::clip( \VireoAnalytics\Collector::decode_path( (string) $r['path'] ), 255 );
 			$referrer     = \VireoAnalytics\Collector::clip( self::plain_text( (string) $r['referrer'] ), 255 );
 			$internal_ref = \VireoAnalytics\Collector::clip( self::plain_text( (string) $r['internal_ref'] ), 255 );
-			if ( '' === $path || (int) $r['hits'] <= 0 ) {
+			if ( '' === $path || self::clamp_count( $r['hits'] ) <= 0 ) {
 				continue;
 			}
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
-			$wpdb->query(
-				$wpdb->prepare(
-					'INSERT INTO %i (date, entry_hash, path, referrer, internal_ref, hits) VALUES (%s, %s, %s, %s, %s, %d)
-					 ON DUPLICATE KEY UPDATE hits = hits + VALUES(hits)',
-					$table,
-					$r['date'],
-					md5( $path . "\0" . $referrer . "\0" . $internal_ref ),
-					$path,
-					$referrer,
-					$internal_ref,
-					(int) $r['hits']
-				)
+			$hash = md5( $path . "\0" . $referrer . "\0" . $internal_ref );
+			$this->ledgered(
+				'404_stats',
+				[ [ 'date' => $r['date'], 's1' => $hash, 'c1' => self::clamp_count( $r['hits'] ) ] ],
+				function () use ( $wpdb, $table, $r, $hash, $path, $referrer, $internal_ref ): void {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
+					$wpdb->query(
+						$wpdb->prepare(
+							'INSERT INTO %i (date, entry_hash, path, referrer, internal_ref, hits) VALUES (%s, %s, %s, %s, %s, %d)
+							 ON DUPLICATE KEY UPDATE hits = hits + VALUES(hits)',
+							$table,
+							$r['date'],
+							$hash,
+							$path,
+							$referrer,
+							$internal_ref,
+							self::clamp_count( $r['hits'] )
+						)
+					);
+					$this->assert_no_db_error();
+				}
 			);
-			$this->assert_no_db_error();
 		}
 	}
 
@@ -527,21 +650,28 @@ abstract class Importer_Base {
 		global $wpdb;
 		$table = \VireoAnalytics\Sites::table( 'bot_stats' );
 		foreach ( $this->before_cutoff( $rows ) as $r ) {
-			if ( (int) $r['hits'] <= 0 ) {
+			$r['hits'] = self::clamp_count( $r['hits'] );
+			if ( $r['hits'] <= 0 ) {
 				continue;
 			}
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
-			$wpdb->query(
-				$wpdb->prepare(
-					'INSERT INTO %i (date, category, hits) VALUES (%s, %s, %d)
-					 ON DUPLICATE KEY UPDATE hits = hits + VALUES(hits)',
-					$table,
-					$r['date'],
-					(string) $r['category'],
-					(int) $r['hits']
-				)
+			$this->ledgered(
+				'bot_stats',
+				[ [ 'date' => $r['date'], 's1' => (string) $r['category'], 'c1' => (int) $r['hits'] ] ],
+				function () use ( $wpdb, $table, $r ): void {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import upsert; cache not relevant
+					$wpdb->query(
+						$wpdb->prepare(
+							'INSERT INTO %i (date, category, hits) VALUES (%s, %s, %d)
+							 ON DUPLICATE KEY UPDATE hits = hits + VALUES(hits)',
+							$table,
+							$r['date'],
+							(string) $r['category'],
+							(int) $r['hits']
+						)
+					);
+					$this->assert_no_db_error();
+				}
 			);
-			$this->assert_no_db_error();
 		}
 	}
 
@@ -757,13 +887,49 @@ abstract class Importer_Base {
 	}
 
 	/**
+	 * Run one write to a report table and record what it added for this run,
+	 * together: both land or neither does, so an undo never takes out more or
+	 * less than went in. Outside a run (a test calling a helper directly)
+	 * there is nothing to attribute the write to, and it runs alone.
+	 *
+	 * @param array<int, array<string, int|string>> $ledger_rows What the write adds, per row, for Import_Ledger::add().
+	 */
+	private function ledgered( string $short, array $ledger_rows, callable $write ): void {
+		if ( '' === $this->run || ! class_exists( \VireoAnalytics\Import_Ledger::class ) ) {
+			$write();
+			return;
+		}
+		\VireoAnalytics\Import_Ledger::begin();
+		try {
+			$write();
+			\VireoAnalytics\Import_Ledger::add( $this->run, $short, $ledger_rows );
+		} catch ( \Throwable $e ) {
+			\VireoAnalytics\Import_Ledger::rollback();
+			throw $e;
+		}
+		\VireoAnalytics\Import_Ledger::commit();
+	}
+
+	/**
+	 * An imported count, clamped to 0..1,000,000,000 (Import_Ledger::MAX_COUNT).
+	 * The ceiling sits far below the int unsigned limit, so a report row
+	 * doesn't saturate and clip what was added in practice, and an undo takes
+	 * out exactly what went in.
+	 *
+	 * @param int|string|float $n
+	 */
+	protected static function clamp_count( $n ): int {
+		return (int) min( 1000000000, max( 0, (float) $n ) );
+	}
+
+	/**
 	 * Throw if the last wpdb query produced an error. Keeps the chunk loop
 	 * from silently swallowing schema/size issues.
 	 */
 	protected function assert_no_db_error(): void {
 		global $wpdb;
 		if ( ! empty( $wpdb->last_error ) ) {
-			throw new \RuntimeException( 'Database error during import: ' . esc_html( (string) $wpdb->last_error ) );
+			throw new \RuntimeException( esc_html( \VireoAnalytics\Error_Scrub::message( 'Database error during import:', (string) $wpdb->last_error ) ) );
 		}
 	}
 }

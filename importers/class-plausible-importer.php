@@ -223,12 +223,22 @@ final class Plausible_Importer extends Importer_Base {
 	 *
 	 * Batches already written stay written, so the dates they covered go in the
 	 * import history. Without that, uploading the same export again would add
-	 * those days a second time with no warning.
+	 * those days a second time with no warning. A run whose ledger holds
+	 * nothing wrote no batch, and is not filed: it covers nothing.
 	 */
 	public function abort(): void {
 		$saved = $this->get_saved_params();
-		if ( '' !== $saved['attempted_through'] ) {
-			\VireoAnalytics\Import_History::record( $this->slug(), $saved['date_start'], $saved['attempted_through'], [ 'own_from' => $saved['own_from'] ] );
+		$wrote = ! class_exists( \VireoAnalytics\Import_Ledger::class ) || [] !== \VireoAnalytics\Import_Ledger::days( [ $this->run ] );
+		if ( '' !== $saved['attempted_through'] && $wrote ) {
+			\VireoAnalytics\Import_History::record(
+				$this->slug(),
+				$saved['date_start'],
+				$saved['attempted_through'],
+				[
+					'own_from' => $saved['own_from'],
+					'run'      => $this->run,
+				]
+			);
 		}
 		$this->clear_params();
 	}
@@ -329,8 +339,11 @@ final class Plausible_Importer extends Importer_Base {
 			return $this->envelope_error( __( 'The uploaded export is no longer available. Upload it again; dates already imported are listed on this screen.', 'vireo-analytics' ) );
 		}
 
-		// Recorded before writing, so a batch that fails halfway still counts as
-		// imported if the run is abandoned. Over-warning beats double counting.
+		$written = $this->write_batch( (array) $batch['data'] );
+
+		// Recorded with the batch's own writes, which commit together: a batch
+		// that fails part way leaves none of its rows behind, so its days must
+		// not be filed as imported if the run is abandoned.
 		update_option(
 			$this->params_option(),
 			[
@@ -339,8 +352,6 @@ final class Plausible_Importer extends Importer_Base {
 			] + (array) get_option( $this->params_option(), [] ),
 			false
 		);
-
-		$written = $this->write_batch( (array) $batch['data'] );
 		delete_option( $this->stage_option( $offset ) );
 
 		$next = $offset + 1;

@@ -36,9 +36,17 @@ final class SlimStat_Importer extends Importer_Base {
 		return $wpdb->prefix . 'slim_stats';
 	}
 
-	private function tz_offset(): int {
-		$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
-		return (int) $tz->getOffset( new \DateTimeImmutable( 'now', new \DateTimeZone( 'UTC' ) ) );
+	/**
+	 * Every local day with a hit, oldest first, under the site timezone's rules
+	 * for each date.
+	 *
+	 * @return string[]
+	 */
+	private function local_days(): array {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import source
+		$quarters = (array) $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT FLOOR(dt / 900) FROM %i', $this->table() ) );
+		return self::local_dates_of_quarters( $quarters, self::site_timezone() );
 	}
 
 	public function is_available(): bool {
@@ -46,18 +54,7 @@ final class SlimStat_Importer extends Importer_Base {
 	}
 
 	public function count_records(): int {
-		global $wpdb;
-		if ( ! $this->is_available() ) {
-			return 0;
-		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import source
-		return (int) $wpdb->get_var(
-			$wpdb->prepare(
-				'SELECT COUNT(DISTINCT DATE(FROM_UNIXTIME(dt + %d))) FROM %i',
-				$this->tz_offset(),
-				$this->table()
-			)
-		);
+		return $this->is_available() ? count( $this->local_days() ) : 0;
 	}
 
 	/**
@@ -67,7 +64,8 @@ final class SlimStat_Importer extends Importer_Base {
 	public function import_chunk( array $params, int $offset, int $limit ): array {
 		global $wpdb;
 
-		$total = $this->count_records();
+		$all   = $this->is_available() ? $this->local_days() : [];
+		$total = count( $all );
 		if ( 0 === $total ) {
 			return [
 				'done'        => true,
@@ -80,18 +78,8 @@ final class SlimStat_Importer extends Importer_Base {
 
 		$table = $this->table();
 		$limit = max( 1, min( 30, $limit ) );
-		$tz    = $this->tz_offset();
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import source
-		$dates = (array) $wpdb->get_col(
-			$wpdb->prepare(
-				'SELECT DISTINCT DATE(FROM_UNIXTIME(dt + %d)) AS d FROM %i ORDER BY d ASC LIMIT %d OFFSET %d',
-				$tz,
-				$table,
-				$limit,
-				$offset
-			)
-		);
+		$tz    = self::site_timezone();
+		$dates = array_slice( $all, $offset, $limit );
 
 		if ( ! $dates ) {
 			return [
@@ -107,7 +95,8 @@ final class SlimStat_Importer extends Importer_Base {
 
 		foreach ( $dates as $date ) {
 			$date = (string) $date;
-			$day  = $wpdb->prepare( 'DATE(FROM_UNIXTIME(dt + %d)) = %s', $tz, $date );
+			[ $lo, $hi ] = self::unix_day_bounds( $date, $tz );
+			$day  = $wpdb->prepare( 'dt >= %d AND dt < %d', $lo, $hi );
 			// Rows that are a person viewing a page: not a crawler or feed
 			// reader, and not a download.
 			$human = $wpdb->prepare( 'browser_type NOT IN (%d, %d) AND (content_type IS NULL OR content_type <> %s)', 1, 3, 'download' );

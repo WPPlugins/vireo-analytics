@@ -38,11 +38,11 @@ final class Post_Detail {
 	}
 
 	public function render(): void {
-		if ( ! current_user_can( 'view_vireo_analytics' ) ) {
+		if ( ! current_user_can( 'view_vireo_analytics' ) && ( class_exists( Roles::class ) ? Roles::author_scope() : 0 ) <= 0 ) {
 			return;
 		}
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view reached only via the nonce-verified view router
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view read-only view state
 		$post_id = isset( $_GET['post_id'] ) ? absint( $_GET['post_id'] ) : 0;
 		$post    = $post_id > 0 ? get_post( $post_id ) : null;
 
@@ -78,6 +78,10 @@ final class Post_Detail {
 		$va_post_url       = (string) get_permalink( $post );
 		$va_post_title     = (string) get_the_title( $post );
 		$va_back_url       = admin_url( 'admin.php?page=vireo-analytics' );
+		// A viewer limited to their own posts goes back to their own list.
+		$va_back_label     = class_exists( Roles::class ) && Roles::author_scope() > 0
+			? __( '&larr; Your posts', 'vireo-analytics' )
+			: __( '&larr; Overview', 'vireo-analytics' );
 		$va_page_title     = sprintf(
 			/* translators: %s: post title */
 			__( 'Post stats · %s', 'vireo-analytics' ),
@@ -91,6 +95,7 @@ final class Post_Detail {
 		$va_post_queries = $va_gsc_on
 			? Search_Console::page_queries( $va_post_url, $start, $end, 15 )
 			: [];
+		$va_gap          = $va_gsc_on ? Search_Console_Gap::for_post( $post_id, $va_post_url, $start, $end ) : null;
 
 		// Google's lab test of this post, from the cache only.
 		$va_psi = PageSpeed::view( 'post', $post_id );
@@ -102,8 +107,16 @@ final class Post_Detail {
 	 * May the current viewer see this post's stats screen? Yes when the post
 	 * is publicly viewable (published, of a public type; a password is fine)
 	 * or when the viewer could open it in the editor.
+	 *
+	 * A viewer limited to their own posts sees a post only when they wrote
+	 * it, and only on this site: a connected site's post with the same ID is
+	 * someone else's.
 	 */
 	public static function can_view( \WP_Post $post, int $post_id ): bool {
+		$author = class_exists( Roles::class ) ? Roles::author_scope() : 0;
+		if ( $author > 0 ) {
+			return ! Sites::is_connected() && (int) $post->post_author === $author;
+		}
 		return is_post_publicly_viewable( $post ) || current_user_can( 'read_post', $post_id );
 	}
 
@@ -113,10 +126,19 @@ final class Post_Detail {
 	 * @return array{0:string,1:string,2:string} [start, end, preset-key]
 	 */
 	private function resolve_range_from_request(): array {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view reached only via the nonce-verified view router
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view read-only view state
 		$start = isset( $_GET['start_date'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['start_date'] ) ) : '';
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view reached only via the nonce-verified view router
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view read-only view state
 		$end   = isset( $_GET['end_date'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['end_date'] ) ) : '';
+
+		// A preset, as the Overview's links now carry, so the detail opens on
+		// the range the reader was looking at.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view read-only view state
+		$period = isset( $_GET['period'] ) ? sanitize_key( (string) $_GET['period'] ) : '';
+		$range  = '' !== $period && 'custom' !== $period ? Dashboard::preset_range( $period ) : null;
+		if ( null !== $range ) {
+			return [ $range['start'], $range['end'], $period ];
+		}
 
 		$valid = static fn( string $s ): bool => (bool) preg_match( '/^\d{4}-\d{2}-\d{2}$/', $s );
 		if ( $valid( $start ) && $valid( $end ) ) {

@@ -16,8 +16,13 @@ final class Settings {
 	public const OPTION_KEY = 'vireo_settings';
 	public const PAGE_SLUG  = 'vireo-analytics-settings';
 
+	/** Fires at the end of the Search Console & API tab, outside any form. Add-ons detect it through this constant. */
+	public const INTEGRATIONS_PANEL_HOOK = 'vireo_settings_integrations_panel';
+
 	/** Default tab: what someone opening Settings for the first time needs. */
 	public const DEFAULT_TAB = 'general';
+
+	public const IP_SOURCES = [ 'auto', 'remote', 'cf-connecting-ip', 'x-forwarded-for', 'x-real-ip', 'true-client-ip' ];
 
 	private static ?self $instance = null;
 
@@ -29,11 +34,14 @@ final class Settings {
 	 */
 	public static function tabs(): array {
 		return [
-			'general'      => __( 'General', 'vireo-analytics' ),
-			'tracking'     => __( 'Tracking', 'vireo-analytics' ),
-			'email'        => __( 'Email digest', 'vireo-analytics' ),
-			'integrations' => __( 'Search Console & API', 'vireo-analytics' ),
-			'data'         => __( 'Import & export', 'vireo-analytics' ),
+			'general'         => __( 'General', 'vireo-analytics' ),
+			'tracking'        => __( 'Tracking', 'vireo-analytics' ),
+			'sites'           => __( 'Other sites', 'vireo-analytics' ),
+			'privacy'         => __( 'Privacy check', 'vireo-analytics' ),
+			'email'           => __( 'Email digest', 'vireo-analytics' ),
+			'integrations'    => __( 'Search Console & API', 'vireo-analytics' ),
+			'data'            => __( 'Import & export', 'vireo-analytics' ),
+			'troubleshooting' => __( 'Troubleshooting', 'vireo-analytics' ),
 		];
 	}
 
@@ -62,6 +70,7 @@ final class Settings {
 		add_action( 'admin_init', [ $this, 'register_settings' ] );
 		add_action( 'admin_notices', [ $this, 'mmdb_missing_notice' ] );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_assets' ] );
+		add_filter( 'plugin_action_links_' . plugin_basename( VIREO_FILE ), [ $this, 'add_action_link' ] );
 
 		add_action( 'admin_post_vireo_send_test_email', [ $this, 'handle_send_test_email' ] );
 		add_action( 'admin_post_vireo_download_geodb', [ $this, 'handle_download_geodb' ] );
@@ -82,7 +91,8 @@ final class Settings {
 	 * supplies the screen hook string and we match it against the slug WP
 	 * assigns for an `add_submenu_page()` under our top-level menu.
 	 */
-	public function enqueue_assets( string $hook ): void {
+	public function enqueue_assets( $hook ): void {
+		$hook = (string) $hook;
 		// Hook suffix WP assigns to `add_submenu_page( 'vireo-analytics', ... )`.
 		if ( 'vireo-analytics_page_' . self::PAGE_SLUG !== $hook ) {
 			return;
@@ -100,7 +110,7 @@ final class Settings {
 		wp_enqueue_style(
 			'va-settings-page',
 			VIREO_URL . 'assets/css/settings-page.css',
-			[],
+			[ CSS_Hash::controls_style() ],
 			$css_ver
 		);
 
@@ -115,8 +125,9 @@ final class Settings {
 
 		$config = wp_json_encode(
 			[
-				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
-				'nonce'   => wp_create_nonce( 'vireo_test_bot_filter' ),
+				'ajaxUrl'    => admin_url( 'admin-ajax.php' ),
+				'nonce'      => wp_create_nonce( 'vireo_test_bot_filter' ),
+				'visitNonce' => wp_create_nonce( Visit_Check::ACTION ),
 			],
 			JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
 		);
@@ -125,6 +136,18 @@ final class Settings {
 		}
 		wp_add_inline_script( 'va-settings-page', 'window.vireoSettingsPage=' . $config . ';', 'before' );
 		wp_enqueue_script( 'va-settings-page' );
+	}
+
+	/**
+	 * @param array<int|string,string> $links
+	 * @return array<int|string,string>
+	 */
+	public function add_action_link( $links ): array {
+		$links = (array) $links;
+		if ( current_user_can( 'manage_options' ) ) {
+			array_unshift( $links, '<a href="' . esc_url( self::url() ) . '">' . esc_html__( 'Settings', 'vireo-analytics' ) . '</a>' );
+		}
+		return $links;
 	}
 
 	public function register_submenu(): void {
@@ -154,6 +177,56 @@ final class Settings {
 				'default'           => [],
 			]
 		);
+		// The referrers the admin blocked, one host per line in the form.
+		register_setting(
+			'vireo_settings_group',
+			Referrer_Spam::OPTION,
+			[
+				'type'              => 'array',
+				'sanitize_callback' => [ self::class, 'sanitize_blocked_referrers' ],
+				'default'           => [],
+			]
+		);
+	}
+
+	/**
+	 * @param mixed $input The textarea, or an array from the REST API.
+	 * @return array<int,string> Canonical hosts.
+	 */
+	public static function sanitize_blocked_referrers( $input ): array {
+		$lines = is_array( $input ) ? $input : vireo_parse_lines( self::sanitize_lines( (string) $input ) );
+		$out   = [];
+		foreach ( $lines as $line ) {
+			$host = vireo_canonical_host( (string) $line );
+			if ( '' !== $host && 1 === preg_match( '/^[a-z0-9.-]+$/', $host ) && ! in_array( $host, $out, true ) ) {
+				$out[] = $host;
+			}
+		}
+		// Reports cache the exclusion; a change here has to show at once.
+		delete_transient( 'vireo_ref_excluded_' . md5( Sites::current() . '|' . implode( ',', Referrer_Spam::blocked() ) ) );
+		return $out;
+	}
+
+	/** @param mixed $value */
+	private static function sanitize_ip_source( $value ): string {
+		$value = sanitize_key( (string) $value );
+
+		return in_array( $value, self::IP_SOURCES, true ) ? $value : 'auto';
+	}
+
+	/** @param mixed $value */
+	private static function sanitize_proxy_addresses( $value ): string {
+		$lines = preg_split( '/[\s,]+/', wp_unslash( (string) $value ), -1, PREG_SPLIT_NO_EMPTY );
+		$out   = [];
+		foreach ( $lines ?: [] as $line ) {
+			$parts = explode( '/', $line, 2 );
+			if ( ! filter_var( $parts[0], FILTER_VALIDATE_IP ) || ( isset( $parts[1] ) && ! ctype_digit( $parts[1] ) ) ) {
+				continue;
+			}
+			$out[] = $line;
+		}
+
+		return implode( "\n", array_unique( $out ) );
 	}
 
 	public function render_page(): void {
@@ -199,6 +272,27 @@ final class Settings {
 		$email_hour = isset( $input['email_hour'] ) ? absint( $input['email_hour'] ) : 9;
 		$email_hour = max( 0, min( 23, $email_hour ) );
 
+		$email_frequency = isset( $input['email_frequency'] ) ? sanitize_key( (string) $input['email_frequency'] ) : 'weekly';
+		if ( ! in_array( $email_frequency, Email_Reports::FREQUENCIES, true ) ) {
+			$email_frequency = 'weekly';
+		}
+
+		$default_period = isset( $input['default_period'] ) ? sanitize_key( (string) $input['default_period'] ) : (string) ( $current['default_period'] ?? Dashboard::DEFAULT_PRESET );
+		if ( ! in_array( $default_period, Dashboard::PRESETS, true ) ) {
+			$default_period = Dashboard::DEFAULT_PRESET;
+		}
+
+		$posts_column_days = (int) ( $current['posts_column_days'] ?? 30 );
+		if ( isset( $input['posts_column_days'] ) && class_exists( Post_Columns::class ) && in_array( (int) $input['posts_column_days'], Post_Columns::RANGES, true ) ) {
+			$posts_column_days = (int) $input['posts_column_days'];
+		}
+
+		// An unticked list submits nothing, so the marker says the field was on the form.
+		$auto_counter_types = (array) ( $current['auto_counter_types'] ?? [] );
+		if ( ! empty( $input['auto_counter_types_present'] ) && class_exists( Post_Counter::class ) ) {
+			$auto_counter_types = Post_Counter::sanitize_types( $input['auto_counter_types'] ?? [], array_values( get_post_types( [ 'public' => true ] ) ) );
+		}
+
 		$retention = isset( $input['retention_days'] ) ? (int) $input['retention_days'] : 730;
 		// 0 is a valid sentinel for "Never purge" — users pick it from the UI
 		// dropdown. Other values are clamped to [30, 3650] to protect the
@@ -209,32 +303,59 @@ final class Settings {
 			$retention = max( 30, min( 3650, absint( $retention ) ) );
 		}
 
-		$track_admins = ! empty( $input['track_logged_in_admins'] );
+		// Unticking every role submits no field at all, which looks the same as
+		// a form without the section, so the form sends a marker to say it was
+		// there. Without it the stored list is kept.
+		$excluded_roles = (array) ( $current['excluded_roles'] ?? [ 'administrator' ] );
+		if ( ! empty( $input['excluded_roles_present'] ) ) {
+			$excluded_roles = self::sanitize_roles( $input['excluded_roles'] ?? [], array_keys( wp_roles()->get_names() ) );
+		}
+		$exclude_admins = in_array( 'administrator', $excluded_roles, true );
 
 		$new = array_merge(
 			$current,
 			[
-				'track_logged_in_admins'   => $track_admins,
-				// Keep the legacy key in sync (inverted) so the bot filter / tracker
-				// keep working without a migration.
-				'exclude_logged_in_admins' => ! $track_admins,
+				'excluded_roles'           => $excluded_roles,
+				// The two admin flags follow the list; Pro's trackers still read
+				// `exclude_logged_in_admins`.
+				'track_logged_in_admins'   => ! $exclude_admins,
+				'exclude_logged_in_admins' => $exclude_admins,
 				'retention_days'           => $retention,
 				'admin_bar_enabled'        => ! empty( $input['admin_bar_enabled'] ),
+				'auto_annotations'         => ! empty( $input['auto_annotations'] ),
+				'default_period'           => $default_period,
+				'posts_column_days'        => $posts_column_days,
+				'public_dashboard'         => ! empty( $input['public_dashboard'] ),
+				'public_counters'          => ! empty( $input['public_counters'] ),
+				'auto_counter_types'       => $auto_counter_types,
 
 				'excluded_ips'             => self::sanitize_lines( $input['excluded_ips'] ?? '' ),
 				'excluded_paths'           => self::sanitize_lines( $input['excluded_paths'] ?? '' ),
+				'datacenter_filter'        => ! empty( $input['datacenter_filter'] ),
+				'shorten_ip'               => ! empty( $input['shorten_ip'] ),
+				'ip_source'                => self::sanitize_ip_source( $input['ip_source'] ?? 'auto' ),
+				'proxy_addresses'          => self::sanitize_proxy_addresses( $input['proxy_addresses'] ?? '' ),
+				'require_consent'          => Consent::api_active() ? ! empty( $input['require_consent'] ) : ! empty( $current['require_consent'] ),
 				'excluded_countries'       => self::sanitize_country_lines( $input['excluded_countries'] ?? '' ),
+				'excluded_users'           => self::sanitize_user_lines( $input['excluded_users'] ?? '' ),
+				'excluded_caps'            => self::sanitize_cap_lines( $input['excluded_caps'] ?? '' ),
+				'excluded_user_agents'     => self::sanitize_agent_lines( $input['excluded_user_agents'] ?? '' ),
+				'excluded_languages'       => self::sanitize_language_lines( $input['excluded_languages'] ?? '' ),
 
 				'email_enabled'            => ! empty( $input['email_enabled'] ),
 				'email_recipients'         => self::sanitize_email_lines( $input['email_recipients'] ?? '' ),
+				'email_frequency'          => $email_frequency,
 				'email_day'                => $email_day,
 				'email_hour'               => $email_hour,
+				'alert_email'              => ! empty( $input['alert_email'] ),
 
 				'auto_event_downloads'     => ! empty( $input['auto_event_downloads'] ),
 				'auto_event_forms'         => ! empty( $input['auto_event_forms'] ),
 				'auto_event_mailto'        => ! empty( $input['auto_event_mailto'] ),
 				'auto_event_tel'           => ! empty( $input['auto_event_tel'] ),
 				'auto_event_outbound'      => ! empty( $input['auto_event_outbound'] ),
+				'auto_event_clicks'        => ! empty( $input['auto_event_clicks'] ),
+				'auto_event_tagmanager'    => ! empty( $input['auto_event_tagmanager'] ),
 
 				'headless_origin'          => $this->sanitize_headless_origin( $input, (string) ( $current['headless_origin'] ?? '' ) ),
 			]
@@ -258,6 +379,18 @@ final class Settings {
 
 			$new['analytics_roles']         = Roles::with_access();
 			$new['analytics_roles_present'] = 1;
+		}
+
+		// The own-posts capability, the same way and for the same reasons.
+		if ( class_exists( Roles::class ) && ! empty( $input['analytics_own_roles_present'] ) ) {
+			$posted_own = isset( $input['analytics_own_roles'] ) && is_array( $input['analytics_own_roles'] )
+				? array_map( 'sanitize_key', $input['analytics_own_roles'] )
+				: [];
+
+			Roles::apply_own( $posted_own );
+
+			$new['analytics_own_roles']         = Roles::with_own_access();
+			$new['analytics_own_roles_present'] = 1;
 		}
 
 		add_settings_error(
@@ -303,10 +436,11 @@ final class Settings {
 			update_user_meta( $user_id, $meta_key, time() );
 		}
 
-		$url = self::url( 'tracking' ) . '#va-geo';
-		echo '<div class="notice notice-warning"><p><strong>' . esc_html__( 'Vireo Analytics:', 'vireo-analytics' ) . '</strong> '
-			. esc_html__( 'Geo-location database is missing. Countries will show as unknown until you install it.', 'vireo-analytics' )
-			. ' <a href="' . esc_url( $url ) . '">' . esc_html__( 'Setup instructions', 'vireo-analytics' ) . '</a></p></div>';
+		$install = wp_nonce_url( admin_url( 'admin-post.php?action=vireo_download_geodb' ), 'vireo_download_geodb' );
+		echo '<div class="notice notice-warning is-dismissible"><p><strong>' . esc_html__( 'Vireo Analytics:', 'vireo-analytics' ) . '</strong> '
+			. esc_html__( 'Countries show as unknown until a country database is installed. It\'s free and installs in one click.', 'vireo-analytics' )
+			. ' <a href="' . esc_url( $install ) . '" class="button button-primary">' . esc_html__( 'Install country database', 'vireo-analytics' ) . '</a>'
+			. ' <a href="' . esc_url( self::url( 'tracking' ) . '#va-geo' ) . '">' . esc_html__( 'More options', 'vireo-analytics' ) . '</a></p></div>';
 	}
 
 	/**
@@ -425,8 +559,9 @@ final class Settings {
 
 		$name   = isset( $_POST['site_name'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['site_name'] ) ) : '';
 		$origin = isset( $_POST['site_origin'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['site_origin'] ) ) : '';
+		$kind   = isset( $_POST['site_kind'] ) ? sanitize_key( wp_unslash( (string) $_POST['site_kind'] ) ) : Sites::KIND_SITE;
 
-		$result = Sites::add( $name, $origin );
+		$result = Sites::add( $name, $origin, $kind );
 
 		$this->redirect_after_site_change( is_wp_error( $result ) ? $result : 'added' );
 	}
@@ -467,7 +602,7 @@ final class Settings {
 	 * @param string|\WP_Error $outcome
 	 */
 	private function redirect_after_site_change( $outcome ): void {
-		$redirect = self::url( 'tracking', [ '_vrn' => wp_create_nonce( 'vireo_site_result' ) ] );
+		$redirect = self::url( 'sites', [ '_vrn' => wp_create_nonce( 'vireo_site_result' ) ] );
 
 		if ( is_wp_error( $outcome ) ) {
 			set_transient( 'vireo_site_error_' . get_current_user_id(), $outcome->get_error_message(), MINUTE_IN_SECONDS );
@@ -509,6 +644,25 @@ final class Settings {
 	 * HTML or shell metacharacters don't.
 	 */
 	/**
+	 * Role slugs from the form, kept only when the site has that role. A slug
+	 * that does not exist here would sit in the option excluding nobody.
+	 *
+	 * @param mixed    $raw   Posted value.
+	 * @param string[] $known Role slugs that exist on this site.
+	 * @return string[]
+	 */
+	public static function sanitize_roles( $raw, array $known ): array {
+		$out = [];
+		foreach ( (array) $raw as $slug ) {
+			$slug = sanitize_key( (string) $slug );
+			if ( '' !== $slug && in_array( $slug, $known, true ) && ! in_array( $slug, $out, true ) ) {
+				$out[] = $slug;
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Two-letter country codes, one per line. Anything that is not a plausible
 	 * ISO 3166-1 alpha-2 code is dropped rather than stored, so a typo cannot
 	 * silently exclude nothing while looking like it works.
@@ -518,6 +672,37 @@ final class Settings {
 		foreach ( explode( "\n", str_replace( "\r\n", "\n", wp_unslash( $text ) ) ) as $line ) {
 			$line = strtoupper( trim( $line ) );
 			if ( 1 === preg_match( '/^[A-Z]{2}$/', $line ) && ! in_array( $line, $out, true ) ) {
+				$out[] = $line;
+			}
+		}
+		return implode( "\n", $out );
+	}
+
+	/** Login names or numeric IDs, one per line. */
+	public static function sanitize_user_lines( $text ): string {
+		return self::sanitize_pattern_lines( $text, '/[^A-Za-z0-9@._\- ]/', 60 );
+	}
+
+	/** Capability names, one per line. */
+	public static function sanitize_cap_lines( $text ): string {
+		return self::sanitize_pattern_lines( $text, '/[^A-Za-z0-9_\-]/', 60 );
+	}
+
+	/** User-agent substrings, one per line. Spaces are kept; they are part of many agent names. */
+	public static function sanitize_agent_lines( $text ): string {
+		return self::sanitize_pattern_lines( $text, '/[^A-Za-z0-9 \/:;.,()_+\-]/', 100 );
+	}
+
+	/** Language prefixes such as en, zh or pt-BR, one per line. */
+	public static function sanitize_language_lines( $text ): string {
+		return self::sanitize_pattern_lines( $text, '/[^A-Za-z\-]/', 12 );
+	}
+
+	private static function sanitize_pattern_lines( $text, string $strip, int $max_length ): string {
+		$out = [];
+		foreach ( explode( "\n", str_replace( "\r\n", "\n", wp_unslash( (string) $text ) ) ) as $line ) {
+			$line = substr( trim( (string) preg_replace( $strip, '', $line ) ), 0, $max_length );
+			if ( '' !== $line && ! in_array( $line, $out, true ) && count( $out ) < 100 ) {
 				$out[] = $line;
 			}
 		}

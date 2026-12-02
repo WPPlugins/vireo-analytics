@@ -4,8 +4,7 @@
  *
  * The page used to look the same before and after a run: the same warning, the
  * same "Start import" button. Someone coming back to it read that as the first
- * run having failed, and the button invited the second run that would count
- * the history twice.
+ * run having failed. It now leads with what was brought in.
  *
  * Expected in scope:
  *   $last_run      array   Latest Import_History entry for this source.
@@ -29,9 +28,13 @@ use VireoAnalytics\Import_History;
 		);
 		?>
 	</p>
-	<p><?php echo esc_html( Import_History::summary( $last_run ) ); ?></p>
+	<?php
+	$va_history         = Import_History::all( $last_run['source'] );
+	$va_history_heading = false;
+	include VIREO_DIR . 'templates/admin/import-history.php';
+	?>
 	<p class="description">
-		<?php esc_html_e( 'It is part of your Vireo Analytics reports now. Imports cannot be undone, and running this one again would add the same history a second time.', 'vireo-analytics' ); ?>
+		<?php esc_html_e( 'It\'s part of your Vireo Analytics reports now.', 'vireo-analytics' ); ?>
 	</p>
 	<div class="va-import-actions">
 		<a class="button button-primary" href="<?php echo esc_url( admin_url( 'admin.php?page=vireo-analytics' ) ); ?>">

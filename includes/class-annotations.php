@@ -44,7 +44,7 @@ final class Annotations {
 	/**
 	 * Notes falling inside a range, oldest first.
 	 *
-	 * @return array<int,array{id:int,date:string,label:string}>
+	 * @return array<int,array{id:int,date:string,label:string,source:string}>
 	 */
 	public static function for_range( string $start, string $end ): array {
 		global $wpdb;
@@ -59,7 +59,7 @@ final class Annotations {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- reporting read
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, date, label FROM {$table} WHERE date BETWEEN %s AND %s ORDER BY date ASC, id ASC",
+				"SELECT id, date, label, source FROM {$table} WHERE date BETWEEN %s AND %s ORDER BY date ASC, id ASC",
 				$start,
 				$end
 			),
@@ -73,9 +73,10 @@ final class Annotations {
 		return array_map(
 			static function ( array $r ): array {
 				return [
-					'id'    => (int) $r['id'],
-					'date'  => (string) $r['date'],
-					'label' => (string) $r['label'],
+					'id'     => (int) $r['id'],
+					'date'   => (string) $r['date'],
+					'label'  => (string) $r['label'],
+					'source' => 'auto' === ( $r['source'] ?? '' ) ? 'auto' : 'manual',
 				];
 			},
 			$rows
@@ -99,6 +100,27 @@ final class Annotations {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Dates whose notes are all automatic, for the quieter pin. A day with a
+	 * hand-written note keeps the full pin.
+	 *
+	 * @return array<string,bool>
+	 */
+	public static function auto_only_dates( string $start, string $end ): array {
+		$manual = [];
+		$auto   = [];
+
+		foreach ( self::for_range( $start, $end ) as $note ) {
+			if ( 'auto' === $note['source'] ) {
+				$auto[ $note['date'] ] = true;
+			} else {
+				$manual[ $note['date'] ] = true;
+			}
+		}
+
+		return array_diff_key( $auto, $manual );
 	}
 
 	/**

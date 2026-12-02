@@ -40,8 +40,45 @@ final class Sites {
 	/** The beacon parameter that carries a connected site's key. */
 	public const BEACON_PARAM = 'site';
 
+	/** Option name prefix for the last beacon a connected site sent: `{prefix}{id}` holds `['ts' => int, 'build' => int]`. */
+	public const HIT_OPTION = 'vireo_site_hit_';
+
+	/**
+	 * The tracker.js build this plugin ships. Bump it whenever the tracker
+	 * changes in a way a connected site should pick up; assets/js/src/tracker.js
+	 * carries the same number and test-tracker-build.php keeps them equal.
+	 */
+	public const TRACKER_BUILD = 1;
+
 	/** The main site, whose tables carry no site segment. */
 	public const MAIN = 0;
+
+	/**
+	 * What kind of site a connected site is.
+	 *
+	 * A plain site pastes the script tag. A Shopify store cannot: its pages
+	 * run no outside scripts, so it gets a custom pixel instead, pasted into
+	 * the Shopify admin, which sends the same pageview beacons and, on a
+	 * completed checkout, an order beacon that only an add-on records.
+	 */
+	public const KIND_SITE    = 'site';
+	public const KIND_SHOPIFY = 'shopify';
+	public const KINDS        = [ self::KIND_SITE, self::KIND_SHOPIFY ];
+
+	/**
+	 * Fired for a pageview accepted for a connected site, after it is buffered.
+	 *
+	 * Only reachable on the admin-ajax route, where add-ons are loaded; the
+	 * fast endpoint has nothing listening. The Shopify pixel posts there for
+	 * that reason.
+	 */
+	public const PAGEVIEW_ACTION = 'vireo_connected_pageview';
+
+	/**
+	 * Fired for an order beacon from a connected site. This plugin stores
+	 * nothing from it: orders and revenue are an add-on's to record.
+	 */
+	public const ORDER_ACTION = 'vireo_connected_order';
 
 	/**
 	 * Tables each connected site gets its own copy of.
@@ -67,8 +104,15 @@ final class Sites {
 		'device_stats',
 		'404_stats',
 		'event_stats',
+		'click_stats',
 		'hour_stats',
+		'source_geo_stats',
+		'source_device_stats',
+		'source_hour_stats',
 		'post_referrer_stats',
+		'page_time',
+		'bounce_stats',
+		'engagement_dims',
 	];
 
 	/** Longest name a site can have. */
@@ -149,7 +193,7 @@ final class Sites {
 	/**
 	 * Every connected site, keyed by id, in the order they were added.
 	 *
-	 * @return array<int,array{id:int,name:string,origin:string,key:string,created:int}>
+	 * @return array<int,array{id:int,name:string,origin:string,key:string,kind:string,created:int}>
 	 */
 	public static function all(): array {
 		if ( null !== self::$cache ) {
@@ -172,11 +216,14 @@ final class Sites {
 			if ( $id <= 0 || '' === $origin || 1 !== preg_match( '/^[a-f0-9]{32}$/', $key ) ) {
 				continue;
 			}
+			// Sites added before kinds existed carry none and are plain sites.
+			$kind = (string) ( $site['kind'] ?? self::KIND_SITE );
 			$out[ $id ] = [
 				'id'      => $id,
 				'name'    => (string) ( $site['name'] ?? '' ),
 				'origin'  => $origin,
 				'key'     => $key,
+				'kind'    => in_array( $kind, self::KINDS, true ) ? $kind : self::KIND_SITE,
 				'created' => (int) ( $site['created'] ?? 0 ),
 			];
 		}
@@ -185,9 +232,19 @@ final class Sites {
 		return $out;
 	}
 
-	/** @return array{id:int,name:string,origin:string,key:string,created:int}|null */
+	/** @return array{id:int,name:string,origin:string,key:string,kind:string,created:int}|null */
 	public static function get( int $site_id ): ?array {
 		return self::all()[ $site_id ] ?? null;
+	}
+
+	/** Whether any connected site is of a kind. An add-on asks this before it listens for that kind's beacons. */
+	public static function has_kind( string $kind ): bool {
+		foreach ( self::all() as $site ) {
+			if ( $site['kind'] === $kind ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -225,7 +282,91 @@ final class Sites {
 	 */
 	public static function request_matches( array $server, array $site ): bool {
 		$verdict = Headless::classify_request( $server, [ (string) $site['origin'] ], [] );
-		return 'headless' === $verdict['kind'];
+		if ( 'headless' === $verdict['kind'] ) {
+			return true;
+		}
+		// Shopify runs a custom pixel in an iframe sandboxed without
+		// allow-same-origin, so its requests arrive with the literal Origin
+		// "null" (observed on live stores; Shopify documents only that the
+		// sandbox cannot see the top frame). That is the only other Origin a
+		// Shopify store may send: a real origin that is not the store's is
+		// still refused, as is a request with no Origin at all, so the key
+		// pasted into an ordinary page elsewhere records nothing.
+		return self::KIND_SHOPIFY === (string) ( $site['kind'] ?? '' )
+			&& 'null' === trim( (string) ( $server['HTTP_ORIGIN'] ?? '' ) );
+	}
+
+	/**
+	 * Hold a Shopify store's pageview path to the shapes a storefront has.
+	 *
+	 * The pixel's key is in code the whole internet can read, and the origin
+	 * check cannot tell the sandbox from a forger (both send "null"), so a
+	 * forged beacon could otherwise invent pages without limit. Shopify's own
+	 * URL layout is fixed: everything a shopper can open sits under a known
+	 * first segment, optionally behind a market's language prefix. A path
+	 * that matches is kept whole; anything else is counted under one bucket,
+	 * so the visit is not lost and the pages table cannot be flooded.
+	 */
+	public static function storefront_path( string $path ): string {
+		$path = (string) preg_replace( '/[\s]+/', '', $path );
+		if ( '' === $path || '/' !== $path[0] || strlen( $path ) > 200 ) {
+			return self::OTHER_PATH;
+		}
+		// A market prefix such as /en-fr/ or /de/ sits in front of the rest.
+		$rest = (string) preg_replace( '#^/[a-z]{2}(-[a-z]{2})?(?=/|$)#i', '', $path );
+		if ( '' === $rest || '/' === $rest ) {
+			return $path;
+		}
+		$first = strtolower( (string) explode( '/', ltrim( $rest, '/' ), 2 )[0] );
+		return in_array( $first, self::STOREFRONT_SEGMENTS, true ) ? $path : self::OTHER_PATH;
+	}
+
+	/** Where a Shopify pageview lands when its path is none a storefront has. */
+	public const OTHER_PATH = '/other/';
+
+	/** First path segments a Shopify storefront serves. Checkouts are collapsed to /checkouts/ by the pixel. */
+	public const STOREFRONT_SEGMENTS = [
+		'collections',
+		'products',
+		'pages',
+		'blogs',
+		'cart',
+		'checkouts',
+		'checkout',
+		'search',
+		'account',
+		'policies',
+		'apps',
+		'a',
+		'community',
+		'tools',
+		'discount',
+		'orders',
+		'password',
+		'gift_cards',
+		'challenge',
+		'wallets',
+		'services',
+		'collections.atom',
+		'sitemap.xml',
+		'robots.txt',
+	];
+
+	/**
+	 * The origins of every connected site of a kind. The tracker on this
+	 * site gets the Shopify ones, to mark links to the store with the page
+	 * they were clicked on.
+	 *
+	 * @return array<int,string>
+	 */
+	public static function origins_of_kind( string $kind ): array {
+		$out = [];
+		foreach ( self::all() as $site ) {
+			if ( $site['kind'] === $kind ) {
+				$out[] = $site['origin'];
+			}
+		}
+		return $out;
 	}
 
 	/** Forget the per-request copy of the list after a write. */
@@ -260,14 +401,19 @@ final class Sites {
 	/**
 	 * Add a site and create its tables.
 	 *
+	 * @param string $kind One of KINDS; anything else is refused.
 	 * @return int|\WP_Error The new site's id.
 	 */
-	public static function add( string $name, string $origin ) {
+	public static function add( string $name, string $origin, string $kind = self::KIND_SITE ) {
 		$name = trim( sanitize_text_field( $name ) );
 		if ( '' === $name ) {
 			return new \WP_Error( 'vireo_site_name', __( 'Give the site a name.', 'vireo-analytics' ) );
 		}
 		$name = mb_substr( $name, 0, self::MAX_NAME );
+
+		if ( ! in_array( $kind, self::KINDS, true ) ) {
+			return new \WP_Error( 'vireo_site_kind', __( 'Choose whether this is a website or a Shopify store.', 'vireo-analytics' ) );
+		}
 
 		$origin = Headless::normalize_origin( $origin );
 		if ( '' === $origin ) {
@@ -310,6 +456,7 @@ final class Sites {
 			'name'    => $name,
 			'origin'  => $origin,
 			'key'     => bin2hex( random_bytes( 16 ) ),
+			'kind'    => $kind,
 			'created' => time(),
 		];
 
@@ -355,6 +502,8 @@ final class Sites {
 		);
 		self::flush_cache();
 
+		delete_option( self::HIT_OPTION . $site_id );
+
 		foreach ( self::PER_SITE as $name ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange -- explicit teardown of this site's tables
 			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', self::table( $name, $site_id ) ) );
@@ -366,6 +515,59 @@ final class Sites {
 		delete_metadata( 'user', 0, self::USER_META, (string) $site_id, true );
 
 		return true;
+	}
+
+	// ---------------------------------------------------------------------
+	//  Last beacon
+	// ---------------------------------------------------------------------
+
+	/**
+	 * Note that a connected site's tracker just reported, and which build it is.
+	 *
+	 * One small autoloaded option per site, rewritten at most once an hour, so
+	 * the common beacon costs a cached read and nothing else. Per site rather
+	 * than inside the sites list so two sites writing at once cannot overwrite
+	 * each other and the list is never rewritten from the request path. Holds
+	 * no visitor data. update_option() is available on the SHORTINIT endpoint,
+	 * which loads wp-includes/option.php and a working $wpdb.
+	 *
+	 * @param string $build The `tb` beacon parameter; empty from a tracker that predates it.
+	 */
+	public static function record_hit( int $site_id, string $build = '' ): void {
+		if ( $site_id <= 0 ) {
+			return;
+		}
+		$now  = time();
+		$last = self::last_hit( $site_id );
+		if ( null !== $last && $now - $last['ts'] < HOUR_IN_SECONDS ) {
+			return;
+		}
+		update_option(
+			self::HIT_OPTION . $site_id,
+			[
+				'ts'    => $now,
+				'build' => 1 === preg_match( '/^\d{1,6}$/', $build ) ? (int) $build : 0,
+			],
+			true
+		);
+	}
+
+	/** @return array{ts:int,build:int}|null Null when the site has never reported. */
+	public static function last_hit( int $site_id ): ?array {
+		$hit = get_option( self::HIT_OPTION . $site_id, null );
+		if ( ! is_array( $hit ) || (int) ( $hit['ts'] ?? 0 ) <= 0 ) {
+			return null;
+		}
+		return [
+			'ts'    => (int) $hit['ts'],
+			'build' => (int) ( $hit['build'] ?? 0 ),
+		];
+	}
+
+	/** Whether the site's tracker reported a build older than this plugin's. False if it never reported. */
+	public static function tracker_is_stale( int $site_id ): bool {
+		$hit = self::last_hit( $site_id );
+		return null !== $hit && $hit['build'] < self::TRACKER_BUILD;
 	}
 
 	// ---------------------------------------------------------------------
@@ -517,5 +719,142 @@ final class Sites {
 			);
 		}
 		return $tags;
+	}
+
+	/**
+	 * The custom pixel to paste into a Shopify store's admin, under Settings,
+	 * Customer events.
+	 *
+	 * Shopify runs custom pixels in a sandbox of its own, so the tracker script
+	 * cannot be loaded there; this is a small stand-alone equivalent built on
+	 * Shopify's `analytics.subscribe()`. Every `page_viewed` becomes the same
+	 * pageview beacon the tracker sends, with the key as `site` and, when the
+	 * shopper followed a marked link from this site, the page it was on, and a
+	 * `checkout_completed` becomes an order beacon carrying the order id, the
+	 * total, the currency and the line items. Nothing about the customer is
+	 * read: no email, name or address, and the pixel sets no cookie and keeps
+	 * nothing in the browser.
+	 *
+	 * The endpoint has to be the admin-ajax route, not the fast endpoint: the
+	 * order beacon is only recorded by an add-on listening on ORDER_ACTION, and
+	 * nothing is loaded to listen on the fast endpoint. The template passes it.
+	 *
+	 * @param array{key:string,origin:string} $site
+	 */
+	public static function pixel( array $site, string $endpoint_url ): string {
+		$quote    = [ "'", '\\', "\n", "\r" ];
+		$endpoint = str_replace( $quote, '', esc_url_raw( $endpoint_url ) );
+		$key      = (string) preg_replace( '/[^a-f0-9]/', '', (string) ( $site['key'] ?? '' ) );
+		$origin   = str_replace( $quote, '', esc_url_raw( (string) ( $site['origin'] ?? '' ) ) );
+
+		// A JS template, not PHP: the only substitutions are the three values
+		// above, each reduced to characters that cannot close a JS string.
+		$js = <<<'JS'
+// Vireo Analytics custom pixel for __ORIGIN__.
+// Sends pageviews and completed checkouts to the WordPress site running
+// Vireo Analytics. No cookies, no browser storage, no customer details.
+const VIREO_ENDPOINT = '__ENDPOINT__';
+const VIREO_SITE = '__KEY__';
+
+const vireoSend = function ( fields ) {
+	const body = new URLSearchParams( fields );
+	body.set( 'action', 'vireo_collect' );
+	body.set( 'site', VIREO_SITE );
+	// A form-encoded POST needs no preflight. keepalive lets it finish
+	// while the page changes.
+	fetch( VIREO_ENDPOINT, { method: 'POST', body: body, keepalive: true, credentials: 'omit' } ).catch( function () {} );
+};
+
+const vireoDigits = function ( value ) {
+	return String( value || '' ).replace( /\D/g, '' );
+};
+
+// Do Not Track and Global Privacy Control are honoured here as on the
+// WordPress site; the server declines such a beacon regardless.
+const vireoOptedOut = typeof navigator !== 'undefined' && ( navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true );
+
+analytics.subscribe( 'page_viewed', function ( event ) {
+	if ( vireoOptedOut ) {
+		return;
+	}
+	const doc = ( event.context && event.context.document ) || {};
+	let url;
+	try {
+		url = new URL( doc.location.href );
+	} catch ( e ) {
+		return;
+	}
+	// Every checkout has an address of its own, with a token in it. One page
+	// stands for all of them, as "/checkouts/", so the pages report stays
+	// readable and no token is kept.
+	const path = /^\/checkouts\//.test( url.pathname ) ? '/checkouts/' : ( url.pathname || '/' );
+	let referrer = doc.referrer || '';
+	try {
+		if ( referrer && new URL( referrer ).host === url.host ) {
+			referrer = '';
+		}
+	} catch ( e ) {
+		referrer = '';
+	}
+	const fields = { kind: 'pageview', path: path, referrer: referrer };
+	[ 'utm_source', 'utm_medium', 'utm_campaign' ].forEach( function ( name ) {
+		const value = url.searchParams.get( name );
+		if ( value ) {
+			fields[ name ] = value;
+		}
+	} );
+	// A link from the WordPress site carries the page it was on as
+	// vireo_ref, because browsers send only the site, not the page, as the
+	// referrer across domains. It is a page path, nothing about the reader.
+	const ref = url.searchParams.get( 'vireo_ref' ) || '';
+	if ( referrer && ref.charAt( 0 ) === '/' ) {
+		fields.ref = ref.slice( 0, 200 );
+	}
+	vireoSend( fields );
+} );
+
+analytics.subscribe( 'checkout_completed', function ( event ) {
+	if ( vireoOptedOut ) {
+		return;
+	}
+	const checkout = ( event.data && event.data.checkout ) || null;
+	const orderId = checkout && checkout.order ? vireoDigits( checkout.order.id ) : '';
+	if ( ! orderId ) {
+		return;
+	}
+	const items = ( checkout.lineItems || [] ).slice( 0, 40 ).map( function ( line ) {
+		const variant = line.variant || {};
+		return {
+			id: vireoDigits( variant.id ),
+			q: line.quantity || 1,
+			t: String( line.title || '' ).slice( 0, 60 ),
+			p: variant.price ? variant.price.amount : 0
+		};
+	} );
+	const total = checkout.totalPrice || {};
+	vireoSend( {
+		kind: 'order',
+		order_id: orderId,
+		total: total.amount || 0,
+		currency: total.currencyCode || checkout.currencyCode || '',
+		items: JSON.stringify( items )
+	} );
+} );
+JS;
+
+		return str_replace( [ '__ENDPOINT__', '__KEY__', '__ORIGIN__' ], [ $endpoint, $key, $origin ], $js );
+	}
+
+	/**
+	 * The Astro integration to add to astro.config.mjs. With a site key the
+	 * pages are counted as that connected site; without one they are the
+	 * headless front end of this WordPress site.
+	 */
+	public static function astro_snippet( string $wordpress_url, string $key = '' ): string {
+		$options = "wordpress: '" . esc_url_raw( $wordpress_url ) . "'";
+		if ( '' !== $key ) {
+			$options .= ", site: '" . preg_replace( '/[^a-f0-9]/', '', strtolower( $key ) ) . "'";
+		}
+		return "import vireo from '@jgnpm/vireo-astro';\n\n// in defineConfig({ integrations: [ ... ] })\nvireo({ " . $options . ' })';
 	}
 }

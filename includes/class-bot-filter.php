@@ -37,16 +37,46 @@ final class Bot_Filter {
 	 * breaking change for existing history.
 	 */
 	private const CATEGORY_PATTERNS = [
-		'ai'        => 'GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-Web|anthropic-ai|PerplexityBot|Perplexity-User|CCBot|Bytespider|Google-Extended|Applebot-Extended|meta-externalagent|FacebookBot|Amazonbot|cohere-ai|Diffbot|ImagesiftBot|Timpibot|omgili|YouBot|AI2Bot|Firecrawl',
+		'ai_user'   => 'ChatGPT-User|Claude-User|Perplexity-User|MistralAI-User|Amzn-User|meta-externalfetcher|Google-Agent|Google-GeminiNotebook|Google-NotebookLM|Google-Pinpoint',
+		'ai'        => 'GPTBot|OAI-SearchBot|ClaudeBot|Claude-Web|anthropic-ai|PerplexityBot|CCBot|Bytespider|Google-Extended|Applebot-Extended|meta-externalagent|FacebookBot|Amazonbot|cohere-ai|Diffbot|ImagesiftBot|Timpibot|omgili|YouBot|AI2Bot|Firecrawl',
 		'search'    => 'Googlebot|Storebot-Google|Google-InspectionTool|Bingbot|BingPreview|Slurp|DuckDuckBot|DuckAssistBot|YandexBot|Baiduspider|sogou|Exabot|PetalBot|Applebot|Qwantify|SeznamBot|NaverBot',
 		'seo'       => 'AhrefsBot|SemrushBot|MJ12bot|DotBot|BLEXBot|Barkrowler|SerpstatBot|ZoominfoBot|rogerbot|MegaIndex|DataForSeo|Screaming Frog|SiteAuditBot|LinkpadBot|Neevabot',
 		'uptime'    => 'UptimeRobot|StatusCake|Pingdom|site24x7|newrelic|Better Uptime|betterstack|HetrixTools|Uptime-Kuma|NodePing|Monitoring',
 		'social'    => 'facebookexternalhit|Twitterbot|LinkedInBot|Slackbot|WhatsApp|TelegramBot|Discordbot|Pinterest|redditbot|Mastodon|SkypeUriPreview',
 		'automation'=> 'HeadlessChrome|Lighthouse|GTmetrix|PhantomJS|Selenium|Playwright|Puppeteer|Cypress|Chrome-Lighthouse|PTST',
-		'scripted'  => 'curl/|Wget|python-requests|python-urllib|aiohttp|Go-http-client|okhttp|Java/|libwww|Scrapy|axios|node-fetch|Guzzle|http[-_]?client|WordPress/',
+		'scripted'  => 'curl/|Wget|python-requests|python-urllib|aiohttp|Go-http-client|okhttp|Java/|libwww|Scrapy|axios|node-fetch|Guzzle|http[-_]?client|Embarcadero URI Client|WordPress/',
 		'archive'   => 'ia_archiver|archive\.org_bot|Wayback|LinkChecker|validator|W3C_Validator',
 		'other'     => 'bot\b|bot/|crawl|spider|slurp|scraper|scanner|fetcher|checker|analyzer|transcoder|feedfetcher',
 	];
+
+	/**
+	 * Where the AI visibility scan keeps the token that marks its own requests.
+	 * The scan asks the site for pages as GPTBot, ClaudeBot and PerplexityBot,
+	 * which would otherwise be counted as the AI crawler visits it reports on.
+	 */
+	public const SCAN_TOKEN_TRANSIENT = 'vireo_ai_scan_token';
+
+	/** The server variable the scan's token arrives in (X-Vireo-Scan). */
+	public const SCAN_HEADER_KEY = 'HTTP_X_VIREO_SCAN';
+
+	/**
+	 * True when the request carries the token of a scan that is running now.
+	 *
+	 * Every place that counts a request calls this first. It is static and
+	 * reads one transient, so it works in the SHORTINIT beacon endpoint too.
+	 *
+	 * @param array|null $headers Optional header map (defaults to $_SERVER).
+	 */
+	public static function is_scan_request( ?array $headers = null ): bool {
+		$headers = $headers ?? $_SERVER;
+		$sent    = isset( $headers[ self::SCAN_HEADER_KEY ] ) ? (string) $headers[ self::SCAN_HEADER_KEY ] : '';
+		if ( '' === $sent || ! function_exists( 'get_transient' ) ) {
+			return false;
+		}
+
+		$token = get_transient( self::SCAN_TOKEN_TRANSIENT );
+		return is_string( $token ) && '' !== $token && hash_equals( $token, $sent );
+	}
 
 	/** What device-detector puts in front of each of its bot patterns. */
 	private const TOKEN_START = '(?:^|[^A-Z0-9_-]|[^A-Z0-9-]_|sprd-|MZ-)';
@@ -180,15 +210,19 @@ final class Bot_Filter {
 	public static function categories(): array {
 		return [
 			'ai'         => __( 'AI crawlers', 'vireo-analytics' ),
+			'ai_user'    => __( 'AI assistants fetching for a reader', 'vireo-analytics' ),
 			'search'     => __( 'Search engines', 'vireo-analytics' ),
 			'seo'        => __( 'SEO tools', 'vireo-analytics' ),
 			'uptime'     => __( 'Uptime monitors', 'vireo-analytics' ),
 			'social'     => __( 'Link previews', 'vireo-analytics' ),
-			'automation' => __( 'Headless browsers', 'vireo-analytics' ),
+			'automation' => __( 'Automated browsers', 'vireo-analytics' ),
 			'scripted'   => __( 'Scripts and clients', 'vireo-analytics' ),
 			'archive'    => __( 'Archivers and validators', 'vireo-analytics' ),
 			'prefetch'   => __( 'Prefetch and prerender', 'vireo-analytics' ),
-			'repeat'     => __( 'Repeated views past the daily cap', 'vireo-analytics' ),
+			'datacenter' => __( 'Hosting networks', 'vireo-analytics' ),
+			'repeat'     => __( 'Hits past the daily caps', 'vireo-analytics' ),
+			'referrer_spam' => __( 'Referrer spam', 'vireo-analytics' ),
+			'burst'      => __( 'Bursts of one-page visits', 'vireo-analytics' ),
 			'other'      => __( 'Other bots', 'vireo-analytics' ),
 		];
 	}
@@ -206,6 +240,10 @@ final class Bot_Filter {
 		$ip   = (string) ( $request['ip'] ?? '' );
 		$path = (string) ( $request['path'] ?? '' );
 
+		if ( self::is_scan_request( $headers ) ) {
+			return true;
+		}
+
 		if ( self::is_bot_request( $ua, $headers ) ) {
 			return true;
 		}
@@ -219,12 +257,14 @@ final class Bot_Filter {
 			if ( ! empty( $rules['paths'] ) && vireo_path_matches_rules( $path, $rules['paths'] ) ) {
 				return true;
 			}
-			if ( ! empty( $rules['exclude_logged_in_admins'] )
-				&& function_exists( 'is_user_logged_in' )
-				&& is_user_logged_in()
-				&& function_exists( 'current_user_can' )
-				&& current_user_can( 'manage_options' )
-			) {
+			if ( ! empty( $rules['user_agents'] ) && vireo_user_agent_matches_rules( $ua, $rules['user_agents'] ) ) {
+				return true;
+			}
+			$accept_language = (string) ( ( $headers ?? $_SERVER )['HTTP_ACCEPT_LANGUAGE'] ?? '' );
+			if ( ! empty( $rules['languages'] ) && vireo_language_matches_rules( $accept_language, $rules['languages'] ) ) {
+				return true;
+			}
+			if ( function_exists( 'vireo_user_is_excluded' ) && vireo_user_is_excluded() ) {
 				return true;
 			}
 

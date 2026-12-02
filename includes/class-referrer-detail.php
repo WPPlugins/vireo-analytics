@@ -5,15 +5,7 @@
  * Route: /wp-admin/admin.php?page=vireo-analytics&view=referrer&url=<host>
  *
  * Mirrors Post_Detail. Shows a daily chart of traffic sent by this referrer
- * plus the top pages on THIS site that received visits from it.
- *
- * Note: pageviews from any referrer are not linked in the schema to a
- * specific post — va_referrer_stats is keyed on (date, url_id) only, not on
- * (date, url_id, post_id). So the "top pages by this referrer" list is a
- * soft approximation: we infer it by intersecting the referrer's daily totals
- * with the site's top pages for the same date range. For most sites with a
- * small handful of dominant referrers this reads right; in v2 we'll add
- * post_id to va_referrer_stats.
+ * plus the posts it sent people to, read from va_post_referrer_stats.
  */
 
 namespace VireoAnalytics;
@@ -47,7 +39,7 @@ final class Referrer_Detail {
 			return;
 		}
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- capability-gated detail view reached only via the nonce-verified view router; sanitized via vireo_canonical_host below
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- capability-gated detail view read-only view state; sanitized via vireo_canonical_host below
 		$raw = isset( $_GET['url'] ) ? (string) wp_unslash( $_GET['url'] ) : '';
 		$host = vireo_canonical_host( $raw );
 		if ( '' === $host ) {
@@ -58,7 +50,7 @@ final class Referrer_Detail {
 
 		if ( '' === $host ) {
 			echo '<div class="wrap va-wrap"><div class="va-root"><p>' .
-				esc_html__( 'Referrer not specified.', 'vireo-analytics' ) . '</p></div></div>';
+				esc_html__( 'No site specified.', 'vireo-analytics' ) . '</p></div></div>';
 			return;
 		}
 
@@ -72,7 +64,7 @@ final class Referrer_Detail {
 		$va_back_url   = admin_url( 'admin.php?page=vireo-analytics' );
 		$va_page_title = sprintf(
 			/* translators: %s: referrer hostname */
-			__( 'Referrer · %s', 'vireo-analytics' ),
+			__( 'Visitors from %s', 'vireo-analytics' ),
 			vireo_referrer_label( $host )
 		);
 
@@ -83,10 +75,19 @@ final class Referrer_Detail {
 	 * @return array{0:string,1:string,2:string}
 	 */
 	private function resolve_range_from_request(): array {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view reached only via the nonce-verified view router
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view read-only view state
 		$start = isset( $_GET['start_date'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['start_date'] ) ) : '';
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view reached only via the nonce-verified view router
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view read-only view state
 		$end   = isset( $_GET['end_date'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['end_date'] ) ) : '';
+
+		// A preset, as the Overview's links now carry, so the detail opens on
+		// the range the reader was looking at.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- capability-gated detail view read-only view state
+		$period = isset( $_GET['period'] ) ? sanitize_key( (string) $_GET['period'] ) : '';
+		$range  = '' !== $period && 'custom' !== $period ? Dashboard::preset_range( $period ) : null;
+		if ( null !== $range ) {
+			return [ $range['start'], $range['end'], $period ];
+		}
 
 		$valid = static fn( string $s ): bool => (bool) preg_match( '/^\d{4}-\d{2}-\d{2}$/', $s );
 		if ( $valid( $start ) && $valid( $end ) ) {
@@ -217,37 +218,70 @@ final class Referrer_Detail {
 	}
 
 	/**
-	 * Best-effort top pages for this referrer, derived from the site-wide
-	 * top-pages query scoped to the same date range. See the class docblock
-	 * for the schema caveat — add post_id to va_referrer_stats to make this
-	 * exact.
+	 * The posts this referrer sent people to, from the per-post referrer
+	 * rollup. Only posts are recorded there (not archives or the home page),
+	 * and only from the day it started being written, so the card says so.
 	 *
 	 * @return array<int, array{post_id:int,path:string,title:string,url:string,pageviews:int}>
 	 */
 	public function get_top_pages_from_referrer( string $host, string $start, string $end, int $limit = 10 ): array {
-		// Hook for Pro/v2 to replace with an exact implementation once the
-		// schema is extended.
 		$override = apply_filters( 'vireo_referrer_top_pages', null, $host, $start, $end, $limit );
 		if ( is_array( $override ) ) {
 			return $override;
 		}
 
-		// Free-tier approximation: show the site's top pages for the period.
-		// We deliberately don't fabricate a referrer-scoped pageviews number
-		// here — we return '' as a placeholder and let the template show the
-		// unscoped totals with a short note.
-		$pages = Dashboard::instance()->get_top_pages( $start, $end, $limit, false );
+		// A connected site's post ids aren't posts on this WordPress.
+		if ( Sites::is_connected() ) {
+			return [];
+		}
+
+		$ids = $this->url_ids_for_host( $host );
+		if ( empty( $ids ) ) {
+			return [];
+		}
+
+		$cache_key = self::CACHE_GROUP . 'pages_' . md5( Sites::current() . '|' . $host . '|' . $start . '|' . $end . '|' . $limit );
+		$cached    = get_transient( $cache_key );
+		if ( false !== $cached && is_array( $cached ) ) {
+			return $cached;
+		}
+
+		global $wpdb;
+		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+
+		// phpcs:disable WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $placeholders is %d-only, generated above
+		$sql = $wpdb->prepare(
+			"SELECT post_id, SUM(pageviews) AS pageviews
+			 FROM %i
+			 WHERE date BETWEEN %s AND %s
+			 AND url_id IN ({$placeholders})
+			 GROUP BY post_id
+			 ORDER BY pageviews DESC
+			 LIMIT %d",
+			Sites::table( 'post_referrer_stats' ),
+			$start,
+			$end,
+			...array_merge( $ids, [ max( 1, min( 50, $limit ) ) ] )
+		);
+		// phpcs:enable WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- $sql is the output of $wpdb->prepare() above
+		$rows = (array) $wpdb->get_results( $sql, ARRAY_A );
 
 		$out = [];
-		foreach ( $pages as $p ) {
-			$out[] = [
-				'post_id'   => (int) ( $p['post_id'] ?? 0 ),
-				'path'      => (string) ( $p['path'] ?? '' ),
-				'title'     => (string) ( $p['title'] ?? '' ),
-				'url'       => (string) ( $p['url'] ?? '' ),
-				'pageviews' => (int) ( $p['pageviews'] ?? 0 ),
+		foreach ( $rows as $r ) {
+			$post_id = (int) $r['post_id'];
+			$url     = $post_id > 0 ? (string) get_permalink( $post_id ) : '';
+			$out[]   = [
+				'post_id'   => $post_id,
+				'path'      => '' !== $url ? (string) wp_parse_url( $url, PHP_URL_PATH ) : '',
+				'title'     => $post_id > 0 ? (string) get_the_title( $post_id ) : '',
+				'url'       => $url,
+				'pageviews' => (int) $r['pageviews'],
 			];
 		}
+
+		set_transient( $cache_key, $out, self::CACHE_TTL );
 		return $out;
 	}
 

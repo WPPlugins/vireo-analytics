@@ -1,0 +1,36 @@
+/*
+ * Public dashboard. Served outside wp-admin, so this supplies the page chrome;
+ * buttons and form controls come from controls.css.
+ */
+
+.va-public-page {
+	margin: 0;
+	background: #f4f6f8;
+	-webkit-font-smoothing: antialiased;
+}
+
+.va-public-shell {
+	max-width: 1180px;
+	margin: 0 auto;
+	padding: 28px 20px 48px;
+}
+
+.va-public .va-page-head {
+	margin-bottom: 18px;
+}
+
+.va-public .screen-reader-text {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+}
+
+.va-public-foot {
+	margin-top: 8px;
+	font-size: 12.5px;
+	color: var(--va-muted);
+}

@@ -39,6 +39,17 @@ if ( ! function_exists( 'vireo_format_day' ) ) {
 		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $ymd ) ) {
 			return $ymd;
 		}
+		// The two everyday formats are translatable, so German reads "11. Sep.
+		// 2026" rather than the American order with German month names.
+		if ( function_exists( '_x' ) ) {
+			if ( 'M j, Y' === $format ) {
+				/* translators: Short date with year. See https://www.php.net/manual/datetime.format.php */
+				$format = _x( 'M j, Y', 'short date with year', 'vireo-analytics' );
+			} elseif ( 'M j' === $format ) {
+				/* translators: Short date without year. See https://www.php.net/manual/datetime.format.php */
+				$format = _x( 'M j', 'short date without year', 'vireo-analytics' );
+			}
+		}
 		$tz  = wp_timezone();
 		$day = \DateTimeImmutable::createFromFormat( '!Y-m-d H:i', $ymd . ' 12:00', $tz );
 		return $day ? wp_date( $format, $day->getTimestamp(), $tz ) : $ymd;

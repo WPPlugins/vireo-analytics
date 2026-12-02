@@ -22,6 +22,14 @@ final class CSV_Export {
 
 	private const MAX_ROWS_PER_TYPE = 100000; // Hard ceiling — a 10-year daily range per-post is well inside this.
 
+	public const FORMATS = [
+		'csv'   => [ ',', 'csv', 'text/csv', false ],
+		'excel' => [ ';', 'csv', 'text/csv', true ],
+		'tsv'   => [ "\t", 'tsv', 'text/tab-separated-values', false ],
+	];
+
+	private static string $format = 'csv';
+
 	private static ?self $instance = null;
 
 	public static function instance(): self {
@@ -36,7 +44,8 @@ final class CSV_Export {
 	}
 
 	public function handle_export(): void {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		// Anyone who can open the dashboard can export what it shows.
+		if ( ! current_user_can( 'view_vireo_analytics' ) ) {
 			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), 403 );
 		}
 		check_admin_referer( 'vireo_export_csv' );
@@ -59,10 +68,14 @@ final class CSV_Export {
 			[ $start, $end ] = [ $end, $start ];
 		}
 
-		$filename = sprintf( 'vireo-analytics-%s-%s_to_%s.csv', $type ?: 'export', $start, $end );
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- normalize_format() allow-lists the value
+		self::$format = self::normalize_format( isset( $_GET['format'] ) ? (string) wp_unslash( $_GET['format'] ) : '' );
+		$spec         = self::FORMATS[ self::$format ];
+
+		$filename = sprintf( 'vireo-analytics-%s-%s_to_%s.%s', $type ?: 'export', $start, $end, $spec[1] );
 
 		nocache_headers();
-		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Type: ' . $spec[2] . '; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename="' . $filename . '"' );
 
 		// Direct stream to the HTTP response — no intermediate buffer. WP_Filesystem
@@ -72,6 +85,8 @@ final class CSV_Export {
 		if ( ! $fh ) {
 			wp_die( esc_html__( 'Failed to open output stream.', 'vireo-analytics' ), 500 );
 		}
+
+		self::begin_stream( $fh );
 
 		switch ( $type ) {
 			case 'site':
@@ -95,9 +110,12 @@ final class CSV_Export {
 			case 'events':
 				$this->export_events( $fh, $start, $end );
 				break;
+			case 'clicks':
+				$this->export_clicks( $fh, $start, $end );
+				break;
 			default:
-				fputcsv( $fh, [ 'error' ] );
-				fputcsv( $fh, [ 'Unknown export type. Use site, pages, referrers, countries, devices, 404s, or events.' ] );
+				self::put_row( $fh, [ 'error' ] );
+				self::put_row( $fh, [ 'Unknown export type. Use site, pages, referrers, countries, devices, 404s, events, or clicks.' ] );
 		}
 
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
@@ -112,7 +130,7 @@ final class CSV_Export {
 		global $wpdb;
 		$table = Sites::table( 'site_stats' );
 
-		fputcsv( $fh, [ 'date', 'pageviews', 'visitors' ] );
+		self::put_row( $fh, [ 'date', 'pageviews', 'visitors', 'bounce_rate_percent', 'avg_time_on_page_seconds', 'timed_views' ] );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- $sql is the output of $wpdb->prepare() above
 		$rows = $wpdb->get_results(
@@ -128,9 +146,50 @@ final class CSV_Export {
 				self::MAX_ROWS_PER_TYPE
 			)
 		);
+
+		// Days before either was counted, and imported days, leave the
+		// columns empty rather than showing a zero nobody measured.
+		$bounce = self::by_date( 'bounce_stats', 'SUM(visitors) AS visitors, SUM(multi_page) AS multi_page', $start, $end );
+		$time   = self::by_date( 'page_time', 'SUM(samples) AS samples, SUM(seconds) AS seconds', $start, $end );
+
 		foreach ( (array) $rows as $row ) {
-			fputcsv( $fh, [ $row->date, (int) $row->pageviews, (int) $row->visitors ] );
+			$b = isset( $bounce[ $row->date ] ) ? Engagement_Basics::bounce_row( (int) $bounce[ $row->date ]->visitors, (int) $bounce[ $row->date ]->multi_page ) : null;
+			$t = isset( $time[ $row->date ] ) ? Engagement_Basics::time_row( (int) $time[ $row->date ]->samples, (int) $time[ $row->date ]->seconds ) : null;
+			self::put_row(
+				$fh,
+				[
+					$row->date,
+					(int) $row->pageviews,
+					(int) $row->visitors,
+					null === $b ? '' : $b['rate'],
+					null === $t ? '' : $t['avg_seconds'],
+					null === $t ? 0 : $t['samples'],
+				]
+			);
 		}
+	}
+
+	/**
+	 * One row per date from a daily table, keyed by date. Empty when the
+	 * table is not there yet.
+	 *
+	 * @return array<string, object>
+	 */
+	private static function by_date( string $short, string $columns, string $start, string $end ): array {
+		global $wpdb;
+		$table = Sites::table( $short );
+		if ( ! Aggregator::table_ready( $table ) ) {
+			return [];
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $columns is a literal from the callers above
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT date, {$columns} FROM %i WHERE date BETWEEN %s AND %s GROUP BY date", $table, $start, $end ) );
+
+		$out = [];
+		foreach ( (array) $rows as $row ) {
+			$out[ (string) $row->date ] = $row;
+		}
+		return $out;
 	}
 
 	/**
@@ -141,7 +200,7 @@ final class CSV_Export {
 		$post_stats = Sites::table( 'post_stats' );
 		$paths      = Sites::table( 'paths' );
 
-		fputcsv( $fh, [ 'path', 'post_id', 'pageviews', 'visitors' ] );
+		self::put_row( $fh, [ 'path', 'post_id', 'pageviews', 'visitors', 'avg_time_on_page_seconds', 'timed_views' ] );
 
 		// Aggregate across the full range. Streaming per-row ordering by
 		// pageviews DESC keeps the most useful lines at the top.
@@ -164,14 +223,22 @@ final class CSV_Export {
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- $sql is the output of $wpdb->prepare() above
 		$rows = $wpdb->get_results( $sql );
+
+		// Time is kept per path, so a path listed under two post IDs carries
+		// the same figure on both lines.
+		$times = Engagement_Basics::time_by_path( array_map( 'strval', wp_list_pluck( (array) $rows, 'path' ) ), $start, $end );
+
 		foreach ( (array) $rows as $row ) {
-			fputcsv(
+			$t = $times[ (string) $row->path ] ?? null;
+			self::put_row(
 				$fh,
 				[
 					self::csv_safe( (string) $row->path ),
 					(int) $row->post_id,
 					(int) $row->pageviews,
 					(int) $row->visitors,
+					null === $t ? '' : $t['avg_seconds'],
+					null === $t ? 0 : $t['samples'],
 				]
 			);
 		}
@@ -185,7 +252,7 @@ final class CSV_Export {
 		$ref_stats = Sites::table( 'referrer_stats' );
 		$ref_urls  = Sites::table( 'referrer_urls' );
 
-		fputcsv( $fh, [ 'host', 'pageviews', 'visitors' ] );
+		self::put_row( $fh, [ 'host', 'pageviews', 'visitors' ] );
 
 		$sql = $wpdb->prepare(
 			'SELECT u.url AS host,
@@ -207,7 +274,7 @@ final class CSV_Export {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- $sql is the output of $wpdb->prepare() above
 		$rows = $wpdb->get_results( $sql );
 		foreach ( (array) $rows as $row ) {
-			fputcsv(
+			self::put_row(
 				$fh,
 				[
 					self::csv_safe( (string) $row->host ),
@@ -225,7 +292,7 @@ final class CSV_Export {
 		global $wpdb;
 		$table = Sites::table( 'geo_stats' );
 
-		fputcsv( $fh, [ 'country_code', 'country_name', 'pageviews', 'visitors' ] );
+		self::put_row( $fh, [ 'country_code', 'country_name', 'pageviews', 'visitors' ] );
 
 		$sql = $wpdb->prepare(
 			'SELECT country_code,
@@ -246,7 +313,7 @@ final class CSV_Export {
 		$rows = $wpdb->get_results( $sql );
 		foreach ( (array) $rows as $row ) {
 			$code = strtoupper( (string) $row->country_code );
-			fputcsv(
+			self::put_row(
 				$fh,
 				[
 					$code,
@@ -265,7 +332,7 @@ final class CSV_Export {
 		global $wpdb;
 		$table = Sites::table( 'device_stats' );
 
-		fputcsv( $fh, [ 'browser', 'os', 'device_type', 'pageviews', 'visitors' ] );
+		self::put_row( $fh, [ 'browser', 'os', 'device_type', 'pageviews', 'visitors' ] );
 
 		$sql = $wpdb->prepare(
 			'SELECT browser, os, device_type,
@@ -285,7 +352,7 @@ final class CSV_Export {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- $sql is the output of $wpdb->prepare() above
 		$rows = $wpdb->get_results( $sql );
 		foreach ( (array) $rows as $row ) {
-			fputcsv(
+			self::put_row(
 				$fh,
 				[
 					self::csv_safe( (string) $row->browser ),
@@ -309,12 +376,12 @@ final class CSV_Export {
 		// running the export on sites that haven't installed it yet.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
-			fputcsv( $fh, [ 'error' ] );
-			fputcsv( $fh, [ '404 tracking table not installed — enable 404 logging and re-run the export.' ] );
+			self::put_row( $fh, [ 'error' ] );
+			self::put_row( $fh, [ '404 tracking table not installed — enable 404 logging and re-run the export.' ] );
 			return;
 		}
 
-		fputcsv( $fh, [ 'path', 'referrer', 'hits' ] );
+		self::put_row( $fh, [ 'path', 'referrer', 'hits' ] );
 
 		$sql = $wpdb->prepare(
 			'SELECT path, referrer, SUM(hits) AS hits
@@ -332,12 +399,56 @@ final class CSV_Export {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- $sql is the output of $wpdb->prepare() above
 		$rows = $wpdb->get_results( $sql );
 		foreach ( (array) $rows as $row ) {
-			fputcsv(
+			self::put_row(
 				$fh,
 				[
 					self::csv_safe( (string) $row->path ),
 					self::csv_safe( (string) $row->referrer ),
 					(int) $row->hits,
+				]
+			);
+		}
+	}
+
+	/**
+	 * @param resource $fh Output stream.
+	 */
+	private function export_clicks( $fh, string $start, string $end ): void {
+		global $wpdb;
+		$table = Sites::table( 'click_stats' );
+
+		if ( ! Aggregator::table_ready( $table ) ) {
+			self::put_row( $fh, [ 'error' ] );
+			self::put_row( $fh, [ 'Click tracking table not installed.' ] );
+			return;
+		}
+
+		self::put_row( $fh, [ 'kind', 'label', 'target', 'page', 'clicks' ] );
+
+		$sql = $wpdb->prepare(
+			'SELECT kind, MAX(label) AS label, MAX(target) AS target, MAX(page) AS page, SUM(clicks) AS clicks
+			 FROM %i
+			 WHERE date BETWEEN %s AND %s
+			 GROUP BY click_hash
+			 ORDER BY clicks DESC
+			 LIMIT %d',
+			$table,
+			$start,
+			$end,
+			self::MAX_ROWS_PER_TYPE
+		);
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- $sql is the output of $wpdb->prepare() above
+		$rows = $wpdb->get_results( $sql );
+		foreach ( (array) $rows as $row ) {
+			self::put_row(
+				$fh,
+				[
+					self::csv_safe( (string) $row->kind ),
+					self::csv_safe( (string) $row->label ),
+					self::csv_safe( (string) $row->target ),
+					self::csv_safe( (string) $row->page ),
+					(int) $row->clicks,
 				]
 			);
 		}
@@ -352,12 +463,12 @@ final class CSV_Export {
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
-			fputcsv( $fh, [ 'error' ] );
-			fputcsv( $fh, [ 'Event tracking table not installed.' ] );
+			self::put_row( $fh, [ 'error' ] );
+			self::put_row( $fh, [ 'Event tracking table not installed.' ] );
 			return;
 		}
 
-		fputcsv( $fh, [ 'event_name', 'event_value', 'count', 'unique_count' ] );
+		self::put_row( $fh, [ 'event_name', 'event_value', 'count', 'unique_count' ] );
 
 		$sql = $wpdb->prepare(
 			'SELECT event_name, event_value,
@@ -377,7 +488,7 @@ final class CSV_Export {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- $sql is the output of $wpdb->prepare() above
 		$rows = $wpdb->get_results( $sql );
 		foreach ( (array) $rows as $row ) {
-			fputcsv(
+			self::put_row(
 				$fh,
 				[
 					self::csv_safe( (string) $row->event_name ),
@@ -404,6 +515,32 @@ final class CSV_Export {
 		return gmdate( 'Y-m-d', $ts );
 	}
 
+	private static function put_row( $fh, array $row ): void {
+		fputcsv( $fh, array_map( [ __CLASS__, 'csv_safe_cell' ], $row ), self::FORMATS[ self::$format ][0], '"', '\\' );
+	}
+
+	/**
+	 * @param mixed $value
+	 * @return mixed
+	 */
+	private static function csv_safe_cell( $value ) {
+		return is_string( $value ) ? self::csv_safe( $value ) : $value;
+	}
+
+	public static function normalize_format( string $value ): string {
+		$value = sanitize_key( $value );
+		return isset( self::FORMATS[ $value ] ) ? $value : 'csv';
+	}
+
+	/**
+	 * @param resource $fh Output stream.
+	 */
+	private static function begin_stream( $fh ): void {
+		if ( self::FORMATS[ self::$format ][3] ) {
+			fwrite( $fh, "\xEF\xBB\xBF" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- php://output stream
+		}
+	}
+
 	/**
 	 * Neutralize CSV / spreadsheet formula injection.
 	 *
@@ -427,9 +564,26 @@ final class CSV_Export {
 	}
 
 	/**
-	 * Build a signed CSV URL for the supplied range/type. Helper for dashboards
-	 * that want "Download CSV" buttons — not used internally, but part of the
-	 * public API of this class.
+	 * The reports that can be exported, keyed by the `type` the handler takes.
+	 *
+	 * @return array<string,string>
+	 */
+	public static function types(): array {
+		return [
+			'site'      => __( 'Site totals', 'vireo-analytics' ),
+			'pages'     => __( 'Pages', 'vireo-analytics' ),
+			'referrers' => __( 'Referrers', 'vireo-analytics' ),
+			'countries' => __( 'Countries', 'vireo-analytics' ),
+			'devices'   => __( 'Devices', 'vireo-analytics' ),
+			'404s'      => __( 'Broken links', 'vireo-analytics' ),
+			'events'    => __( 'Events', 'vireo-analytics' ),
+			'clicks'    => __( 'Clicked links and buttons', 'vireo-analytics' ),
+		];
+	}
+
+	/**
+	 * Build a signed CSV URL for the supplied range/type, for the dashboard's
+	 * export menu and for add-ons that want their own "Download CSV" buttons.
 	 */
 	public static function build_url( string $type, string $start, string $end ): string {
 		$url = add_query_arg(

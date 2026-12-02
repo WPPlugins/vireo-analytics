@@ -23,7 +23,7 @@ $va_own_stop = mysql2date( (string) get_option( 'date_format', 'F j, Y' ), \Vire
 		<?php
 		printf(
 			/* translators: 1: first day Vireo Analytics recorded, 2: the day before it */
-			esc_html__( 'Vireo Analytics has its own data from %1$s, so the import stops on %2$s. Days from %1$s on keep the counts Vireo recorded.', 'vireo-analytics' ),
+			esc_html__( 'Vireo Analytics started counting visits on %1$s, so the import ends on %2$s and every day is counted once.', 'vireo-analytics' ),
 			esc_html( $va_own_from ),
 			esc_html( $va_own_stop )
 		);
@@ -34,7 +34,7 @@ $va_own_stop = mysql2date( (string) get_option( 'date_format', 'F j, Y' ), \Vire
 		<?php
 		printf(
 			/* translators: %s: first day Vireo Analytics recorded */
-			esc_html__( 'Also import %s onwards. Those days already hold what Vireo counted, so the imported numbers are added on top and the days are counted twice.', 'vireo-analytics' ),
+			esc_html__( 'Import %s onwards too. Tick this only if Vireo Analytics lost its own numbers for those days, for example after a data reset.', 'vireo-analytics' ),
 			esc_html( $va_own_from )
 		);
 		?>

@@ -86,14 +86,17 @@ final class Admin_Bar {
 			return;
 		}
 
-		$svg       = $this->render_sparkline( $stats );
+		// Fourteen empty days drew a flat line that looked like a broken feed;
+		// a fresh site shows just the count.
+		$svg       = array_sum( $stats ) > 0 ? $this->render_sparkline( $stats ) : '';
 		$today_val = (int) end( $stats );
 		$label     = number_format_i18n( $today_val );
 
 		$wp_admin_bar->add_node(
 			[
 				'id'    => 'va-stats',
-				'title' => '<span class="va-ab-wrap">' . $svg . '<span class="va-ab-count">' . esc_html( $label ) . '</span></span>',
+				// A bare number said nothing to anyone, so the unit is visible text.
+				'title' => '<span class="va-ab-wrap">' . $svg . '<span class="va-ab-count">' . esc_html( $label ) . '</span><span class="va-ab-unit">' . esc_html__( 'views today', 'vireo-analytics' ) . '</span></span>',
 				'href'  => admin_url( 'admin.php?page=vireo-analytics' ),
 				'meta'  => [ 'title' => __( 'Pageviews today (Vireo Analytics)', 'vireo-analytics' ) ],
 			]
@@ -158,7 +161,7 @@ final class Admin_Bar {
 		}
 		$polyline = implode( ' ', $points );
 
-		// Closed area path for the gradient fill underneath the line.
+		// Closed area path for the fill underneath the line.
 		$area = '';
 		if ( ! empty( $coords ) ) {
 			$area = 'M ' . $coords[0][0] . ' ' . $h;
@@ -169,12 +172,8 @@ final class Admin_Bar {
 		}
 
 		return sprintf(
-			'<svg class="va-ab-spark" width="%d" height="%d" viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg">'
-			. '<defs><linearGradient id="va-ab-gradient" x1="0" y1="0" x2="0" y2="1">'
-			. '<stop offset="0%%" stop-color="#72aee6" stop-opacity="0.45"/>'
-			. '<stop offset="100%%" stop-color="#72aee6" stop-opacity="0"/>'
-			. '</linearGradient></defs>'
-			. '<path d="%s" fill="url(#va-ab-gradient)"/>'
+			'<svg class="va-ab-spark" width="%d" height="%d" viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">'
+			. '<path d="%s" fill="#72aee6" fill-opacity="0.18"/>'
 			. '<polyline points="%s" fill="none" stroke="#72aee6" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />'
 			. '</svg>',
 			$w,

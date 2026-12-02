@@ -28,6 +28,13 @@ final class Dashboard {
 
 	private const CACHE_GROUP = 'vireo_dash_';
 
+	/**
+	 * Part of every report cache key. Bumping it retires every cached report
+	 * at once, in the database or an object cache, without touching anything
+	 * else stored there.
+	 */
+	public const CACHE_GEN_OPTION = 'vireo_dash_cache_gen';
+
 	private static ?Dashboard $instance = null;
 
 	public static function instance(): Dashboard {
@@ -37,13 +44,6 @@ final class Dashboard {
 		return self::$instance;
 	}
 
-	/**
-	 * Nonce action for the dashboard's read-only view filters (date range,
-	 * compare, metric, segment, drill-down). Every internal filter link carries
-	 * this nonce as `_vrn`.
-	 */
-	private const VIEW_NONCE_ACTION = 'vireo_dashboard_view';
-
 	/** Per-user flag: the "why your numbers look lower" note has been dismissed. */
 	private const BOT_EXPLAINER_META  = 'va_bot_explainer_dismissed';
 	private const BOT_EXPLAINER_NONCE = 'vireo_bot_explainer';
@@ -52,10 +52,11 @@ final class Dashboard {
 	private const SECTION_ORDER_NONCE = 'vireo_section_order';
 
 	/**
-	 * Fresh nonce to stamp onto internal dashboard filter links.
+	 * Kept for Vireo Analytics Pro, which stamps it onto its own screen links.
+	 * Dashboard links no longer need it.
 	 */
 	public static function view_nonce(): string {
-		return wp_create_nonce( self::VIEW_NONCE_ACTION );
+		return wp_create_nonce( 'vireo_view_state' );
 	}
 
 	public const DEFAULT_TAB = 'overview';
@@ -69,10 +70,80 @@ final class Dashboard {
 	public static function tabs(): array {
 		return [
 			'overview' => __( 'Overview', 'vireo-analytics' ),
+			'pages'    => __( 'Pages', 'vireo-analytics' ),
 			'search'   => __( 'Search & AI', 'vireo-analytics' ),
-			'speed'    => __( 'Page speed', 'vireo-analytics' ),
-			'issues'   => __( 'Issues & campaigns', 'vireo-analytics' ),
+			'speed'     => __( 'Page speed', 'vireo-analytics' ),
+			'content'   => __( 'Content', 'vireo-analytics' ),
+			'campaigns' => __( 'Campaigns', 'vireo-analytics' ),
+			'issues'    => __( 'Issues', 'vireo-analytics' ),
 		];
+	}
+
+	/**
+	 * Which tab an add-on card belongs on, by the class that renders it.
+	 *
+	 * Cards hooked to `vireo_overview_after_core` used to land on one tab that
+	 * held revenue, campaigns, content reports and broken links together. Each
+	 * callback is now rendered on its own and sorted onto Content, Campaigns,
+	 * Page speed or Issues. Known add-on classes have a default here; anything
+	 * else stays on Issues, and `vireo_overview_card_tab` can move any card.
+	 * New cards can skip all this and hook `vireo_overview_tab_{tab}` directly.
+	 */
+	private const CARD_TABS = [
+		'Revenue'          => 'campaigns',
+		'UTM_Tracker'      => 'campaigns',
+		'Goals'            => 'campaigns',
+		'Outbound_Tracker' => 'campaigns',
+		'Search_Tracker'   => 'content',
+		'Engagement'       => 'content',
+		'Authors'          => 'content',
+		'Post_Types'       => 'content',
+		'Taxonomies'       => 'content',
+		'Entry_Exit'       => 'content',
+		'City_Geo'         => 'content',
+		'Page_Vitals'      => 'speed',
+	];
+
+	/**
+	 * Render every `vireo_overview_after_core` callback separately and group
+	 * the output by tab.
+	 *
+	 * @return array<string,string> Tab id => concatenated card HTML.
+	 */
+	public static function render_addon_cards( string $start, string $end, bool $compare ): array {
+		global $wp_filter;
+		$out  = [];
+		$hook = $wp_filter['vireo_overview_after_core'] ?? null;
+		if ( ! $hook instanceof \WP_Hook ) {
+			return $out;
+		}
+
+		$priorities = $hook->callbacks;
+		ksort( $priorities );
+		foreach ( $priorities as $callbacks ) {
+			foreach ( $callbacks as $entry ) {
+				$cb  = $entry['function'];
+				$cls = is_array( $cb ) ? ( is_object( $cb[0] ) ? get_class( $cb[0] ) : (string) $cb[0] ) : '';
+				$cls = substr( (string) strrchr( '\\' . $cls, '\\' ), 1 );
+				$tab = self::CARD_TABS[ $cls ] ?? 'issues';
+
+				/**
+				 * Which Overview tab an add-on card renders on.
+				 *
+				 * @param string   $tab One of content, campaigns, speed, issues.
+				 * @param callable $cb  The callback that renders the card.
+				 */
+				$tab = (string) apply_filters( 'vireo_overview_card_tab', $tab, $cb );
+				if ( ! isset( self::tabs()[ $tab ] ) ) {
+					$tab = 'issues';
+				}
+
+				ob_start();
+				call_user_func_array( $cb, array_slice( [ $start, $end, $compare ], 0, (int) $entry['accepted_args'] ) );
+				$out[ $tab ] = ( $out[ $tab ] ?? '' ) . (string) ob_get_clean();
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -87,59 +158,13 @@ final class Dashboard {
 	}
 
 	/**
-	 * Whether the current request carries a valid view nonce. View-filter GET
-	 * params are honored only when this is true; a bare page load (from the
-	 * admin menu, with no `_vrn`) or a stale nonce simply falls back to the
-	 * default view rather than erroring — the screen is already gated by the
-	 * `view_vireo_analytics` capability, so this guards against CSRF-style
-	 * param injection, not access.
+	 * Whether view-filter GET params are honored. They only change what the
+	 * screen shows, and the screen is already gated by `view_vireo_analytics`,
+	 * so a capable user's bookmarked or shared link keeps working. State-changing
+	 * actions keep their own nonces.
 	 */
 	public static function request_is_trusted(): bool {
-		static $trusted = null;
-		if ( null !== $trusted ) {
-			return $trusted;
-		}
-		$nonce   = isset( $_GET['_vrn'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['_vrn'] ) ) : '';
-		$trusted = '' !== $nonce && false !== wp_verify_nonce( $nonce, self::VIEW_NONCE_ACTION );
-		return $trusted;
-	}
-
-	/**
-	 * The read-only params `request_is_trusted()` guards.
-	 */
-	private const VIEW_PARAMS = [
-		'period',
-		'start_date',
-		'end_date',
-		'compare',
-		'chart_metric',
-		'chart_mode',
-		'device',
-		'country',
-		'source',
-	];
-
-	/**
-	 * Whether the request asked for a view we then refused to honor — i.e. it
-	 * carries view params but no valid nonce (a bookmark, or a link shared with
-	 * a colleague, whose nonce has since expired).
-	 *
-	 * Falling back to the default view is right; doing it silently is not. The
-	 * URL goes on saying `period=last_month` while the screen shows the last 30
-	 * days, so the numbers quietly stop matching the link that produced them.
-	 * Callers use this to say so out loud.
-	 */
-	public static function view_request_was_ignored(): bool {
-		if ( self::request_is_trusted() ) {
-			return false;
-		}
-		foreach ( self::VIEW_PARAMS as $key ) {
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- testing for presence only; the value is never read here, which is the point.
-			if ( isset( $_GET[ $key ] ) ) {
-				return true;
-			}
-		}
-		return false;
+		return current_user_can( 'view_vireo_analytics' );
 	}
 
 	private function __construct() {
@@ -151,9 +176,46 @@ final class Dashboard {
 		add_action( 'wp_ajax_vireo_dismiss_bot_explainer', [ $this, 'ajax_dismiss_bot_explainer' ] );
 		add_action( 'wp_ajax_vireo_save_section_order', [ $this, 'ajax_save_section_order' ] );
 		add_action( 'wp_ajax_vireo_reset_section_order', [ $this, 'ajax_reset_section_order' ] );
+		add_action( 'wp_ajax_vireo_block_referrer', [ $this, 'ajax_block_referrer' ] );
 
 		// The site selector: which site this user's dashboard shows.
 		add_action( 'admin_post_vireo_select_site', [ $this, 'handle_select_site' ] );
+		add_action( 'load-toplevel_page_' . self::PAGE_SLUG, [ $this, 'reset_site_on_entry' ] );
+	}
+
+	/**
+	 * Opening the dashboard from elsewhere in wp-admin shows this site. A
+	 * connected site stays picked while the user moves around inside Vireo
+	 * (ranges, tabs, drill-downs), and a link that carries view params keeps
+	 * it too.
+	 */
+	public function reset_site_on_entry(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only counts the params, reads none of them
+		if ( self::is_fresh_entry( array_keys( $_GET ), (string) wp_get_raw_referer() ) ) {
+			Sites::select_for( get_current_user_id(), Sites::MAIN );
+		}
+	}
+
+	/**
+	 * Whether a dashboard load is a fresh entry: the bare menu URL, reached
+	 * from a page that isn't one of Vireo's own.
+	 *
+	 * @param string[] $params  The query arg names on the request.
+	 * @param string   $referer The raw referer, '' when there is none.
+	 */
+	public static function is_fresh_entry( array $params, string $referer ): bool {
+		if ( [] !== array_diff( $params, [ 'page' ] ) ) {
+			return false;
+		}
+		if ( '' === $referer ) {
+			return true;
+		}
+		if ( wp_parse_url( $referer, PHP_URL_HOST ) !== wp_parse_url( home_url(), PHP_URL_HOST ) ) {
+			return true;
+		}
+		parse_str( (string) wp_parse_url( $referer, PHP_URL_QUERY ), $query );
+		$page = isset( $query['page'] ) && is_string( $query['page'] ) ? $query['page'] : '';
+		return 0 !== strpos( $page, self::PAGE_SLUG );
 	}
 
 	public const SELECT_SITE_NONCE = 'vireo_select_site';
@@ -219,6 +281,26 @@ final class Dashboard {
 	 * Persist that the current user has dismissed the bot-filtering note, so it
 	 * doesn't reappear on every dashboard load.
 	 */
+	/**
+	 * "Block this referrer": admins only, from a referrer row. Future hits
+	 * from the host are filtered like a bot; its past rows leave the reports.
+	 */
+	public function ajax_block_referrer(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( [ 'message' => 'forbidden' ], 403 );
+		}
+		check_ajax_referer( Referrer_Spam::NONCE, 'nonce' );
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified by check_ajax_referer above.
+		$host = isset( $_POST['host'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['host'] ) ) : '';
+		$host = vireo_canonical_host( $host );
+		if ( '' === $host ) {
+			wp_send_json_error( [ 'message' => 'host' ], 400 );
+		}
+		Referrer_Spam::block( $host );
+		wp_send_json_success( [ 'host' => $host, 'blocked' => Referrer_Spam::blocked() ] );
+	}
+
 	public function ajax_dismiss_bot_explainer(): void {
 		if ( ! current_user_can( 'view_vireo_analytics' ) ) {
 			wp_send_json_error( [ 'message' => 'forbidden' ], 403 );
@@ -237,6 +319,10 @@ final class Dashboard {
 	// ---------------------------------------------------------------------
 
 	public function register_menu(): void {
+		// A viewer limited to their own posts gets the same page under the
+		// narrower capability; render_overview_page() hands them their posts only.
+		$cap = class_exists( Roles::class ) && Roles::author_scope() > 0 ? Roles::OWN_CAPABILITY : 'view_vireo_analytics';
+
 		// Pass null position to let WordPress append the menu at the bottom rather
 		// than competing with core items for prime real estate. Reviewers from the
 		// wp.org Plugin Directory flag any low position number (especially below
@@ -244,7 +330,7 @@ final class Dashboard {
 		add_menu_page(
 			__( 'Vireo Analytics', 'vireo-analytics' ),
 			__( 'Vireo Analytics', 'vireo-analytics' ),
-			'view_vireo_analytics',
+			$cap,
 			self::PAGE_SLUG,
 			[ $this, 'render_overview_page' ],
 			'dashicons-chart-area',
@@ -255,7 +341,7 @@ final class Dashboard {
 			self::PAGE_SLUG,
 			__( 'Overview', 'vireo-analytics' ),
 			__( 'Overview', 'vireo-analytics' ),
-			'view_vireo_analytics',
+			$cap,
 			self::PAGE_SLUG,
 			[ $this, 'render_overview_page' ]
 		);
@@ -265,7 +351,8 @@ final class Dashboard {
 	// Asset enqueue (scoped to our page only)
 	// ---------------------------------------------------------------------
 
-	public function enqueue_assets( string $hook ): void {
+	public function enqueue_assets( $hook ): void {
+		$hook = (string) $hook;
 		// WP assigns this hook suffix for top-level menu pages registered with
 		// add_menu_page( ..., 'vireo-analytics', ... ).
 		if ( 'toplevel_page_' . self::PAGE_SLUG !== $hook ) {
@@ -281,8 +368,17 @@ final class Dashboard {
 		wp_enqueue_style(
 			'va-dashboard',
 			VIREO_URL . 'assets/css/dashboard.css',
-			[],
+			[ CSS_Hash::controls_style() ],
 			CSS_Hash::dashboard_version()
+		);
+
+		// Paper and "Save as PDF": the report without the chrome around it.
+		wp_enqueue_style(
+			'va-dashboard-print',
+			VIREO_URL . 'assets/css/print.css',
+			[ 'va-dashboard' ],
+			@filemtime( VIREO_DIR . 'assets/css/print.css' ) ?: VIREO_VERSION,
+			'print'
 		);
 
 		wp_enqueue_script(
@@ -318,20 +414,16 @@ final class Dashboard {
 				'site'              => Sites::selected_for( get_current_user_id() ),
 				'botExplainerNonce' => wp_create_nonce( self::BOT_EXPLAINER_NONCE ),
 				'sectionOrderNonce' => wp_create_nonce( self::SECTION_ORDER_NONCE ),
+				'savedViewsNonce'   => wp_create_nonce( Saved_Views::NONCE ),
+				'blockReferrerNonce' => current_user_can( 'manage_options' ) ? wp_create_nonce( Referrer_Spam::NONCE ) : '',
+				'redirectNonce'     => current_user_can( 'manage_options' ) ? wp_create_nonce( Redirects_404::NONCE ) : '',
 				'yearReviewNonce'   => Year_Review::dismiss_nonce(),
+				'firstWeekNonce'    => wp_create_nonce( First_Week::ACTION ),
+				'bfcmNonce'         => wp_create_nonce( Bfcm_Notice::ACTION ),
+				'lastHourUrl'       => rest_url( REST_API::NAMESPACE . '/stats/last-hour' ),
+				'restNonce'         => wp_create_nonce( 'wp_rest' ),
 			]
 		);
-
-		// World map — fetches the vendored SVG + colours countries by
-		// visitor volume. Needs Flag-Icons for the tooltip flag class.
-		wp_enqueue_script(
-			'va-world-map',
-			VIREO_URL . 'assets/js/world-map.js',
-			[ 'wp-i18n' ],
-			@filemtime( VIREO_DIR . 'assets/js/world-map.js' ) ?: VIREO_VERSION,
-			true
-		);
-		wp_set_script_translations( 'va-world-map', 'vireo-analytics', VIREO_DIR . 'languages' );
 
 		// Onboarding banner dismissal lives in importer.js. Only load it
 		// when the banner will actually render — keeps the hot Overview page
@@ -341,7 +433,7 @@ final class Dashboard {
 			wp_enqueue_style(
 				'va-importer',
 				VIREO_URL . 'assets/css/importer.css',
-				[],
+				[ CSS_Hash::controls_style() ],
 				@filemtime( VIREO_DIR . 'assets/css/importer.css' ) ?: VIREO_VERSION
 			);
 			wp_enqueue_script(
@@ -373,15 +465,19 @@ final class Dashboard {
 	// ---------------------------------------------------------------------
 
 	public function render_overview_page(): void {
+		if ( class_exists( Author_Stats::class ) && class_exists( Roles::class ) && Roles::author_scope() > 0 ) {
+			Author_Stats::render();
+			return;
+		}
+
 		if ( ! current_user_can( 'view_vireo_analytics' ) ) {
 			return;
 		}
 
-		// View-filter params (drill-down view, chart mode, event) are honored
-		// only when the request carries a valid view nonce — see
-		// self::request_is_trusted(). Internal links stamp it as `_vrn`.
+		// View-filter params (drill-down view, chart mode, event) are plain GET
+		// params, honored behind the capability check above.
 		$trusted = self::request_is_trusted();
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in self::request_is_trusted()
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 		$view    = $trusted && isset( $_GET['view'] ) ? sanitize_key( (string) $_GET['view'] ) : '';
 
 		// Delegate to the per-post detail view when requested. Keeps the menu
@@ -444,29 +540,60 @@ final class Dashboard {
 		$va_connected = Sites::is_connected();
 
 		[ $start, $end, $preset ] = $this->resolve_range_from_request();
-		$compare                  = $this->compare_enabled();
+		// All time has no period before it to compare with.
+		$va_compare_locked        = 'all_time' === $preset;
+		$compare                  = ! $va_compare_locked && $this->compare_enabled();
 		$filters                  = class_exists( Filters::class ) ? Filters::from_request() : null;
 
-		// Chart mode: day (default) or hour. Hour is only meaningful for short
-		// ranges. We render daily bars and flip back if the user lands on a
-		// wider range with hour still in the URL.
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in self::request_is_trusted()
-		$chart_mode = $trusted && isset( $_GET['chart_mode'] ) && 'hour' === sanitize_key( (string) $_GET['chart_mode'] ) ? 'hour' : 'day';
-		if ( 'hour' === $chart_mode && self::days_between( $start, $end ) > 2 ) {
-			$chart_mode = 'day';
+		// Chart mode: day (default), hour for a day or two, or the daily rows
+		// grouped by week, month or year. A mode the range is too short for
+		// flips back to days, so a link carrying one across a preset still
+		// draws something sensible.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
+		$chart_param = $trusted && isset( $_GET['chart_mode'] ) ? sanitize_key( (string) $_GET['chart_mode'] ) : '';
+		if ( ! in_array( $chart_param, self::CHART_MODES, true ) ) {
+			$chart_param = '';
+		}
+		$va_range_days = self::days_between( $start, $end );
+		$chart_mode    = self::resolve_chart_mode( $chart_param, $va_range_days, ! $filters instanceof Filters || $filters->supports( 'hours' ) );
+
+		// What each card can answer under these filters, '' when it can. Each
+		// card reads its own entry and says why it is blank.
+		$va_unavailable = [];
+		foreach ( [ 'totals', 'pages', 'referrers', 'countries', 'devices', 'hours' ] as $va_part ) {
+			$va_unavailable[ $va_part ] = $filters instanceof Filters ? $filters->unavailable_reason( $va_part ) : '';
 		}
 
 		$hero       = $this->get_hero_stats( $start, $end, $compare, $filters );
-		$chart      = 'hour' === $chart_mode
-			? $this->get_hour_chart_data( $start, $end )
-			: $this->get_chart_data( $start, $end );
-		$chart_prev = ( $compare && 'day' === $chart_mode ) ? $this->get_chart_data_prior( $start, $end ) : [];
-		$pages      = $this->get_top_pages( $start, $end, 10, $compare );
-		$referrers  = $this->get_top_referrers( $start, $end, 10, $compare, $filters );
-		$direct     = $this->get_direct_totals( $start, $end );
-		if ( $compare ) {
+
+		// A prior period from before Vireo started recording is imported
+		// history meeting a gap, so no card draws a change against it. The lede
+		// says why.
+		$va_compare_data = $compare && self::compare_has_baseline( Drivers::tracking_since(), $start, (int) ( $hero['prior']['pageviews'] ?? 0 ), $end, $hero['prior_range'] ?? null );
+		if ( $compare && ! $va_compare_data ) {
+			$hero['prior']       = null;
+			$hero['prior_range'] = null;
+		}
+		if ( 'hour' === $chart_mode ) {
+			$chart = $this->get_hour_chart_data( $start, $end, $filters );
+		} elseif ( in_array( $chart_mode, self::GROUPS, true ) ) {
+			$chart = $this->get_grouped_chart_data( $start, $end, $chart_mode, $filters );
+		} else {
+			$chart = $this->get_chart_data( $start, $end, $filters );
+		}
+		// Buckets don't line up with the period before, so grouped bars go
+		// without the comparison line, as the hourly ones do.
+		$va_prior_cover = $va_compare_data ? $this->prior_coverage( $start, $end, $filters ) : null;
+		$chart_prev = ( $va_compare_data && 'day' === $chart_mode ) ? $this->get_chart_data_prior( $start, $end, $filters ) : [];
+		$va_extra   = '' === $va_unavailable['totals']
+			? Chart_Series::for_chart( 'dashboard', $chart_mode, $start, $end, array_column( $chart, 'date' ), $filters instanceof Filters && $filters->is_active() )
+			: [];
+		$pages      = $this->get_top_pages( $start, $end, 10, $va_compare_data, $filters );
+		$referrers  = $this->get_top_referrers( $start, $end, 10, $va_compare_data, $filters );
+		$direct     = $this->get_direct_totals( $start, $end, $filters );
+		if ( $va_compare_data ) {
 			[ $dps, $dpe ]   = self::compare_range( $start, $end );
-			$direct['prior'] = $this->get_direct_totals( $dps, $dpe );
+			$direct['prior'] = $this->get_direct_totals( $dps, $dpe, $filters );
 		}
 
 		// Comments on the same pages over the same days, from WordPress itself.
@@ -483,13 +610,29 @@ final class Dashboard {
 				'visitors'  => 0,
 			];
 		}
-		$countries  = $this->get_countries( $start, $end, 10, $compare );
-		$devices    = $this->get_devices( $start, $end, $compare );
-		$not_found  = $this->get_404_rows( $start, $end, 10, $compare );
+		$countries  = $this->get_countries( $start, $end, 10, $va_compare_data, $filters );
+		$devices    = $this->get_devices( $start, $end, $va_compare_data, $filters );
+		$not_found  = $this->get_404_rows( $start, $end, 10, $va_compare_data );
 
-		// The map shades every country with visitors, not only the ten listed
-		// beside it, or most of the world reads as "nobody came".
-		$countries_map = $this->get_countries( $start, $end, 300, false );
+		// Source-split cards fill in from the first day they were recorded.
+		$va_source_note = $filters instanceof Filters && $filters->reads_source_split() ? self::source_split_note( $start ) : [ 'partial' => '', 'empty' => '' ];
+
+		// How much of the range has a country at all, for the card's note.
+		$va_country_coverage = Country_Coverage::for_range( $start, $end );
+
+		// Pages per visit, time on page and bounce rate under each referrer,
+		// country and device row. They are read for the whole site, so they
+		// only show while no filter narrows the rows above them.
+		$va_engagement = [];
+		if ( ! ( $filters instanceof Filters && $filters->is_active() ) ) {
+			$va_engagement = [
+				'ref'     => Engagement_Basics::by_dimension( 'ref', array_column( $referrers, 'host' ), $start, $end ),
+				'country' => Engagement_Basics::by_dimension( 'country', array_map( 'strtoupper', array_column( $countries, 'code' ) ), $start, $end ),
+				'device'  => Engagement_Basics::by_dimension( 'device', array_column( $devices['devices'] ?? [], 'type' ), $start, $end ),
+				'browser' => Engagement_Basics::by_dimension( 'browser', array_column( $devices['browsers'] ?? [], 'label' ), $start, $end ),
+				'os'      => Engagement_Basics::by_dimension( 'os', array_column( $devices['os'] ?? [], 'label' ), $start, $end ),
+			];
+		}
 
 		// Free shows the three biggest movers each way; Pro opens up the full list.
 		$va_pro_active   = (bool) apply_filters( 'vireo_pro_is_active', false );
@@ -498,7 +641,9 @@ final class Dashboard {
 
 		// The one-sentence lede above the hero. Always non-empty, so a fresh or
 		// quiet site opens with a point, not a wall of numbers.
-		$insight = Insights::line( $hero, $drivers, $compare );
+		// With no totals to describe, the lede stays out rather than reporting
+		// "collecting data" over a filter the rollups cannot answer.
+		$insight = ! empty( $hero['unavailable'] ) ? '' : Insights::line( $hero, $drivers, $compare, Drivers::tracking_since() );
 
 		// The last seven full days, the week the email reports, shown only on the
 		// default view: under any other range or filter it would answer a
@@ -516,6 +661,10 @@ final class Dashboard {
 			$va_highlights      = Highlights::for_week( $va_highlights_week[0], $va_highlights_week[1] );
 		}
 
+		// The last 60 minutes, this WordPress site only: the count is kept as
+		// the aggregator flushes and a connected site's hits are not in it.
+		$va_last_hour = $va_connected ? null : Realtime::last_hour();
+
 		// The "why your numbers look lower than other tools" note, until dismissed.
 		$va_bot_explainer_dismissed = (bool) get_user_meta( get_current_user_id(), self::BOT_EXPLAINER_META, true );
 
@@ -523,14 +672,20 @@ final class Dashboard {
 		$va_bots       = Bot_Stats::summary( $start, $end );
 
 		// What the assistants took versus what they sent back.
-		$va_ai         = AI_Sources::referrals( $start, $end );
-		$va_ai_crawled = AI_Sources::crawl_requests( $start, $end );
-		$va_ai_rate    = AI_Sources::exchange_rate( (int) $va_ai_crawled, (int) $va_ai['total'] );
+		// One window for the whole card: the days crawlers were counted, which
+		// may start later than the range. A per-assistant table over 90 days
+		// beside a headline over 27 would not add up, and nobody reads a note.
+		$va_ai_exchange = AI_Sources::exchange( $start, $end );
+		$va_ai          = AI_Sources::referrals( $va_ai_exchange['start'], $end );
+		$va_ai_crawled  = $va_ai_exchange['crawled'];
+		$va_ai_referred = $va_ai_exchange['referred'];
+		$va_ai_rate     = $va_ai_exchange['rate'];
+		$va_ai_since    = $va_ai_exchange['since'];
 		// The WP RSS Aggregator and Spotlight cards read this site's posts and
 		// events; a connected site has neither.
 		$va_wpra       = ! $va_connected && Integrations::wpra_active() ? Integrations::wpra_report( $start, $end ) : null;
 		$va_spotlight  = ! $va_connected && Integrations::spotlight_active() ? Integrations::spotlight_report( $start, $end ) : null;
-		$va_bot_share  = Bot_Stats::filtered_share( (int) $va_bots['total'], (int) ( $hero['pageviews'] ?? 0 ) );
+		$va_bot_share  = ! empty( $hero['unavailable'] ) ? null : Bot_Stats::filtered_share( (int) $va_bots['total'], (int) ( $hero['pageviews'] ?? 0 ) );
 
 		// What the pages actually felt like to load, from the people loading
 		// them. Empty until the first samples arrive.
@@ -543,6 +698,7 @@ final class Dashboard {
 		// changed, these say what.
 		$va_annotations     = Annotations::for_range( $start, $end );
 		$va_annotation_map  = Annotations::map_for_range( $start, $end );
+		$va_annotation_auto = Annotations::auto_only_dates( $start, $end );
 		$va_can_annotate    = Annotations::can_write();
 		$va_annotation_nonce = wp_create_nonce( 'vireo_annotations' );
 
@@ -557,17 +713,37 @@ final class Dashboard {
 
 		// Custom events. When `event` is present in the URL, drill into values
 		// for that event name; otherwise show the top events for the range.
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in self::request_is_trusted()
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 		$event_detail_name = $trusted && isset( $_GET['event'] ) ? sanitize_key( (string) $_GET['event'] ) : '';
 		$events            = '' !== $event_detail_name
 			? Events::events_by_value( $start, $end, $event_detail_name, 10 )
 			: Events::top_events( $start, $end, 10 );
 
+		$va_clicks = Click_Stats::top( $start, $end, 10, (bool) $compare );
+
 		// Template locals (available inside the include).
 		$va_page_title   = $this->page_title_for( $preset, $start, $end );
 		$va_filters      = $filters;
 		$va_chart_mode   = $chart_mode;
-		$va_hour_allowed = self::days_between( $start, $end ) <= 2;
+		$va_chart_param  = $chart_param;
+		$va_chart_modes  = self::chart_modes_for( $va_range_days, ! $filters instanceof Filters || $filters->supports( 'hours' ) );
+		$va_hour_allowed = in_array( 'hour', $va_chart_modes, true );
+
+		// Which period the comparison reads, and where its numbers came from.
+		// Last year's figures are often imported history, which is the point of
+		// offering the comparison: the tile says so rather than leaving a reader
+		// to wonder how a plugin installed in March knows about last January.
+		$va_compare_mode  = self::compare_mode();
+		$va_prior_range   = $hero['prior_range'] ?? null;
+		// The range, for every card header and the sticky bar.
+		$va_period        = self::period_label( $preset, $start, $end, $compare, is_array( $va_prior_range ) ? $va_prior_range : null );
+		$va_prior_import  = ( $compare && is_array( $va_prior_range ) && ! $va_connected )
+			? Import_History::source_covering( $va_prior_range[0], $va_prior_range[1] )
+			: '';
+
+		// This user's saved views, for the picker in the filter bar.
+		$va_saved_views = Saved_Views::for_user( get_current_user_id() );
+		$va_view_params = Saved_Views::current_params( $preset, $start, $end, $compare, $va_compare_mode, $filters );
 
 		// Onboarding banner: checked on every render so it disappears once
 		// data lands or the user dismisses it. Controller handles the logic.
@@ -587,6 +763,15 @@ final class Dashboard {
 		// "Your <year> in review is ready", in December and January, until dismissed.
 		$va_yir_notice = $va_connected ? null : Year_Review::notice_for_user( get_current_user_id() );
 
+		$va_bfcm_notice = $va_connected ? false : Bfcm_Notice::visible_for_user( get_current_user_id() );
+
+		// Vireo's first week, once. It takes the slot when due: one notice per load.
+		$va_first_week = $va_connected ? null : First_Week::report();
+		if ( null !== $va_first_week ) {
+			$va_review_days = 0;
+			$va_yir_notice  = null;
+		}
+
 		include VIREO_DIR . 'templates/admin/dashboard-page.php';
 	}
 
@@ -599,38 +784,72 @@ final class Dashboard {
 	 */
 	private function resolve_range_from_request(): array {
 		$trusted = self::request_is_trusted();
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in self::request_is_trusted()
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 		$period = $trusted && isset( $_GET['period'] ) ? sanitize_key( (string) $_GET['period'] ) : '';
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in self::request_is_trusted()
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 		$start  = $trusted && isset( $_GET['start_date'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['start_date'] ) ) : '';
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in self::request_is_trusted()
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 		$end    = $trusted && isset( $_GET['end_date'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['end_date'] ) ) : '';
 
 		if ( 'custom' === $period && self::valid_date( $start ) && self::valid_date( $end ) ) {
-			if ( strcmp( $end, $start ) < 0 ) {
-				[ $start, $end ] = [ $end, $start ];
-			}
+			[ $start, $end ] = self::clamp_range( $start, $end, vireo_bucket_date(), self::floor_day() );
 			// Best-effort match against known presets for the active-pill UI.
 			return [ $start, $end, self::detect_preset_key( $start, $end ) ];
 		}
 
-		$preset = '' !== $period ? $period : 'last_30';
+		$preset = '' !== $period ? $period : self::default_preset();
 		$range  = self::preset_range( $preset );
 		if ( null === $range ) {
-			$preset = 'last_30';
+			$preset = self::default_preset();
 			$range  = self::preset_range( $preset );
 		}
 		return [ $range['start'], $range['end'], $preset ];
 	}
 
-	private static function valid_date( string $s ): bool {
-		return (bool) preg_match( '/^\d{4}-\d{2}-\d{2}$/', $s );
+	/** No range starts before this: nothing Vireo can hold is older. */
+	public const EARLIEST_DAY = '2000-01-01';
+
+	/** The most days any series is built for, the loops' backstop. */
+	private const MAX_SERIES_DAYS = 10000;
+
+	/** A real calendar day, no earlier than EARLIEST_DAY. */
+	public static function valid_date( string $s ): bool {
+		if ( 1 !== preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $s, $m ) ) {
+			return false;
+		}
+		return checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) && strcmp( $s, self::EARLIEST_DAY ) >= 0;
+	}
+
+	/**
+	 * The first day a range may start on: the oldest day with numbers, or
+	 * EARLIEST_DAY on an empty site.
+	 */
+	public static function floor_day(): string {
+		$first = self::first_recorded_day();
+		return '' !== $first && strcmp( $first, self::EARLIEST_DAY ) > 0 ? $first : self::EARLIEST_DAY;
+	}
+
+	/**
+	 * Put a range inside what can have data: the right way round, ending no
+	 * later than today and starting no earlier than the floor. A request for
+	 * year 2000 on a site installed last week reads the days it has, not the
+	 * thousands it hasn't.
+	 *
+	 * @return array{0:string,1:string}
+	 */
+	public static function clamp_range( string $start, string $end, string $today, string $floor ): array {
+		if ( strcmp( $end, $start ) < 0 ) {
+			[ $start, $end ] = [ $end, $start ];
+		}
+		$end   = max( $floor, min( $end, $today ) );
+		$start = min( max( $start, $floor ), $end );
+		return [ $start, $end ];
 	}
 
 	/**
 	 * @return array{start:string,end:string}|null
 	 */
-	private static function preset_range( string $key ): ?array {
+	public static function preset_range( string $key ): ?array {
 		$tz    = wp_timezone();
 		$today = ( new \DateTimeImmutable( 'now', $tz ) )->setTime( 0, 0, 0 );
 		$fmt   = 'Y-m-d';
@@ -657,12 +876,87 @@ final class Dashboard {
 				return [ 'start' => $s->format( $fmt ), 'end' => $e->format( $fmt ) ];
 			case 'ytd':
 				return [ 'start' => $today->modify( 'first day of January ' . $today->format( 'Y' ) )->format( $fmt ), 'end' => $today->format( $fmt ) ];
+			case 'this_week':
+				return [ 'start' => self::week_start( $today )->format( $fmt ), 'end' => $today->format( $fmt ) ];
+			case 'last_week':
+				$first = self::week_start( $today )->modify( '-7 days' );
+				return [ 'start' => $first->format( $fmt ), 'end' => $first->modify( '+6 days' )->format( $fmt ) ];
+			case 'last_year':
+				$year = (int) $today->format( 'Y' ) - 1;
+				return [ 'start' => $year . '-01-01', 'end' => $year . '-12-31' ];
+			case 'all_time':
+				$first = self::first_recorded_day();
+				return [ 'start' => '' !== $first && $first <= $today->format( $fmt ) ? $first : $today->format( $fmt ), 'end' => $today->format( $fmt ) ];
 		}
 		return null;
 	}
 
+	/** Every preset key, in the order the picker lists them. */
+	public const PRESETS = [ 'today', 'yesterday', 'this_week', 'last_week', 'last_7', 'last_14', 'last_30', 'last_90', 'this_month', 'last_month', 'ytd', 'last_year', 'all_time' ];
+
+	/**
+	 * The picker's buttons: every preset key with its label, in picker order.
+	 * The overview and the detail screens all render from this.
+	 *
+	 * @return array<string,string>
+	 */
+	public static function preset_labels(): array {
+		return [
+			'today'      => __( 'Today', 'vireo-analytics' ),
+			'yesterday'  => __( 'Yesterday', 'vireo-analytics' ),
+			'this_week'  => __( 'This week', 'vireo-analytics' ),
+			'last_week'  => __( 'Last week', 'vireo-analytics' ),
+			'last_7'     => __( 'Last 7', 'vireo-analytics' ),
+			'last_14'    => __( 'Last 14', 'vireo-analytics' ),
+			'last_30'    => __( 'Last 30', 'vireo-analytics' ),
+			'last_90'    => __( 'Last 90', 'vireo-analytics' ),
+			'this_month' => __( 'This month', 'vireo-analytics' ),
+			'last_month' => __( 'Last month', 'vireo-analytics' ),
+			'ytd'        => __( 'YTD', 'vireo-analytics' ),
+			'last_year'  => __( 'Last year', 'vireo-analytics' ),
+			'all_time'   => __( 'All time', 'vireo-analytics' ),
+		];
+	}
+
+	/** The default range when nothing is saved, and the one the highlights ride on. */
+	public const DEFAULT_PRESET = 'last_30';
+
+	/** Midnight on the first day of the week $day falls in, per the site's start_of_week. */
+	private static function week_start( \DateTimeImmutable $day ): \DateTimeImmutable {
+		$back = ( (int) $day->format( 'w' ) - (int) get_option( 'start_of_week', 1 ) + 7 ) % 7;
+		return $day->modify( '-' . $back . ' days' );
+	}
+
+	/**
+	 * The oldest day any report has numbers for, imported history included,
+	 * or '' on an empty site. Cached briefly: it is a MIN over the daily
+	 * rollup and the picker asks on every render.
+	 */
+	private static function first_recorded_day(): string {
+		$key   = 'vireo_first_day_' . Sites::current();
+		$found = get_transient( $key );
+		if ( is_string( $found ) ) {
+			return $found;
+		}
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached just above and below
+		$first = (string) $wpdb->get_var( $wpdb->prepare( 'SELECT MIN(date) FROM %i', Sites::table( 'site_stats' ) ) );
+		$first = 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $first ) ? $first : '';
+		set_transient( $key, $first, 10 * MINUTE_IN_SECONDS );
+		return $first;
+	}
+
+	/**
+	 * The preset the dashboard opens on: the one saved in Settings, or the
+	 * last 30 days.
+	 */
+	public static function default_preset(): string {
+		$saved = (string) ( vireo_get_settings()['default_period'] ?? '' );
+		return in_array( $saved, self::PRESETS, true ) ? $saved : self::DEFAULT_PRESET;
+	}
+
 	private static function detect_preset_key( string $start, string $end ): string {
-		foreach ( [ 'today', 'yesterday', 'last_7', 'last_14', 'last_30', 'last_90', 'this_month', 'last_month', 'ytd' ] as $key ) {
+		foreach ( self::PRESETS as $key ) {
 			$r = self::preset_range( $key );
 			if ( $r && $r['start'] === $start && $r['end'] === $end ) {
 				return $key;
@@ -674,18 +968,65 @@ final class Dashboard {
 	public static function compare_enabled(): bool {
 		// Always on by default. Users can disable with `?compare=0` for a cleaner
 		// view. Honored only on a trusted (nonce-stamped) request.
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in self::request_is_trusted()
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 		if ( self::request_is_trusted() && isset( $_GET['compare'] ) && '0' === sanitize_key( (string) $_GET['compare'] ) ) {
 			return false;
 		}
 		return true;
 	}
 
+	/** The two things a range can be compared with. */
+	public const COMPARE_MODES = [ 'prior', 'year' ];
+
 	/**
-	 * Equal-length immediately-preceding range for compare mode.
+	 * What the range is compared with: `prior`, the period just before it, or
+	 * `year`, the same dates a year earlier. `?compare=year` picks the latter;
+	 * anything else is the prior period, as it always was.
+	 */
+	public static function compare_mode(): string {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
+		if ( self::request_is_trusted() && isset( $_GET['compare'] ) && 'year' === sanitize_key( (string) $_GET['compare'] ) ) {
+			return 'year';
+		}
+		return 'prior';
+	}
+
+	/**
+	 * The range a comparison reads, in the request's compare mode unless one
+	 * is given.
+	 *
+	 * Prior: the equal-length range immediately before. Year: the same dates
+	 * one year earlier, which is where imported history earns its keep, since
+	 * a site that imported last year's numbers can compare against them from
+	 * the day Vireo is installed. A 29 February with no counterpart lands on
+	 * the 28th.
 	 *
 	 * @return array{0:string,1:string} [prior_start, prior_end]
 	 */
+	public static function compare_range( string $start, string $end, ?string $mode = null ): array {
+		$s = strtotime( $start . ' 00:00:00 UTC' );
+		$e = strtotime( $end . ' 00:00:00 UTC' );
+		if ( ! $s || ! $e || $e < $s ) {
+			return [ $start, $end ];
+		}
+
+		if ( 'year' === ( $mode ?? self::compare_mode() ) ) {
+			return [ self::year_earlier( $start ), self::year_earlier( $end ) ];
+		}
+
+		$len       = (int) ( ( ( $e - $s ) / DAY_IN_SECONDS ) + 1 );
+		$prior_end = gmdate( 'Y-m-d', $s - DAY_IN_SECONDS );
+		$prior_sta = gmdate( 'Y-m-d', $s - ( $len * DAY_IN_SECONDS ) );
+		return [ $prior_sta, $prior_end ];
+	}
+
+	private static function year_earlier( string $date ): string {
+		[ $y, $m, $d ] = array_map( 'intval', explode( '-', $date ) );
+		$y--;
+		$d = min( $d, (int) gmdate( 't', gmmktime( 0, 0, 0, $m, 1, $y ) ) );
+		return sprintf( '%04d-%02d-%02d', $y, $m, $d );
+	}
+
 	/**
 	 * How much of the previous period to weigh against a range that ends today.
 	 *
@@ -715,16 +1056,71 @@ final class Dashboard {
 		return ( $len - 1 + $elapsed ) / $len;
 	}
 
-	public static function compare_range( string $start, string $end ): array {
-		$s = strtotime( $start . ' 00:00:00 UTC' );
-		$e = strtotime( $end . ' 00:00:00 UTC' );
-		if ( ! $s || ! $e || $e < $s ) {
-			return [ $start, $end ];
+	/**
+	 * The range a card is about, for its header: "Last 30 days", or with a
+	 * comparison "Last 30 days vs the 30 before", with the dates of both in
+	 * the title. Past the date presets nothing else on the page said this.
+	 *
+	 * @param array{0:string,1:string}|null $prior_range The compared range, when there is one.
+	 * @return array{label:string,title:string,short:string}
+	 */
+	public static function period_label( string $preset, string $start, string $end, bool $compare, ?array $prior_range ): array {
+		$presets = [
+			'today'      => __( 'Today', 'vireo-analytics' ),
+			'yesterday'  => __( 'Yesterday', 'vireo-analytics' ),
+			'last_7'     => __( 'Last 7 days', 'vireo-analytics' ),
+			'last_14'    => __( 'Last 14 days', 'vireo-analytics' ),
+			'last_30'    => __( 'Last 30 days', 'vireo-analytics' ),
+			'last_90'    => __( 'Last 90 days', 'vireo-analytics' ),
+			'this_month' => __( 'This month', 'vireo-analytics' ),
+			'last_month' => __( 'Last month', 'vireo-analytics' ),
+			'ytd'        => __( 'Year to date', 'vireo-analytics' ),
+			'this_week'  => __( 'This week', 'vireo-analytics' ),
+			'last_week'  => __( 'Last week', 'vireo-analytics' ),
+			'last_year'  => __( 'Last year', 'vireo-analytics' ),
+			'all_time'   => __( 'All time', 'vireo-analytics' ),
+		];
+		/* translators: 1: start date, 2: end date */
+		$dates_fmt = __( '%1$s to %2$s', 'vireo-analytics' );
+		$short     = $presets[ $preset ] ?? sprintf( $dates_fmt, vireo_format_day( $start, 'M j' ), vireo_format_day( $end, 'M j' ) );
+		$dates     = sprintf( $dates_fmt, vireo_format_day( $start, 'M j, Y' ), vireo_format_day( $end, 'M j, Y' ) );
+
+		if ( ! $compare || null === $prior_range ) {
+			return [ 'label' => $short, 'title' => $dates, 'short' => $short ];
 		}
-		$len       = (int) ( ( ( $e - $s ) / DAY_IN_SECONDS ) + 1 );
-		$prior_end = gmdate( 'Y-m-d', $s - DAY_IN_SECONDS );
-		$prior_sta = gmdate( 'Y-m-d', $s - ( $len * DAY_IN_SECONDS ) );
-		return [ $prior_sta, $prior_end ];
+
+		$days = self::days_between( $start, $end );
+		if ( 'year' === self::compare_mode() ) {
+			/* translators: %s: a range such as "Last 30 days" */
+			$label = sprintf( __( '%s vs last year', 'vireo-analytics' ), $short );
+		} else {
+			$label = 1 === $days
+				/* translators: %s: a range such as "Today" */
+				? sprintf( __( '%s vs the day before', 'vireo-analytics' ), $short )
+				/* translators: 1: a range such as "Last 30 days", 2: number of days in the compared period */
+				: sprintf( _n( '%1$s vs the %2$d day before', '%1$s vs the %2$d before', $days, 'vireo-analytics' ), $short, $days );
+		}
+		$title = sprintf(
+			/* translators: 1: the range's dates, 2: the compared range's dates */
+			__( '%1$s, compared with %2$s', 'vireo-analytics' ),
+			$dates,
+			sprintf( $dates_fmt, vireo_format_day( (string) $prior_range[0], 'M j, Y' ), vireo_format_day( (string) $prior_range[1], 'M j, Y' ) )
+		);
+		return [ 'label' => $label, 'title' => $title, 'short' => $short ];
+	}
+
+	/**
+	 * A card's title with, quietly, the range it covers.
+	 *
+	 * @param array{label:string,title:string,short:string} $period From period_label().
+	 */
+	public static function card_title( string $title, array $period, bool $with_compare = true ): string {
+		$label = $with_compare ? $period['label'] : $period['short'];
+		if ( '' === $label ) {
+			return '<h2 class="va-card-title">' . esc_html( $title ) . '</h2>';
+		}
+		return '<h2 class="va-card-title">' . esc_html( $title )
+			. ' <span class="va-card-period" title="' . esc_attr( $period['title'] ) . '">' . esc_html( $label ) . '</span></h2>';
 	}
 
 	private function page_title_for( string $preset, string $start, string $end ): string {
@@ -738,6 +1134,10 @@ final class Dashboard {
 			'this_month' => __( 'this month', 'vireo-analytics' ),
 			'last_month' => __( 'last month', 'vireo-analytics' ),
 			'ytd'        => __( 'year to date', 'vireo-analytics' ),
+			'this_week'  => __( 'this week', 'vireo-analytics' ),
+			'last_week'  => __( 'last week', 'vireo-analytics' ),
+			'last_year'  => __( 'last year', 'vireo-analytics' ),
+			'all_time'   => __( 'all time', 'vireo-analytics' ),
 		];
 
 		if ( isset( $labels[ $preset ] ) ) {
@@ -769,36 +1169,110 @@ final class Dashboard {
 			return $cached;
 		}
 
-		// Filter-aware totals. When a device/country filter is active we derive
-		// totals from the dimension-scoped rollup table (device_stats /
-		// geo_stats). When only source is active we sum the referrer table —
-		// note this excludes direct traffic, which is the correct semantic
-		// ("filter to search source" should not include direct).
-		$totals = $this->filtered_site_totals( $start, $end, $filters );
+		// Filter-aware totals, read from whichever rollup table carries the
+		// active dimensions; see Filters::totals_query(). A combination no
+		// table can answer comes back as unavailable, never as a guess.
+		$unavailable = $filters instanceof Filters && ! $filters->supports( 'totals' );
+		$totals      = $unavailable ? [ 'pageviews' => 0, 'visitors' => 0 ] : $this->filtered_site_totals( $start, $end, $filters );
 
 		$days = self::days_between( $start, $end );
 
-		$series = $this->get_chart_data( $start, $end );
+		$series = $unavailable ? [] : $this->get_chart_data( $start, $end, $filters );
+
+		// Today's hits since the last flush are in the buffer, not the
+		// rollups. Added here, and to the chart's last day in get_chart_data,
+		// for the whole site only: a buffered hit carries no country or device.
+		$today = vireo_bucket_date();
+		if ( ! $unavailable && $end >= $today && $start <= $today && ! ( $filters instanceof Filters && $filters->is_active() ) ) {
+			$pending             = Pending::today();
+			$totals['pageviews'] = (int) ( $totals['pageviews'] ?? 0 ) + (int) $pending['pageviews'];
+			$totals['visitors']  = (int) ( $totals['visitors'] ?? 0 ) + (int) $pending['visitors'];
+		}
+
+		// The average is over complete days. Today, however far along, is not
+		// one, and averaging it in dragged every "per day" figure down until
+		// midnight while the sparkline drew the same partial day as a cliff.
+		$partial   = ! $unavailable && Partial_Day::is_partial( $end ) && $start <= $today;
+		$last_day  = $partial && [] !== $series ? (int) ( end( $series )['pageviews'] ?? 0 ) : 0;
+		$avg_daily = Partial_Day::average( (int) ( $totals['pageviews'] ?? 0 ), $days, $partial, $last_day );
+
+		// Under a filter, time on page and bounce rate come from the
+		// engagement row for that one referrer, source, country or device.
+		// A filter no single row answers (a page, or two dimensions together)
+		// leaves them out rather than show the whole site's beside totals
+		// that aren't; the cards say why.
+		$filtered = $filters instanceof Filters && $filters->is_active();
+		$segment  = $filtered ? Engagement_Basics::filter_segment( $filters ) : null;
+		if ( null !== $segment ) {
+			$seg    = Engagement_Basics::segment( $segment[0], $segment[1], $start, $end );
+			$time   = $seg['time'];
+			$bounce = $seg['bounce'];
+		} else {
+			$time   = $filtered ? null : Engagement_Basics::time_summary( $start, $end );
+			$bounce = $filtered ? null : Engagement_Basics::bounce( $start, $end );
+		}
+		$daily = $filtered ? [ 'time' => [], 'bounce' => [] ] : Engagement_Basics::daily( $start, $end );
 
 		$result = [
-			'pageviews' => (int) ( $totals['pageviews'] ?? 0 ),
-			'visitors'  => (int) ( $totals['visitors'] ?? 0 ),
-			'avg_daily' => $days > 0 ? (int) round( ( (int) ( $totals['pageviews'] ?? 0 ) ) / $days ) : 0,
-			'days'      => $days,
-			'prior'     => null,
-			'sparkline' => $series,
+			'pageviews'     => (int) ( $totals['pageviews'] ?? 0 ),
+			'visitors'      => (int) ( $totals['visitors'] ?? 0 ),
+			'avg_daily'     => $avg_daily,
+			'days'          => $days,
+			'complete_days' => $partial ? max( 0, $days - 1 ) : $days,
+			'partial'       => $partial,
+			'today'         => $partial ? $today : '',
+			'filtered'      => $filtered,
+			// Time on page and bounce rate answer for the filter on.
+			'engagement_split' => null !== $segment,
+			'unavailable'   => $unavailable,
+			// Summed per page under a registered dimension, so not visitors.
+			'no_visitors'   => $filters instanceof Filters && ! $filters->counts_visitors(),
+			'avg_time'      => null === $time ? null : $time['avg_seconds'],
+			'time_samples'  => null === $time ? 0 : $time['samples'],
+			'bounce_rate'   => null === $bounce ? null : $bounce['rate'],
+			// The range and the first timed day, so an empty card can say
+			// whether the range predates the number or the number is still
+			// to come. See Engagement_Basics::time_empty_state().
+			'start'         => $start,
+			'end'           => $end,
+			'time_since'    => $filtered || null !== $time ? null : Engagement_Basics::first_timed_day(),
+			'prior'         => null,
+			'prior_range'   => null,
+			'compare_mode'  => self::compare_mode(),
+			'sparkline'     => $series,
+			'time_series'   => $daily['time'],
+			'bounce_series' => $daily['bounce'],
 		];
 
-		if ( $with_compare ) {
+		if ( $with_compare && ! $unavailable ) {
 			[ $ps, $pe ] = self::compare_range( $start, $end );
 			$prior       = $this->filtered_site_totals( $ps, $pe, $filters );
 			$prior_days  = self::days_between( $ps, $pe );
 			$weight      = self::compare_weight( $start, $end );
+			$result['prior_range'] = [ $ps, $pe ];
 			$result['prior'] = [
 				'pageviews' => (int) round( (int) ( $prior['pageviews'] ?? 0 ) * $weight ),
 				'visitors'  => (int) round( (int) ( $prior['visitors'] ?? 0 ) * $weight ),
-				'avg_daily' => $prior_days > 0 ? (int) round( ( (int) ( $prior['pageviews'] ?? 0 ) ) / $prior_days ) : 0,
+				// The prior period is whole days and the current average is over
+				// complete days, so the two compare like with like unweighted. A
+				// range that is only today has no complete day: today so far
+				// against the same share of yesterday, as the other tiles.
+				'avg_daily' => $prior_days > 0
+					? ( $partial && $days <= 1
+						? (int) round( (int) ( $prior['pageviews'] ?? 0 ) * $weight )
+						: (int) round( (int) ( $prior['pageviews'] ?? 0 ) / $prior_days ) )
+					: 0,
 			];
+			// Averages and rates need no weighting: a partial day is still an
+			// average of the views it had.
+			if ( ! $filtered || null !== $segment ) {
+				$prior_seg    = null !== $segment ? Engagement_Basics::segment( $segment[0], $segment[1], $ps, $pe ) : null;
+				$prior_time   = null !== $prior_seg ? $prior_seg['time'] : Engagement_Basics::time_summary( $ps, $pe );
+				$prior_bounce = null !== $prior_seg ? $prior_seg['bounce'] : Engagement_Basics::bounce( $ps, $pe );
+
+				$result['prior']['avg_time']    = null === $prior_time ? null : $prior_time['avg_seconds'];
+				$result['prior']['bounce_rate'] = null === $prior_bounce ? null : $prior_bounce['rate'];
+			}
 		}
 
 		set_transient( $cache_key, $result, self::CACHE_TTL );
@@ -808,37 +1282,44 @@ final class Dashboard {
 	/**
 	 * @return array<int, array{date:string,pageviews:int,visitors:int}>
 	 */
-	public function get_chart_data( string $start, string $end ): array {
-		$cache_key = self::cache_key( 'chart', $start, $end );
-		$cached    = get_transient( $cache_key );
+	public function get_chart_data( string $start, string $end, ?Filters $filters = null ): array {
+		$filter_frag = $filters ? $filters->cache_fragment() : 'none';
+		$cache_key   = self::cache_key( 'chart', $start, $end, $filter_frag );
+		$cached      = get_transient( $cache_key );
 		if ( false !== $cached && is_array( $cached ) ) {
 			return $cached;
 		}
 
-		global $wpdb;
-		$table = Sites::table( 'site_stats' );
+		// One day per row from whichever table carries the filter, the same
+		// table the hero sums, so the bars always add up to the headline.
+		$query = $filters ? $filters->totals_query() : null;
+		if ( null === $query ) {
+			if ( $filters instanceof Filters && $filters->is_active() ) {
+				return [];
+			}
+			$query = ( new Filters() )->totals_query();
+		}
+		$by_date = $this->daily_for( $query, $start, $end );
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT date, pageviews, visitors
-				 FROM %i
-				 WHERE date BETWEEN %s AND %s
-				 ORDER BY date ASC',
-				$table,
-				$start,
-				$end
-			),
-			ARRAY_A
-		);
+		// Direct is what no referrer claims, day by day.
+		if ( $filters instanceof Filters && $filters->subtracts_referred() ) {
+			$referred = $this->daily_for( $filters->referred_query(), $start, $end );
+			foreach ( $by_date as $date => $row ) {
+				$by_date[ $date ]['pageviews'] = max( 0, $row['pageviews'] - (int) ( $referred[ $date ]['pageviews'] ?? 0 ) );
+				$by_date[ $date ]['visitors']  = max( 0, $row['visitors'] - (int) ( $referred[ $date ]['visitors'] ?? 0 ) );
+			}
+		}
 
-		$by_date = [];
-		foreach ( (array) $rows as $r ) {
-			$by_date[ $r['date'] ] = [
-				'date'      => (string) $r['date'],
-				'pageviews' => (int) $r['pageviews'],
-				'visitors'  => (int) $r['visitors'],
-			];
+		// Today's hits since the last flush, for the whole site only.
+		$today = vireo_bucket_date();
+		if ( $end >= $today && $start <= $today && ! ( $filters instanceof Filters && $filters->is_active() ) ) {
+			$pending = Pending::today();
+			if ( (int) $pending['pageviews'] > 0 ) {
+				$row                = $by_date[ $today ] ?? [ 'date' => $today, 'pageviews' => 0, 'visitors' => 0 ];
+				$row['pageviews']  += (int) $pending['pageviews'];
+				$row['visitors']   += (int) $pending['visitors'];
+				$by_date[ $today ]  = $row;
+			}
 		}
 
 		// Fill zero-rows for missing dates so the chart bars align one-per-day.
@@ -853,8 +1334,8 @@ final class Dashboard {
 			$key      = $cursor->format( 'Y-m-d' );
 			$series[] = $by_date[ $key ] ?? [ 'date' => $key, 'pageviews' => 0, 'visitors' => 0 ];
 			$cursor   = $cursor->modify( '+1 day' );
-			if ( count( $series ) > 400 ) {
-				break; // Safety — we never expect a range this large.
+			if ( count( $series ) > self::MAX_SERIES_DAYS ) {
+				break; // Safety — an all-time range is the longest we expect.
 			}
 		}
 
@@ -862,138 +1343,264 @@ final class Dashboard {
 		return $series;
 	}
 
+	public const GROUPS = [ 'week', 'month', 'year' ];
+
+	/** Every chart mode a request may name. */
+	public const CHART_MODES = [ 'day', 'hour', 'week', 'month', 'year' ];
+
+	/** Days a range needs before bars grouped this way say more than days do. */
+	private const GROUP_MIN_DAYS = [
+		'week'  => 14,
+		'month' => 60,
+		'year'  => 365,
+	];
+
+	/** Past this many days a chart with no stated mode groups by month. */
+	private const AUTO_MONTH_DAYS = 400;
+
+	/**
+	 * The modes a range of this many days can show, day always first.
+	 *
+	 * @return string[]
+	 */
+	public static function chart_modes_for( int $days, bool $hours_ok ): array {
+		$modes = [ 'day' ];
+		if ( $hours_ok && $days <= 2 ) {
+			$modes[] = 'hour';
+		}
+		foreach ( self::GROUP_MIN_DAYS as $group => $min ) {
+			if ( $days >= $min ) {
+				$modes[] = $group;
+			}
+		}
+		return $modes;
+	}
+
+	/**
+	 * The mode to draw: the one asked for if the range supports it, else
+	 * months for a very long range with nothing asked, else days.
+	 */
+	public static function resolve_chart_mode( string $requested, int $days, bool $hours_ok ): string {
+		$modes = self::chart_modes_for( $days, $hours_ok );
+		if ( '' !== $requested && in_array( $requested, $modes, true ) ) {
+			return $requested;
+		}
+		return '' === $requested && $days > self::AUTO_MONTH_DAYS ? 'month' : 'day';
+	}
+
+	/**
+	 * Daily rows folded into week, month or year buckets.
+	 *
+	 * A bucket's `date` is the day it starts on, so the chart's date axis and
+	 * tooltips keep working; `label` and `label_long` carry the text. Visitors
+	 * are the sum of each day's visitors, the same as the headline: someone
+	 * who came on two days counts twice.
+	 *
+	 * @param array<int,array{date:string,pageviews:int,visitors:int}> $daily       One row per day, ascending.
+	 * @param int                                                     $start_of_week 0 (Sunday) to 6, as WordPress stores it.
+	 * @return array<int,array{date:string,pageviews:int,visitors:int,label:string,label_long:string}>
+	 */
+	public static function group_series( array $daily, string $group, int $start_of_week = 1 ): array {
+		$utc     = new \DateTimeZone( 'UTC' );
+		$buckets = [];
+
+		foreach ( $daily as $row ) {
+			$day = \DateTimeImmutable::createFromFormat( '!Y-m-d', (string) $row['date'], $utc );
+			if ( ! $day instanceof \DateTimeImmutable ) {
+				continue;
+			}
+			if ( 'week' === $group ) {
+				$back  = ( (int) $day->format( 'w' ) - $start_of_week + 7 ) % 7;
+				$first = $day->modify( '-' . $back . ' days' );
+			} elseif ( 'month' === $group ) {
+				$first = $day->modify( 'first day of this month' );
+			} else {
+				$first = $day->setDate( (int) $day->format( 'Y' ), 1, 1 );
+			}
+			$key = $first->format( 'Y-m-d' );
+			if ( ! isset( $buckets[ $key ] ) ) {
+				$ts = $first->getTimestamp();
+				if ( 'week' === $group ) {
+					$label = wp_date( 'M j', $ts, $utc );
+					/* translators: %s: the first day of a week, such as "Oct 20, 2026" */
+					$long = sprintf( __( 'Week of %s', 'vireo-analytics' ), wp_date( 'M j, Y', $ts, $utc ) );
+				} elseif ( 'month' === $group ) {
+					$label = wp_date( 'M Y', $ts, $utc );
+					$long  = wp_date( 'F Y', $ts, $utc );
+				} else {
+					$label = $long = wp_date( 'Y', $ts, $utc );
+				}
+				$buckets[ $key ] = [
+					'date'       => $key,
+					'pageviews'  => 0,
+					'visitors'   => 0,
+					'label'      => $label,
+					'label_long' => $long,
+				];
+			}
+			$buckets[ $key ]['pageviews'] += (int) $row['pageviews'];
+			$buckets[ $key ]['visitors']  += (int) $row['visitors'];
+		}
+
+		return array_values( $buckets );
+	}
+
+	/**
+	 * The daily rows of a range, grouped. Built from the same query as the
+	 * day chart but not capped at a year of rows: an all-time range is the
+	 * reason the grouped modes exist.
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	public function get_grouped_chart_data( string $start, string $end, string $group, ?Filters $filters = null ): array {
+		$sow       = (int) get_option( 'start_of_week', 1 );
+		$cache_key = self::cache_key( 'group_chart', $start, $end, $group, $sow, $filters ? $filters->cache_fragment() : 'none' );
+		$cached    = get_transient( $cache_key );
+		if ( false !== $cached && is_array( $cached ) ) {
+			return $cached;
+		}
+
+		$query = $filters ? $filters->totals_query() : null;
+		if ( null === $query ) {
+			if ( $filters instanceof Filters && $filters->is_active() ) {
+				return [];
+			}
+			$query = ( new Filters() )->totals_query();
+		}
+		$by_date = $this->daily_for( $query, $start, $end );
+
+		if ( $filters instanceof Filters && $filters->subtracts_referred() ) {
+			$referred = $this->daily_for( $filters->referred_query(), $start, $end );
+			foreach ( $by_date as $date => $row ) {
+				$by_date[ $date ]['pageviews'] = max( 0, $row['pageviews'] - (int) ( $referred[ $date ]['pageviews'] ?? 0 ) );
+				$by_date[ $date ]['visitors']  = max( 0, $row['visitors'] - (int) ( $referred[ $date ]['visitors'] ?? 0 ) );
+			}
+		}
+
+		$today = vireo_bucket_date();
+		if ( $end >= $today && $start <= $today && ! ( $filters instanceof Filters && $filters->is_active() ) ) {
+			$pending = Pending::today();
+			if ( (int) $pending['pageviews'] > 0 ) {
+				$row                = $by_date[ $today ] ?? [ 'date' => $today, 'pageviews' => 0, 'visitors' => 0 ];
+				$row['pageviews']  += (int) $pending['pageviews'];
+				$row['visitors']   += (int) $pending['visitors'];
+				$by_date[ $today ]  = $row;
+			}
+		}
+
+		// Every day of the range, so a quiet week is a zero bar and not a gap.
+		$daily = [];
+		try {
+			$cursor = new \DateTimeImmutable( $start );
+			$stop   = new \DateTimeImmutable( $end );
+		} catch ( \Exception $e ) {
+			return [];
+		}
+		while ( $cursor <= $stop ) {
+			$key     = $cursor->format( 'Y-m-d' );
+			$daily[] = $by_date[ $key ] ?? [ 'date' => $key, 'pageviews' => 0, 'visitors' => 0 ];
+			$cursor  = $cursor->modify( '+1 day' );
+			if ( count( $daily ) > self::MAX_SERIES_DAYS ) {
+				break;
+			}
+		}
+
+		$series = self::group_series( $daily, $group, $sow );
+		set_transient( $cache_key, $series, self::CACHE_TTL );
+		return $series;
+	}
+
 	/**
 	 * @return array<int, array{date:string,pageviews:int,visitors:int}>
 	 */
-	public function get_chart_data_prior( string $start, string $end ): array {
+	public function get_chart_data_prior( string $start, string $end, ?Filters $filters = null ): array {
 		[ $ps, $pe ] = self::compare_range( $start, $end );
-		return $this->get_chart_data( $ps, $pe );
+		return $this->get_chart_data( $ps, $pe, $filters );
+	}
+
+	/**
+	 * Pageviews and visitors per day for a Filters::totals_query() shape.
+	 *
+	 * @param array{from:string,tables:string[],where:string,args:array<int,string|int>} $query
+	 * @return array<string, array{date:string,pageviews:int,visitors:int}> Keyed by date.
+	 */
+	private function daily_for( array $query, string $start, string $end ): array {
+		global $wpdb;
+
+		$sql  = 'SELECT s.date, COALESCE(SUM(s.pageviews),0) AS pageviews, COALESCE(SUM(s.visitors),0) AS visitors
+		         FROM ' . $query['from'] . '
+		         WHERE s.date BETWEEN %s AND %s' . $query['where'] . '
+		         GROUP BY s.date ORDER BY s.date ASC';
+		$args = array_merge( $query['tables'], [ $start, $end ], $query['args'] );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- caller caches; the fragments are literals from Filters with every value bound in $args
+		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A );
+
+		$by_date = [];
+		foreach ( (array) $rows as $r ) {
+			$by_date[ $r['date'] ] = [
+				'date'      => (string) $r['date'],
+				'pageviews' => (int) $r['pageviews'],
+				'visitors'  => (int) $r['visitors'],
+			];
+		}
+		return $by_date;
+	}
+
+	/**
+	 * Pageviews and visitors summed over a range for a Filters::totals_query()
+	 * shape.
+	 *
+	 * @param array{from:string,tables:string[],where:string,args:array<int,string|int>} $query
+	 * @return array{pageviews:int, visitors:int}
+	 */
+	private function sum_for( array $query, string $start, string $end ): array {
+		global $wpdb;
+
+		$sql  = 'SELECT COALESCE(SUM(s.pageviews),0) AS pageviews, COALESCE(SUM(s.visitors),0) AS visitors
+		         FROM ' . $query['from'] . '
+		         WHERE s.date BETWEEN %s AND %s' . $query['where'];
+		$args = array_merge( $query['tables'], [ $start, $end ], $query['args'] );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- caller caches; the fragments are literals from Filters with every value bound in $args
+		$row = $wpdb->get_row( $wpdb->prepare( $sql, $args ), ARRAY_A );
+
+		return [
+			'pageviews' => (int) ( $row['pageviews'] ?? 0 ),
+			'visitors'  => (int) ( $row['visitors'] ?? 0 ),
+		];
 	}
 
 	/**
 	 * Sum pageviews + visitors for a range, respecting the active filter.
-	 * When no filter is active, reads va_site_stats (fastest). Otherwise sums
-	 * the dimension-scoped table carrying the active filter.
+	 * With no filter this reads va_site_stats; otherwise the one table that
+	 * carries every active dimension, from Filters::totals_query(). A
+	 * combination no table carries is the caller's to refuse, via
+	 * Filters::supports( 'totals' ); here it reads as zero.
 	 *
-	 * Precedence when multiple filters are set: device > country > source. Only
-	 * one dimension gets applied to the hero totals; the other cards still
-	 * reflect their own filter-applicable dimensions via separate query paths.
+	 * Direct is everything no referrer claims: the site (or the page) minus
+	 * its referred part. Pageviews subtract exactly; visitors are approximate,
+	 * since daily uniques don't subtract cleanly across tables.
 	 *
 	 * @return array{pageviews:int, visitors:int}
 	 */
 	private function filtered_site_totals( string $start, string $end, ?Filters $filters ): array {
-		global $wpdb;
-
-		if ( null === $filters || ! $filters->is_active() ) {
-			$table = Sites::table( 'site_stats' );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- caller transient-caches
-			$row = $wpdb->get_row(
-				$wpdb->prepare(
-					'SELECT COALESCE(SUM(pageviews),0) AS pageviews, COALESCE(SUM(visitors),0) AS visitors
-					 FROM %i WHERE date BETWEEN %s AND %s',
-					$table,
-					$start,
-					$end
-				),
-				ARRAY_A
-			);
-			return [
-				'pageviews' => (int) ( $row['pageviews'] ?? 0 ),
-				'visitors'  => (int) ( $row['visitors'] ?? 0 ),
-			];
+		$filters = $filters ?? new Filters();
+		$query   = $filters->totals_query();
+		if ( null === $query ) {
+			return [ 'pageviews' => 0, 'visitors' => 0 ];
 		}
 
-		if ( '' !== $filters->device ) {
-			$table = Sites::table( 'device_stats' );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- caller transient-caches
-			$row = $wpdb->get_row(
-				$wpdb->prepare(
-					'SELECT COALESCE(SUM(pageviews),0) AS pageviews, COALESCE(SUM(visitors),0) AS visitors
-					 FROM %i WHERE date BETWEEN %s AND %s AND device_type = %s',
-					$table,
-					$start,
-					$end,
-					$filters->device
-				),
-				ARRAY_A
-			);
-			return [
-				'pageviews' => (int) ( $row['pageviews'] ?? 0 ),
-				'visitors'  => (int) ( $row['visitors'] ?? 0 ),
-			];
+		$all = $this->sum_for( $query, $start, $end );
+		if ( ! $filters->subtracts_referred() ) {
+			return $all;
 		}
 
-		if ( '' !== $filters->country ) {
-			$table = Sites::table( 'geo_stats' );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- caller transient-caches
-			$row = $wpdb->get_row(
-				$wpdb->prepare(
-					'SELECT COALESCE(SUM(pageviews),0) AS pageviews, COALESCE(SUM(visitors),0) AS visitors
-					 FROM %i WHERE date BETWEEN %s AND %s AND country_code = %s',
-					$table,
-					$start,
-					$end,
-					$filters->country
-				),
-				ARRAY_A
-			);
-			return [
-				'pageviews' => (int) ( $row['pageviews'] ?? 0 ),
-				'visitors'  => (int) ( $row['visitors'] ?? 0 ),
-			];
-		}
-
-		if ( '' !== $filters->source ) {
-			if ( 'direct' === $filters->source ) {
-				// Direct = site total - referrer total. Approximate but
-				// reasonable for the hero-stat preview.
-				$site_tbl = Sites::table( 'site_stats' );
-				$ref_tbl  = Sites::table( 'referrer_stats' );
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- caller transient-caches
-				$site = $wpdb->get_row(
-					$wpdb->prepare(
-						'SELECT COALESCE(SUM(pageviews),0) AS pageviews, COALESCE(SUM(visitors),0) AS visitors
-						 FROM %i WHERE date BETWEEN %s AND %s',
-						$site_tbl,
-						$start,
-						$end
-					),
-					ARRAY_A
-				);
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- caller transient-caches
-				$ref = $wpdb->get_row(
-					$wpdb->prepare(
-						'SELECT COALESCE(SUM(pageviews),0) AS pageviews, COALESCE(SUM(visitors),0) AS visitors
-						 FROM %i WHERE date BETWEEN %s AND %s',
-						$ref_tbl,
-						$start,
-						$end
-					),
-					ARRAY_A
-				);
-				$pv = max( 0, (int) ( $site['pageviews'] ?? 0 ) - (int) ( $ref['pageviews'] ?? 0 ) );
-				$vi = max( 0, (int) ( $site['visitors'] ?? 0 )  - (int) ( $ref['visitors'] ?? 0 ) );
-				return [ 'pageviews' => $pv, 'visitors' => $vi ];
-			}
-
-			$stats = Sites::table( 'referrer_stats' );
-			$urls  = Sites::table( 'referrer_urls' );
-			[ $where, $where_args ] = $filters->source_where( 'u.url' );
-
-			$sql  = 'SELECT COALESCE(SUM(s.pageviews),0) AS pageviews, COALESCE(SUM(s.visitors),0) AS visitors
-			         FROM %i s JOIN %i u ON u.id = s.url_id
-			         WHERE s.date BETWEEN %s AND %s' . $where;
-			$args = array_merge( [ $stats, $urls, $start, $end ], $where_args );
-
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- safe; WHERE fragment from literal Filters::source_where()
-			$row = $wpdb->get_row( $wpdb->prepare( $sql, $args ), ARRAY_A );
-			return [
-				'pageviews' => (int) ( $row['pageviews'] ?? 0 ),
-				'visitors'  => (int) ( $row['visitors'] ?? 0 ),
-			];
-		}
-
-		return [ 'pageviews' => 0, 'visitors' => 0 ];
+		$ref = $this->sum_for( $filters->referred_query(), $start, $end );
+		return [
+			'pageviews' => max( 0, $all['pageviews'] - $ref['pageviews'] ),
+			'visitors'  => max( 0, $all['visitors'] - $ref['visitors'] ),
+		];
 	}
 
 	/**
@@ -1005,34 +1612,30 @@ final class Dashboard {
 	 *
 	 * @return array<int, array{date:string,pageviews:int,visitors:int,hour:int}>
 	 */
-	public function get_hour_chart_data( string $start, string $end ): array {
-		$cache_key = self::cache_key( 'hour_chart', $start, $end );
+	public function get_hour_chart_data( string $start, string $end, ?Filters $filters = null ): array {
+		$by_source = $filters instanceof Filters && $filters->reads_source_split();
+		$cache_key = self::cache_key( 'hour_chart', $start, $end, $by_source ? $filters->source : '' );
 		$cached    = get_transient( $cache_key );
 		if ( false !== $cached && is_array( $cached ) ) {
 			return $cached;
 		}
 
 		global $wpdb;
-		$table = Sites::table( 'hour_stats' );
+		$table = Sites::table( $by_source ? 'source_hour_stats' : 'hour_stats' );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe, uncacheable
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
 			return [];
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT date, hour, pageviews, visitors
-				 FROM %i
-				 WHERE date BETWEEN %s AND %s
-				 ORDER BY date ASC, hour ASC',
-				$table,
-				$start,
-				$end
-			),
-			ARRAY_A
-		);
+		$sql  = 'SELECT date, hour, pageviews, visitors
+		 FROM %i
+		 WHERE date BETWEEN %s AND %s' . ( $by_source ? ' AND source = %s' : '' ) . '
+		 ORDER BY date ASC, hour ASC';
+		$args = array_merge( [ $table, $start, $end ], $by_source ? [ $filters->source ] : [] );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- transient-cached above; $sql is built from literals only, every value bound in $args
+		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A );
 
 		$by_key = [];
 		foreach ( (array) $rows as $r ) {
@@ -1076,72 +1679,97 @@ final class Dashboard {
 	 *
 	 * @return array<int, array{post_id:int,path:string,title:string,url:string,pageviews:int,visitors:int,delta:int|null}>
 	 */
-	public function get_top_pages( string $start, string $end, int $limit = 10, bool $with_compare = false ): array {
-		$cache_key = self::cache_key( 'pages', $start, $end, $with_compare, $limit );
-		$cached    = get_transient( $cache_key );
+	public function get_top_pages( string $start, string $end, int $limit = 10, bool $with_compare = false, ?Filters $filters = null ): array {
+		$filter_frag = $filters ? $filters->cache_fragment() : 'none';
+		$cache_key   = self::cache_key( 'pages', $start, $end, $with_compare, $limit, $filter_frag );
+		$cached      = get_transient( $cache_key );
 		if ( false !== $cached && is_array( $cached ) ) {
 			return $cached;
 		}
+
+		if ( $filters instanceof Filters && ! $filters->supports( 'pages' ) ) {
+			return [];
+		}
+
+		// Under a source or referrer filter the list comes from the post ×
+		// referrer table, keyed by post rather than path; see pages_by_post().
+		$by_post = $filters instanceof Filters && ( '' !== $filters->source || $filters->has_ref() );
 
 		global $wpdb;
 		$stats = Sites::table( 'post_stats' );
 		$paths = Sites::table( 'paths' );
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				// Grouped by path alone. A path can be recorded both with its post ID
-				// and without one (the front page, for instance, is often seen as
-				// a bare "/"), and grouping by both listed one page twice.
-				'SELECT MAX(s.post_id) AS post_id, p.path,
-				        SUM(s.pageviews) AS pageviews,
-				        SUM(s.visitors)  AS visitors
-				 FROM %i s
-				 JOIN %i p ON p.id = s.path_id
-				 WHERE s.date BETWEEN %s AND %s
-				 GROUP BY p.path
-				 ORDER BY pageviews DESC
-				 LIMIT %d',
-				$stats,
-				$paths,
-				$start,
-				$end,
-				$limit
-			),
-			ARRAY_A
-		);
+		$page_where = '';
+		$page_args  = [];
+		if ( ! $by_post && $filters instanceof Filters && $filters->has_page() ) {
+			$page_where = ' AND p.path = %s';
+			$page_args  = [ $filters->path ];
+		}
+		// A registered dimension narrows the list to the posts it matches.
+		$extra = ( $filters instanceof Filters ? $filters : new Filters() )->extra_sql( 's.post_id', 's.path_id' );
+
+		// Only pages with more pageviews than this in the range are listed.
+		$min_views = $filters instanceof Filters ? $filters->min_views : 0;
+		$having    = $min_views > 0 ? ' HAVING SUM(s.pageviews) > %d' : '';
+		$min_args  = $min_views > 0 ? [ $min_views ] : [];
+
+		if ( $by_post ) {
+			$rows = $this->pages_by_post( $filters, $start, $end, $limit );
+		} else {
+			// Grouped by path alone. A path can be recorded both with its post ID
+			// and without one (the front page, for instance, is often seen as
+			// a bare "/"), and grouping by both listed one page twice.
+			$sql  = 'SELECT MAX(s.post_id) AS post_id, p.path,
+			        SUM(s.pageviews) AS pageviews,
+			        SUM(s.visitors)  AS visitors
+			 FROM %i s
+			 JOIN %i p ON p.id = s.path_id' . $extra['join'] . '
+			 WHERE s.date BETWEEN %s AND %s' . $page_where . $extra['where'] . '
+			 GROUP BY p.path' . $having . '
+			 ORDER BY pageviews DESC
+			 LIMIT %d';
+			$args = array_merge( [ $stats, $paths ], $extra['tables'], [ $start, $end ], $page_args, $extra['args'], $min_args, [ $limit ] );
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- transient-cached above; $page_where and the Filters::extra_sql() fragments are literals, every value bound in $args
+			$rows = $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A );
+		}
 
 		$prior_by_key = [];
 		if ( $with_compare ) {
 			[ $ps, $pe ] = self::compare_range( $start, $end );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
-			$prior_rows  = $wpdb->get_results(
-				$wpdb->prepare(
-					'SELECT p.path, SUM(s.pageviews) AS pageviews
-					 FROM %i s
-					 JOIN %i p ON p.id = s.path_id
-					 WHERE s.date BETWEEN %s AND %s
-					 GROUP BY p.path',
-					$stats,
-					$paths,
-					$ps,
-					$pe
-				),
-				ARRAY_A
-			);
-			foreach ( (array) $prior_rows as $pr ) {
-				$prior_by_key[ (string) $pr['path'] ] = (int) $pr['pageviews'];
+			if ( $by_post ) {
+				foreach ( $this->pages_by_post( $filters, $ps, $pe, null, false ) as $pr ) {
+					$prior_by_key[ 'p' . (int) $pr['post_id'] ] = (int) $pr['pageviews'];
+				}
+			} else {
+				$prior_sql  = 'SELECT p.path, SUM(s.pageviews) AS pageviews
+				 FROM %i s
+				 JOIN %i p ON p.id = s.path_id' . $extra['join'] . '
+				 WHERE s.date BETWEEN %s AND %s' . $page_where . $extra['where'] . '
+				 GROUP BY p.path';
+				$prior_args = array_merge( [ $stats, $paths ], $extra['tables'], [ $ps, $pe ], $page_args, $extra['args'] );
+
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- transient-cached above; $page_where and the Filters::extra_sql() fragments are literals, every value bound in $prior_args
+				$prior_rows = $wpdb->get_results( $wpdb->prepare( $prior_sql, $prior_args ), ARRAY_A );
+				foreach ( (array) $prior_rows as $pr ) {
+					$prior_by_key[ (string) $pr['path'] ] = (int) $pr['pageviews'];
+				}
 			}
 		}
 
 		$out = [];
 		foreach ( (array) $rows as $r ) {
 			$post_id = (int) $r['post_id'];
-			$path    = (string) $r['path'];
+			$path    = (string) ( $r['path'] ?? '' );
 			$title   = '';
 			$url     = '';
 			if ( $post_id > 0 ) {
 				[ 'title' => $title, 'url' => $url ] = self::public_post( $post_id );
+			}
+			// Rows keyed by post carry no stored path; the permalink's stands in,
+			// so the row can still be clicked into a page filter.
+			if ( $by_post && '' === $path && '' !== $url ) {
+				$path = (string) wp_parse_url( $url, PHP_URL_PATH );
 			}
 			if ( '' === $title ) {
 				$title = $path !== '' ? $path : __( '(no path)', 'vireo-analytics' );
@@ -1150,8 +1778,9 @@ final class Dashboard {
 			$delta = null;
 			$prior = null;
 			if ( $with_compare ) {
-				$prior = (int) round( ( $prior_by_key[ $path ] ?? 0 ) * self::compare_weight( $start, $end ) );
-				$delta = $cur - $prior;
+				$prior_key = $by_post ? 'p' . $post_id : $path;
+				$prior     = (int) round( ( $prior_by_key[ $prior_key ] ?? 0 ) * self::compare_weight( $start, $end ) );
+				$delta     = $cur - $prior;
 			}
 			$out[] = [
 				'post_id'   => $post_id,
@@ -1162,10 +1791,95 @@ final class Dashboard {
 				'visitors'  => (int) $r['visitors'],
 				'delta'     => $delta,
 				'prior'     => $prior,
+				'avg_time'  => null,
 			];
 		}
 
+		// Time is keyed by path, which is also what the rows are grouped on.
+		// Time on page is not split by source, so a list filtered that way
+		// leaves it out rather than showing the page's figure for all sources.
+		if ( ! $by_post ) {
+			$times = Engagement_Basics::time_by_path( array_column( $out, 'path' ), $start, $end );
+			foreach ( $out as $i => $row ) {
+				if ( isset( $times[ $row['path'] ] ) ) {
+					$out[ $i ]['avg_time'] = $times[ $row['path'] ]['avg_seconds'];
+				}
+			}
+		}
+
 		set_transient( $cache_key, $out, self::CACHE_TTL );
+		return $out;
+	}
+
+	/**
+	 * Pages under a source or referrer filter, one row per post, from the
+	 * post × referrer table. Direct is the post's total minus its referred
+	 * part, post by post. Only pages recorded with a post ID exist there, so
+	 * archives and other bare paths are not listed.
+	 *
+	 * @return array<int, array{post_id:int,pageviews:int,visitors:int}>
+	 */
+	private function pages_by_post( Filters $filters, string $start, string $end, ?int $limit, bool $threshold = true ): array {
+		global $wpdb;
+
+		// Pages with more pageviews than this are listed; the prior period of a
+		// comparison is read whole, so a page's change is against what it had.
+		$min_views = $threshold ? $filters->min_views : 0;
+		$having    = $min_views > 0 ? ' HAVING SUM(s.pageviews) > %d' : '';
+		$min_args  = $min_views > 0 ? [ $min_views ] : [];
+
+		$limit_sql  = null === $limit ? '' : ' LIMIT %d';
+		$limit_args = null === $limit ? [] : [ $limit ];
+
+		if ( ! $filters->is_direct() ) {
+			$q    = $filters->referrer_query( true );
+			$sql  = 'SELECT s.post_id, SUM(s.pageviews) AS pageviews, SUM(s.visitors) AS visitors
+			         FROM ' . $q['from'] . '
+			         WHERE s.date BETWEEN %s AND %s' . $q['where'] . '
+			         GROUP BY s.post_id' . $having . ' ORDER BY pageviews DESC' . $limit_sql;
+			$args = array_merge( $q['tables'], [ $start, $end ], $q['args'], $min_args, $limit_args );
+		} elseif ( $filters->has_ref() ) {
+			return [];
+		} else {
+			$page_where = $filters->has_page() ? ' AND s.post_id = %d' : '';
+			$page_args  = $filters->has_page() ? [ $filters->page_post_id() ] : [];
+			$extra      = $filters->extra_sql( 's.post_id' );
+			$r          = $filters->referred_query( true );
+			$sql        = 'SELECT a.post_id,
+			                      a.pageviews - COALESCE(r.pageviews, 0) AS pageviews,
+			                      a.visitors  - COALESCE(r.visitors, 0)  AS visitors
+			               FROM ( SELECT s.post_id, SUM(s.pageviews) AS pageviews, SUM(s.visitors) AS visitors
+			                      FROM %i s' . $extra['join'] . ' WHERE s.date BETWEEN %s AND %s AND s.post_id > 0' . $page_where . $extra['where'] . '
+			                      GROUP BY s.post_id ) a
+			               LEFT JOIN ( SELECT s.post_id, SUM(s.pageviews) AS pageviews, SUM(s.visitors) AS visitors
+			                      FROM ' . $r['from'] . ' WHERE s.date BETWEEN %s AND %s' . $r['where'] . '
+			                      GROUP BY s.post_id ) r ON r.post_id = a.post_id
+			               WHERE a.pageviews - COALESCE(r.pageviews, 0) > ' . max( 0, $min_views ) . '
+			               ORDER BY pageviews DESC' . $limit_sql;
+			$args       = array_merge(
+				[ Sites::table( 'post_stats' ) ],
+				$extra['tables'],
+				[ $start, $end ],
+				$page_args,
+				$extra['args'],
+				$r['tables'],
+				[ $start, $end ],
+				$r['args'],
+				$limit_args
+			);
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- caller caches; the fragments are literals from Filters with every value bound in $args
+		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A );
+
+		$out = [];
+		foreach ( (array) $rows as $r ) {
+			$out[] = [
+				'post_id'   => (int) $r['post_id'],
+				'pageviews' => max( 0, (int) $r['pageviews'] ),
+				'visitors'  => max( 0, (int) $r['visitors'] ),
+			];
+		}
 		return $out;
 	}
 
@@ -1177,7 +1891,7 @@ final class Dashboard {
 	 * (which may merge variants) doesn't starve the final list. The raw
 	 * referrer_urls data is left untouched — clustering is a query-time view.
 	 *
-	 * @return array<int, array{host:string,pageviews:int,visitors:int,delta:int|null}>
+	 * @return array<int, array{host:string,pageviews:int,visitors:int,days:int,delta:int|null}>
 	 */
 	public function get_top_referrers( string $start, string $end, int $limit = 10, bool $with_compare = false, $filters = null ): array {
 		// `$filters` is either a Filters value object (current) or the older
@@ -1196,55 +1910,51 @@ final class Dashboard {
 			return $cached;
 		}
 
+		if ( $filters instanceof Filters && ! $filters->supports( 'referrers' ) ) {
+			return [];
+		}
+
 		global $wpdb;
-		$stats = Sites::table( 'referrer_stats' );
-		$urls  = Sites::table( 'referrer_urls' );
 
 		// Pull up to 5x the requested limit so clustering has enough material
 		// to merge variants without dropping long-tail sources.
 		$fetch_limit = max( 50, $limit * 5 );
 
-		// Source-type filter — only applied if we got a LA\Filters instance
-		// with a source set. Direct short-circuits to an empty set (no rows in
-		// referrer tables can represent "direct traffic").
-		$source_where = '';
-		$source_args  = [];
-		if ( $filters instanceof Filters && '' !== $filters->source ) {
-			[ $source_where, $source_args ] = $filters->source_where( 'u.url' );
-		}
+		// The table and WHERE the filters select: referrer_stats, or the post ×
+		// referrer table under a page filter, narrowed to a source bucket or a
+		// host. Direct short-circuits to an empty set (no rows in referrer
+		// tables can represent "direct traffic").
+		$q = ( $filters instanceof Filters ? $filters : new Filters() )->referrer_query();
 
 		$sql = 'SELECT u.url AS host,
 		        SUM(s.pageviews) AS pageviews,
-		        SUM(s.visitors)  AS visitors
-		 FROM %i s
-		 JOIN %i u ON u.id = s.url_id
-		 WHERE s.date BETWEEN %s AND %s' . $source_where . '
+		        SUM(s.visitors)  AS visitors,
+		        COUNT(DISTINCT s.date) AS days
+		 FROM ' . $q['from'] . '
+		 WHERE s.date BETWEEN %s AND %s' . $q['where'] . '
 		 GROUP BY u.url
 		 ORDER BY pageviews DESC
 		 LIMIT %d';
-		$args = array_merge( [ $stats, $urls, $start, $end ], $source_args, [ $fetch_limit ] );
+		$args = array_merge( $q['tables'], [ $start, $end ], $q['args'], [ $fetch_limit ] );
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- safe; source_where is a literal fragment
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- safe; the fragments are literals from Filters with every value bound in $args
 		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A );
+
+		// A host whose visits show no engagement stays listed, tagged, for the
+		// admin to block; see Referrer_Spam::looks_like_junk().
+		$suspects = Referrer_Spam::suspects( array_column( (array) $rows, 'host' ), $start, $end );
 
 		$prior_by_canonical = [];
 		if ( $with_compare ) {
 			[ $ps, $pe ] = self::compare_range( $start, $end );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
-			$prior_rows  = $wpdb->get_results(
-				$wpdb->prepare(
-					'SELECT u.url AS host, SUM(s.pageviews) AS pageviews
-					 FROM %i s
-					 JOIN %i u ON u.id = s.url_id
-					 WHERE s.date BETWEEN %s AND %s
-					 GROUP BY u.url',
-					$stats,
-					$urls,
-					$ps,
-					$pe
-				),
-				ARRAY_A
-			);
+			$prior_sql  = 'SELECT u.url AS host, SUM(s.pageviews) AS pageviews
+			 FROM ' . $q['from'] . '
+			 WHERE s.date BETWEEN %s AND %s' . $q['where'] . '
+			 GROUP BY u.url';
+			$prior_args = array_merge( $q['tables'], [ $ps, $pe ], $q['args'] );
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- transient-cached above; same Filters fragments as the query above, every value bound in $prior_args
+			$prior_rows = $wpdb->get_results( $wpdb->prepare( $prior_sql, $prior_args ), ARRAY_A );
 			foreach ( (array) $prior_rows as $pr ) {
 				$canon = vireo_canonical_host( (string) $pr['host'] );
 				if ( '' === $canon ) {
@@ -1267,10 +1977,14 @@ final class Dashboard {
 					'host'      => $canon,
 					'pageviews' => 0,
 					'visitors'  => 0,
+					'days'      => 0,
 				];
 			}
 			$by_canonical[ $canon ]['pageviews'] += (int) $r['pageviews'];
 			$by_canonical[ $canon ]['visitors']  += (int) $r['visitors'];
+			// The most of any one variant: two variants seen on the same day are
+			// still one day, and a public page must not overstate it.
+			$by_canonical[ $canon ]['days'] = max( $by_canonical[ $canon ]['days'], (int) ( $r['days'] ?? 0 ) );
 		}
 
 		// Sort by pageviews DESC, slice to $limit.
@@ -1290,8 +2004,10 @@ final class Dashboard {
 				'host'      => $canon,
 				'pageviews' => $cur,
 				'visitors'  => (int) $row['visitors'],
+				'days'      => (int) $row['days'],
 				'delta'     => $delta,
 				'prior'     => $prior,
+				'suspect'   => in_array( $canon, $suspects, true ),
 			];
 		}
 
@@ -1322,44 +2038,22 @@ final class Dashboard {
 	 *
 	 * @return array{pageviews:int, visitors:int}
 	 */
-	public function get_direct_totals( string $start, string $end ): array {
-		$cache_key = self::cache_key( 'direct', $start, $end, false, 'none' );
+	public function get_direct_totals( string $start, string $end, ?Filters $filters = null ): array {
+		// Direct under the active filters: the site, or the page, minus what
+		// referrers claim. A referrer-host filter leaves nothing direct, and a
+		// device or country filter cannot be answered at all.
+		$direct         = $filters instanceof Filters ? clone $filters : new Filters();
+		$direct->source = 'direct';
+
+		$cache_key = self::cache_key( 'direct', $start, $end, false, $direct->cache_fragment() );
 		$cached    = get_transient( $cache_key );
 		if ( false !== $cached && is_array( $cached ) ) {
 			return $cached;
 		}
 
-		global $wpdb;
-		$site_tbl = Sites::table( 'site_stats' );
-		$ref_tbl  = Sites::table( 'referrer_stats' );
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above
-		$site = $wpdb->get_row(
-			$wpdb->prepare(
-				'SELECT COALESCE(SUM(pageviews),0) AS pageviews, COALESCE(SUM(visitors),0) AS visitors
-				 FROM %i WHERE date BETWEEN %s AND %s',
-				$site_tbl,
-				$start,
-				$end
-			),
-			ARRAY_A
-		);
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above
-		$ref = $wpdb->get_row(
-			$wpdb->prepare(
-				'SELECT COALESCE(SUM(pageviews),0) AS pageviews, COALESCE(SUM(visitors),0) AS visitors
-				 FROM %i WHERE date BETWEEN %s AND %s',
-				$ref_tbl,
-				$start,
-				$end
-			),
-			ARRAY_A
-		);
-
-		$result = [
-			'pageviews' => max( 0, (int) ( $site['pageviews'] ?? 0 ) - (int) ( $ref['pageviews'] ?? 0 ) ),
-			'visitors'  => max( 0, (int) ( $site['visitors'] ?? 0 ) - (int) ( $ref['visitors'] ?? 0 ) ),
-		];
+		$result = $direct->supports( 'totals' )
+			? $this->filtered_site_totals( $start, $end, $direct )
+			: [ 'pageviews' => 0, 'visitors' => 0 ];
 
 		set_transient( $cache_key, $result, self::CACHE_TTL );
 		return $result;
@@ -1381,14 +2075,23 @@ final class Dashboard {
 			'pageviews' => 0,
 			'visitors'  => 0,
 		];
-		$out   = array_fill_keys( [ 'search', 'ai', 'social', 'referral' ], $empty );
+		$out   = array_fill_keys( [ 'search', 'ai', 'social', 'email', 'referral' ], $empty );
 
 		$source = $filters instanceof Filters ? $filters->source : '';
 		if ( '' !== $source && ! isset( $out[ $source ] ) ) {
 			return $out;
 		}
+		if ( $filters instanceof Filters && ! $filters->supports( 'referrers' ) ) {
+			return $out;
+		}
 
-		$cache_key = self::cache_key( 'ref_buckets', $start, $end );
+		// The rows the page and referrer filters select, with every bucket in
+		// them; the source filter is applied to the grouped result below.
+		$scope         = $filters instanceof Filters ? clone $filters : new Filters();
+		$scope->source = '';
+		$q             = $scope->referrer_query();
+
+		$cache_key = self::cache_key( 'ref_buckets', $start, $end, $scope->cache_fragment() );
 		$rows      = get_transient( $cache_key );
 		if ( ! is_array( $rows ) ) {
 			global $wpdb;
@@ -1398,11 +2101,10 @@ final class Dashboard {
 			$sql  = 'SELECT ' . $case . ' AS bucket,
 			        COALESCE(SUM(s.pageviews),0) AS pageviews,
 			        COALESCE(SUM(s.visitors),0)  AS visitors
-			 FROM %i s
-			 JOIN %i u ON u.id = s.url_id
-			 WHERE s.date BETWEEN %s AND %s
+			 FROM ' . $q['from'] . '
+			 WHERE s.date BETWEEN %s AND %s' . $q['where'] . '
 			 GROUP BY bucket';
-			$args = array_merge( $case_args, [ Sites::table( 'referrer_stats' ), Sites::table( 'referrer_urls' ), $start, $end ] );
+			$args = array_merge( $case_args, $q['tables'], [ $start, $end ], $q['args'] );
 
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- transient-cached; $case is built from Filters::source_where(), whose placeholders are bound in $case_args
 			$rows = (array) $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A );
@@ -1437,6 +2139,7 @@ final class Dashboard {
 			'search'   => [ 'rows' => [], 'pageviews' => 0 ],
 			'ai'       => [ 'rows' => [], 'pageviews' => 0 ],
 			'social'   => [ 'rows' => [], 'pageviews' => 0 ],
+			'email'    => [ 'rows' => [], 'pageviews' => 0 ],
 			'referral' => [ 'rows' => [], 'pageviews' => 0 ],
 		];
 
@@ -1460,7 +2163,7 @@ final class Dashboard {
 		}
 
 		if ( null !== $totals ) {
-			foreach ( [ 'search', 'ai', 'social', 'referral' ] as $type ) {
+			foreach ( [ 'search', 'ai', 'social', 'email', 'referral' ] as $type ) {
 				$groups[ $type ]['pageviews'] = (int) ( $totals[ $type ]['pageviews'] ?? 0 );
 				$groups[ $type ]['visitors']  = (int) ( $totals[ $type ]['visitors'] ?? 0 );
 			}
@@ -1472,51 +2175,66 @@ final class Dashboard {
 	/**
 	 * @return array<int, array{code:string,name:string,pageviews:int,visitors:int,delta:int|null}>
 	 */
-	public function get_countries( string $start, string $end, int $limit = 10, bool $with_compare = false ): array {
-		$cache_key = self::cache_key( 'geo', $start, $end, $with_compare, $limit );
-		$cached    = get_transient( $cache_key );
+	public function get_countries( string $start, string $end, int $limit = 10, bool $with_compare = false, ?Filters $filters = null ): array {
+		$filter_frag = $filters ? $filters->cache_fragment() : 'none';
+		$cache_key   = self::cache_key( 'geo', $start, $end, $with_compare, $limit, $filter_frag );
+		$cached      = get_transient( $cache_key );
 		if ( false !== $cached && is_array( $cached ) ) {
 			return $cached;
 		}
 
-		global $wpdb;
-		$table = Sites::table( 'geo_stats' );
+		if ( $filters instanceof Filters && ! $filters->supports( 'countries' ) ) {
+			return [];
+		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT country_code,
-				        SUM(pageviews) AS pageviews,
-				        SUM(visitors)  AS visitors
-				 FROM %i
-				 WHERE date BETWEEN %s AND %s
-				 GROUP BY country_code
-				 ORDER BY visitors DESC
-				 LIMIT %d',
-				$table,
-				$start,
-				$end,
-				$limit
-			),
-			ARRAY_A
-		);
+		global $wpdb;
+		// Geo stats carry the country, and the source-split copy also carries
+		// the source. The filters that apply are the country itself (the list
+		// is then that one row) or the source, never both: see supports().
+		$where = '';
+		$wargs = [];
+		if ( $filters instanceof Filters && $filters->reads_source_split() ) {
+			$table = Sites::table( 'source_geo_stats' );
+			$where = ' AND source = %s';
+			$wargs = [ $filters->source ];
+		} else {
+			$table = Sites::table( 'geo_stats' );
+			if ( $filters instanceof Filters && '' !== $filters->country ) {
+				$where = ' AND country_code = %s';
+				$wargs = [ $filters->country ];
+			} elseif ( $filters instanceof Filters && '' !== $filters->country_not ) {
+				$where = ' AND country_code <> %s';
+				$wargs = [ $filters->country_not ];
+			}
+		}
+
+		// An empty code is a visit whose country was never resolved, not a
+		// country: imported history carries none, and a lookup can fail. It
+		// is never ranked; Country_Coverage says how much of the range has one.
+		$sql  = 'SELECT country_code,
+		        SUM(pageviews) AS pageviews,
+		        SUM(visitors)  AS visitors
+		 FROM %i
+		 WHERE date BETWEEN %s AND %s AND country_code <> %s AND country_code <> %s' . $where . '
+		 GROUP BY country_code
+		 ORDER BY visitors DESC
+		 LIMIT %d';
+		$args = array_merge( [ $table, $start, $end, '', 'XX' ], $wargs, [ $limit ] );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- transient-cached above; $where is a literal, every value bound in $args
+		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A );
 
 		$prior_by_cc = [];
 		if ( $with_compare ) {
 			[ $ps, $pe ] = self::compare_range( $start, $end );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
-			$prior_rows  = $wpdb->get_results(
-				$wpdb->prepare(
-					'SELECT country_code, SUM(visitors) AS visitors
-					 FROM %i
-					 WHERE date BETWEEN %s AND %s
-					 GROUP BY country_code',
-					$table,
-					$ps,
-					$pe
-				),
-				ARRAY_A
-			);
+			$prior_sql  = 'SELECT country_code, SUM(visitors) AS visitors
+			 FROM %i
+			 WHERE date BETWEEN %s AND %s' . $where . '
+			 GROUP BY country_code';
+			$prior_args = array_merge( [ $table, $ps, $pe ], $wargs );
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- transient-cached above; $where is a literal, every value bound in $prior_args
+			$prior_rows = $wpdb->get_results( $wpdb->prepare( $prior_sql, $prior_args ), ARRAY_A );
 			foreach ( (array) $prior_rows as $pr ) {
 				$prior_by_cc[ strtoupper( (string) $pr['country_code'] ) ] = (int) $pr['visitors'];
 			}
@@ -1567,7 +2285,7 @@ final class Dashboard {
 		// looks like a probe, so fall back to the flat report rather than
 		// showing an empty "broken links" section that is merely uninformed.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe
-		$has_internal = (bool) $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM {$table} LIKE %s", 'internal_ref' ) );
+		$has_internal = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $table, 'internal_ref' ) );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- short-lived admin query
 		$rows = $wpdb->get_results( $wpdb->prepare(
@@ -1629,39 +2347,71 @@ final class Dashboard {
 		];
 	}
 
-	public function get_devices( string $start, string $end, bool $with_compare = false ): array {
-		$cache_key = self::cache_key( 'dev', $start, $end, $with_compare );
-		$cached    = get_transient( $cache_key );
+	/**
+	 * What the source-split cards say about days they have no split for.
+	 * 'partial' sits under a card whose range starts before the first recorded
+	 * day, 'empty' replaces a card with nothing in range. Worded as what is
+	 * shown, never as what is missing.
+	 *
+	 * @return array{partial:string,empty:string}
+	 */
+	public static function source_split_note( string $start ): array {
+		$since = Filters::source_split_since();
+		if ( '' === $since ) {
+			return [
+				'partial' => '',
+				'empty'   => __( 'Countries, browsers and hours by source fill in as new visits arrive.', 'vireo-analytics' ),
+			];
+		}
+		$date = vireo_format_day( $since );
+		/* translators: %s: a date, such as 3 November 2026 */
+		$from = sprintf( __( 'Shown by source from %s.', 'vireo-analytics' ), $date );
+		return [
+			'partial' => strcmp( $start, $since ) < 0 ? $from : '',
+			'empty'   => $from,
+		];
+	}
+
+	public function get_devices( string $start, string $end, bool $with_compare = false, ?Filters $filters = null ): array {
+		$filter_frag = $filters ? $filters->cache_fragment() : 'none';
+		$cache_key   = self::cache_key( 'dev', $start, $end, $with_compare, $filter_frag );
+		$cached      = get_transient( $cache_key );
 		if ( false !== $cached && is_array( $cached ) ) {
 			return $cached;
 		}
 
-		global $wpdb;
-		$table = Sites::table( 'device_stats' );
+		if ( $filters instanceof Filters && ! $filters->supports( 'devices' ) ) {
+			return [ 'browsers' => [], 'os' => [], 'devices' => [] ];
+		}
 
-		$browsers = $this->device_slice( $table, 'browser', $start, $end );
-		$os       = $this->device_slice( $table, 'os', $start, $end );
-		$devices  = $this->device_slice( $table, 'device_type', $start, $end );
+		global $wpdb;
+		// The device table carries browser, OS and device type together, so a
+		// device filter narrows browsers and systems to that device type too.
+		// A source filter reads the source-split copy, narrowed to that source.
+		$device = $filters instanceof Filters ? $filters->device : '';
+		$source = '';
+		$table  = Sites::table( 'device_stats' );
+		if ( $filters instanceof Filters && $filters->reads_source_split() ) {
+			$table  = Sites::table( 'source_device_stats' );
+			$source = $filters->source;
+		}
+
+		$browsers = $this->device_slice( $table, 'browser', $start, $end, $device, $source );
+		$os       = $this->device_slice( $table, 'os', $start, $end, $device, $source );
+		$devices  = $this->device_slice( $table, 'device_type', $start, $end, $device, $source );
 
 		$prior = [ 'browser' => [], 'os' => [], 'device_type' => [] ];
 		if ( $with_compare ) {
 			[ $ps, $pe ] = self::compare_range( $start, $end );
 			foreach ( array_keys( $prior ) as $col ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached above the direct query
-				$rows = $wpdb->get_results(
-					$wpdb->prepare(
-						'SELECT %i AS label, SUM(visitors) AS visitors
-						 FROM %i
-						 WHERE date BETWEEN %s AND %s
-						 GROUP BY %i',
-						$col,
-						$table,
-						$ps,
-						$pe,
-						$col
-					),
-					ARRAY_A
-				);
+				$prior_sql  = 'SELECT %i AS label, SUM(visitors) AS visitors
+				 FROM %i
+				 WHERE date BETWEEN %s AND %s' . ( '' !== $device ? ' AND device_type = %s' : '' ) . ( '' !== $source ? ' AND source = %s' : '' ) . '
+				 GROUP BY %i';
+				$prior_args = array_merge( [ $col, $table, $ps, $pe ], '' !== $device ? [ $device ] : [], '' !== $source ? [ $source ] : [], [ $col ] );
+
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- transient-cached above; the device and source clauses are literals, every value bound in $prior_args
+				$rows = $wpdb->get_results( $wpdb->prepare( $prior_sql, $prior_args ), ARRAY_A );
 				foreach ( (array) $rows as $r ) {
 					$prior[ $col ][ (string) $r['label'] ] = (int) $r['visitors'];
 				}
@@ -1714,6 +2464,8 @@ final class Dashboard {
 		// the card, and worse in a sentence: "desktop lost 16pp of the mix."
 		$device_rows = $decorate( $devices, $prior['device_type'] );
 		foreach ( $device_rows as &$row ) {
+			// The stored value stays as `type`: it is what a device filter takes.
+			$row['type']  = (string) $row['label'];
 			$row['label'] = self::device_label( (string) $row['label'] );
 		}
 		unset( $row );
@@ -1731,27 +2483,20 @@ final class Dashboard {
 	/**
 	 * @return array<int, array{label:string,visitors:int}>
 	 */
-	private function device_slice( string $table, string $column, string $start, string $end ): array {
+	private function device_slice( string $table, string $column, string $start, string $end, string $device = '', string $source = '' ): array {
 		global $wpdb;
 		// $column is hard-coded from a whitelist in the caller — %i placeholder
 		// still gives us identifier-escaping for free.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- caller transient-caches the wider result
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT %i AS label, SUM(visitors) AS visitors
-				 FROM %i
-				 WHERE date BETWEEN %s AND %s
-				 GROUP BY %i
-				 ORDER BY visitors DESC
-				 LIMIT 10',
-				$column,
-				$table,
-				$start,
-				$end,
-				$column
-			),
-			ARRAY_A
-		);
+		$sql  = 'SELECT %i AS label, SUM(visitors) AS visitors
+		 FROM %i
+		 WHERE date BETWEEN %s AND %s' . ( '' !== $device ? ' AND device_type = %s' : '' ) . ( '' !== $source ? ' AND source = %s' : '' ) . '
+		 GROUP BY %i
+		 ORDER BY visitors DESC
+		 LIMIT 10';
+		$args = array_merge( [ $column, $table, $start, $end ], '' !== $device ? [ $device ] : [], '' !== $source ? [ $source ] : [], [ $column ] );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- caller transient-caches the wider result; the device and source clauses are literals, every value bound in $args
+		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A );
 		$out = [];
 		foreach ( (array) $rows as $r ) {
 			$out[] = [
@@ -1766,10 +2511,26 @@ final class Dashboard {
 	// Cache helpers
 	// ---------------------------------------------------------------------
 
+	public static function cache_generation(): int {
+		return (int) get_option( self::CACHE_GEN_OPTION, 0 );
+	}
+
+	public static function bump_cache_generation(): void {
+		update_option( self::CACHE_GEN_OPTION, self::cache_generation() + 1, true );
+	}
+
 	private static function cache_key( string $kind, ...$parts ): string {
 		// The site in context is part of every key, or a connected site's
 		// dashboard would serve this site's cached numbers for half a minute.
 		array_unshift( $parts, 's' . Sites::current() );
+		// So is the language: some cached rows carry translated labels (Home,
+		// country names), and a German admin's cache leaked into English.
+		$parts[] = determine_locale();
+		// And what the range is compared with: the prior figures inside a cached
+		// result belong to one mode, and switching to last year served the
+		// period before for half a minute.
+		$parts[] = self::compare_mode();
+		$parts[] = 'g' . self::cache_generation();
 		return self::CACHE_GROUP . $kind . '_' . md5( implode( '|', array_map( 'strval', $parts ) ) );
 	}
 
@@ -1816,26 +2577,72 @@ final class Dashboard {
 		return '' === $type ? __( 'Unknown', 'vireo-analytics' ) : ucfirst( $type );
 	}
 
-	public static function delta_chip_pp( ?float $pp, ?int $delta = null ): string {
+	/**
+	 * Whether a prior period is a real baseline: false when it reaches back
+	 * before Vireo started recording and only imported history fills it.
+	 */
+	public const MIN_PRIOR_COVER = 0.2;
+
+	/**
+	 * The share of the prior period's days that recorded any pageviews.
+	 */
+	public function prior_coverage( string $start, string $end, ?Filters $filters = null ): float {
+		$days = $this->get_chart_data_prior( $start, $end, $filters );
+		if ( empty( $days ) ) {
+			return 0.0;
+		}
+		$with = 0;
+		foreach ( $days as $day ) {
+			if ( (int) ( $day['pageviews'] ?? 0 ) > 0 ) {
+				++$with;
+			}
+		}
+		return $with / count( $days );
+	}
+
+	public static function compare_has_baseline( string $since, string $start, int $prior, string $end = '', ?array $prior_range = null ): bool {
+		return '' === Drivers::untracked_headline( $since, $start, $prior, $end, $prior_range );
+	}
+
+	private static function new_chip(): string {
+		return '<span class="va-chip va-chip-new" title="' . esc_attr__( 'No prior-period data', 'vireo-analytics' ) . '">' . esc_html__( 'new', 'vireo-analytics' ) . '</span>';
+	}
+
+	public static function delta_chip_pp( ?float $pp, ?int $delta = null, string $direction = 'up_good', ?float $cover = null, ?float $prior_pct = null ): string {
 		if ( null === $pp ) {
 			return '';
 		}
-		// Sub-0.1pp moves are noise on a share bar; don't shout about them.
-		if ( abs( $pp ) < 0.1 ) {
+		if ( null !== $cover && $cover < self::MIN_PRIOR_COVER ) {
+			return self::new_chip();
+		}
+		// A share that moved under a point is not a change worth a chip; the
+		// row's tooltip carries it. "pp" meant nothing to most readers, so the
+		// chip reads as a percentage figure and the title spells out points.
+		if ( abs( $pp ) < 1 ) {
 			return '';
 		}
 
 		$up   = $pp > 0;
-		$cls  = $up ? 'va-chip-up' : 'va-chip-down';
-		$text = ( $up ? '+' : '' ) . number_format_i18n( $pp, 1 ) . ' pp';
+		// A rising bounce rate is the bad direction, as on delta_chip().
+		$cls  = ( 'up_bad' === $direction ? ! $up : $up ) ? 'va-chip-up' : 'va-chip-down';
+		// The arrow carries the sign, as on delta_chip().
+		$text = number_format_i18n( abs( $pp ), 1 ) . '%';
 
-		$title = ( null !== $delta )
+		$title = null !== $prior_pct
 			? sprintf(
+				/* translators: 1: change in percentage points, 2: the share in the prior period */
+				$up ? __( 'Up %1$s points from %2$s%%', 'vireo-analytics' ) : __( 'Down %1$s points from %2$s%%', 'vireo-analytics' ),
+				number_format_i18n( abs( $pp ), 1 ),
+				number_format_i18n( $prior_pct, 1 )
+			)
+			: '';
+		if ( null !== $delta ) {
+			$title .= ( '' !== $title ? ' · ' : '' ) . sprintf(
 				/* translators: %s: signed change in visitors */
 				_n( '%s visitor vs the prior period', '%s visitors vs the prior period', (int) abs( $delta ), 'vireo-analytics' ),
 				( $delta > 0 ? '+' : '' ) . number_format_i18n( $delta )
-			)
-			: '';
+			);
+		}
 
 		return sprintf(
 			'<span class="va-chip %s"%s>%s<span>%s</span></span>',
@@ -1846,12 +2653,18 @@ final class Dashboard {
 		);
 	}
 
-	public static function delta_chip( ?int $delta, ?int $prior = null, string $direction = 'up_good' ): string {
+	public static function delta_chip( ?int $delta, ?int $prior = null, string $direction = 'up_good', ?float $cover = null ): string {
 		if ( null === $delta ) {
 			return '';
 		}
 		if ( 0 === $delta && ( null === $prior || 0 === $prior ) ) {
 			return '';
+		}
+
+		// A prior with data on only a few of its days gives a percentage that
+		// means nothing, so it reads as new.
+		if ( null !== $cover && $cover < self::MIN_PRIOR_COVER && null !== $prior && $prior > 0 && 0 !== $delta ) {
+			return self::new_chip();
 		}
 
 		// Percentage if we have a prior baseline; otherwise show raw signed count.
@@ -1863,12 +2676,14 @@ final class Dashboard {
 			if ( 0 === $pct ) {
 				return '';
 			}
-			$text = ( $pct > 0 ? '+' : '' ) . $pct . '%';
+			// The arrow is the sign. "↑+17%" said it twice, and "↓-17%" read as
+			// a double negative; the signed figure stays in the title.
+			$text = abs( $pct ) > 999 ? '10x+' : abs( $pct ) . '%';
 			$up   = $pct > 0;
 		} elseif ( null !== $prior && 0 === $prior && 0 !== $delta ) {
-			return '<span class="va-chip va-chip-new" title="' . esc_attr__( 'No prior-period data', 'vireo-analytics' ) . '">' . esc_html__( 'new', 'vireo-analytics' ) . '</span>';
+			return self::new_chip();
 		} else {
-			$text = ( $delta > 0 ? '+' : '' ) . number_format_i18n( $delta );
+			$text = number_format_i18n( abs( $delta ) );
 			$up   = $delta > 0;
 		}
 
@@ -1895,12 +2710,21 @@ final class Dashboard {
 		);
 	}
 
+	/**
+	 * The arrow on a change chip.
+	 *
+	 * A text glyph rather than an inline SVG: most chips reach the page through
+	 * wp_kses_post(), which strips <svg>, so the hero, countries, devices, 404
+	 * and referrer chips never showed their arrow and leaned on a "+" instead,
+	 * while cards that echoed the chip raw showed both. The glyph survives
+	 * kses, so every chip now reads arrow then figure.
+	 */
 	public static function arrow_svg( string $dir ): string {
 		if ( 'up' === $dir ) {
-			return '<svg class="va-arrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M5 1.5 8.5 6H6v2.5H4V6H1.5L5 1.5Z" fill="currentColor"/></svg>';
+			return '<span class="va-arrow va-arrow-up" aria-hidden="true">&#8593;</span>';
 		}
 		if ( 'down' === $dir ) {
-			return '<svg class="va-arrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M5 8.5 1.5 4H4V1.5h2V4h2.5L5 8.5Z" fill="currentColor"/></svg>';
+			return '<span class="va-arrow va-arrow-down" aria-hidden="true">&#8595;</span>';
 		}
 		return '';
 	}
@@ -1933,25 +2757,32 @@ final class Dashboard {
 	}
 
 	public static function page_label( string $title, string $path ): string {
+		if ( function_exists( 'vireo_page_label' ) ) {
+			return vireo_page_label( $title, $path );
+		}
+		// The zero-dependency runners load this class on its own.
 		if ( '/' === $path && ( '' === $title || '/' === $title ) ) {
 			return __( 'Home', 'vireo-analytics' );
 		}
-
 		return '' !== $title ? $title : $path;
 	}
 
 	/**
-	 * Abbreviated integer (matches JS abbrev()): 1.2k, 12k, 1.2M.
+	 * Number shown on every screen: exact with separators below a million,
+	 * then 1.2M and 1.2B.
 	 */
 	public static function abbrev( int $n ): string {
+		// One decimal in the site's own notation ("1,2M" in German), dropped
+		// when it's zero.
+		$short = static function ( float $v ): string {
+			$r = round( $v, 1 );
+			return floor( $r ) === $r ? number_format_i18n( $r ) : number_format_i18n( $r, 1 );
+		};
+		if ( $n >= 1_000_000_000 ) {
+			return $short( $n / 1_000_000_000 ) . 'B';
+		}
 		if ( $n >= 1_000_000 ) {
-			return rtrim( rtrim( number_format( $n / 1_000_000, 1 ), '0' ), '.' ) . 'M';
-		}
-		if ( $n >= 10_000 ) {
-			return (int) round( $n / 1000 ) . 'k';
-		}
-		if ( $n >= 1000 ) {
-			return rtrim( rtrim( number_format( $n / 1000, 1 ), '0' ), '.' ) . 'k';
+			return $short( $n / 1_000_000 ) . 'M';
 		}
 		return number_format_i18n( $n );
 	}

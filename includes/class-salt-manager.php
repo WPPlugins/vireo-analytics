@@ -8,8 +8,9 @@
  * survive the hot-path request.
  *
  * Storage:
- *   option `vireo_visitor_salt` => [ 'current' => string, 'previous' => string, 'date' => 'Y-m-d' ]
- *   autoload=false; the tracker reads it on demand through get_salts().
+ *   option `vireo_visitor_salt_<Y-m-d>` => string, one per site-timezone day,
+ *   autoload=false. Tomorrow's is minted a day ahead by the daily cron and by
+ *   admin loads, so the beacon only reads; see get_salts().
  */
 
 namespace VireoAnalytics;
@@ -20,6 +21,13 @@ final class Salt_Manager {
 
 	public const OPTION   = 'vireo_visitor_salt';
 	public const CRON_HOOK = 'vireo_rotate_visitor_salt';
+
+	/**
+	 * The oldest salt's date, autoloaded, so the beacon learns whether one
+	 * has fallen out of the window from the options it loads anyway. Outside
+	 * the salt prefix, so the prune never takes it for a salt.
+	 */
+	public const OLDEST_OPTION = 'vireo_salt_oldest';
 
 	private static ?self $instance = null;
 
@@ -32,29 +40,104 @@ final class Salt_Manager {
 
 	private function __construct() {
 		add_action( self::CRON_HOOK, [ $this, 'rotate' ] );
+		// For sites where WP-Cron never fires (DISABLE_WP_CRON with no system
+		// cron, or no front-end traffic to trigger it), an admin load mints
+		// ahead instead.
+		add_action( 'admin_init', [ $this, 'mint_ahead_on_admin' ] );
 	}
 
 	/**
-	 * Current + previous salts. Rotates lazily if the stored bundle is stale
-	 * or missing (first install, dropped option, etc.).
+	 * Current + previous salts. This is the beacon's path, and it only reads:
+	 * today's salt was minted a day ahead by rotate() or an admin load.
+	 *
+	 * If it was not (cron and admin both idle since before yesterday, a fresh
+	 * install whose activation hook never ran, two servers disagreeing about
+	 * the time), the first request to notice claims today's salt itself: one
+	 * INSERT, then the prune, because on a site where nothing else runs
+	 * nothing else would delete old salts. Every later request that day reads
+	 * the row that one wrote. Deriving the salt in memory from a stored secret
+	 * would avoid the write, but anyone holding that secret could recompute
+	 * every past day's salt, which is what rotating is meant to prevent.
 	 *
 	 * @return array{current:string, previous:string, date:string}
 	 */
 	public function get_salts(): array {
-		$today     = vireo_bucket_date();
-		$yesterday = gmdate( 'Y-m-d', strtotime( $today . ' -1 day' ) );
+		$today = vireo_bucket_date();
+
+		$current = $this->stored( $today );
+		if ( '' === $current ) {
+			$current = $this->claim( $today, $claimed );
+			if ( $claimed ) {
+				$this->prune( $today );
+			}
+		} elseif ( self::stale( $today ) ) {
+			// Tomorrow's salt was minted ahead, so nothing claimed today, and
+			// with cron and admin idle nothing else would drop the salt that
+			// has just left the window. Only then does a beacon write.
+			$this->prune( $today );
+		}
 
 		return [
-			'current'  => $this->salt_for( $today ),
+			'current'  => $current,
 			// Never minted on demand. If yesterday has no salt the site was not
 			// recording then, and inventing one now would not dedupe anything.
-			'previous' => (string) get_option( self::day_option( $yesterday ), '' ),
+			'previous' => $this->stored( self::shift( $today, -1 ) ),
 			'date'     => $today,
 		];
 	}
 
+	/**
+	 * Make sure today's and tomorrow's salts exist, so the first beacon after
+	 * local midnight finds its salt already stored. Minting a whole day ahead
+	 * means the cron firing late, an hour off after a DST change, or not at
+	 * all for one day still leaves the beacon nothing to write.
+	 *
+	 * Returns whether anything was minted.
+	 */
+	public function mint_ahead(): bool {
+		$today    = vireo_bucket_date();
+		$tomorrow = self::shift( $today, 1 );
+
+		// Tomorrow is only ever minted together with today, so one read
+		// answers for both in the common case.
+		if ( '' !== $this->stored( $tomorrow ) ) {
+			return false;
+		}
+
+		$this->claim( $today, $minted_today );
+		$this->claim( $tomorrow, $minted_tomorrow );
+		return $minted_today || $minted_tomorrow;
+	}
+
+	/**
+	 * admin_init callback. Skips admin-ajax, which is also the beacon's
+	 * fallback route and must stay read-only.
+	 */
+	public function mint_ahead_on_admin(): void {
+		if ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) {
+			return;
+		}
+		if ( $this->mint_ahead() ) {
+			$this->prune( vireo_bucket_date() );
+		}
+	}
+
+	/** Whether a stored salt is older than yesterday's. */
+	private static function stale( string $today ): bool {
+		$oldest = (string) get_option( self::OLDEST_OPTION, '' );
+		return '' !== $oldest && $oldest < self::shift( $today, -1 );
+	}
+
 	private static function day_option( string $date ): string {
 		return self::OPTION . '_' . $date;
+	}
+
+	private static function shift( string $date, int $days ): string {
+		return gmdate( 'Y-m-d', strtotime( $date . ' ' . sprintf( '%+d', $days ) . ' day' ) );
+	}
+
+	private function stored( string $date ): string {
+		return (string) get_option( self::day_option( $date ), '' );
 	}
 
 	/**
@@ -72,32 +155,29 @@ final class Salt_Manager {
 	 * reads what that one wrote. add_option() cannot do this: core implements
 	 * it as INSERT ... ON DUPLICATE KEY UPDATE option_value = VALUES(...),
 	 * which overwrites rather than refusing.
+	 *
+	 * @param bool|null $claimed Set to true only when this call wrote the row.
 	 */
-	private function salt_for( string $date ): string {
-		$key = self::day_option( $date );
+	private function claim( string $date, ?bool &$claimed = null ): string {
+		$claimed = false;
+		$key     = self::day_option( $date );
 
-		$existing = (string) get_option( $key, '' );
+		$existing = $this->stored( $date );
 		if ( '' !== $existing ) {
 			return $existing;
 		}
 
-		// Reached at most once a day. If this site is mid-upgrade and still has
-		// the old single-bundle option, adopt its salt for the day it belongs
-		// to rather than minting a second one and recounting everyone already
-		// seen today.
+		// If this site is mid-upgrade and still has the old single-bundle
+		// option, adopt its salt for the day it belongs to rather than minting
+		// a second one and recounting everyone already seen today.
 		$this->migrate_legacy_bundle();
-
-		$existing = (string) get_option( $key, '' );
-		if ( '' !== $existing ) {
-			return $existing;
-		}
 
 		global $wpdb;
 
 		$candidate = bin2hex( random_bytes( 24 ) );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic claim; add_option() upserts and cannot express this
-		$claimed = $wpdb->query(
+		$inserted = $wpdb->query(
 			$wpdb->prepare(
 				"INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
 				$key,
@@ -105,13 +185,15 @@ final class Salt_Manager {
 			)
 		);
 
-		if ( 1 === (int) $claimed ) {
-			$this->prune( $date );
+		if ( 1 === (int) $inserted ) {
+			$claimed = true;
+			self::remember( $key, $candidate );
 			return $candidate;
 		}
 
-		// Someone else claimed it. Their row is committed, so read it rather
-		// than trusting a cache entry written before the insert landed.
+		// Someone else claimed it, or the legacy migration just did. Their row
+		// is committed, so read it rather than trusting a cache entry written
+		// before the insert landed.
 		wp_cache_delete( $key, 'options' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- must bypass the cache, see above
 		$stored = (string) $wpdb->get_var(
@@ -120,49 +202,85 @@ final class Salt_Manager {
 
 		// If the row still cannot be read the database is refusing writes, and
 		// returning the candidate keeps this one request hashing consistently.
-		return '' !== $stored ? $stored : $candidate;
+		if ( '' === $stored ) {
+			return $candidate;
+		}
+		self::remember( $key, $stored );
+		return $stored;
 	}
 
 	/**
-	 * Drop salts older than yesterday.
+	 * Point the options cache at a row written behind get_option()'s back.
+	 *
+	 * A get_option() miss records the name in `notoptions`, and with a
+	 * persistent object cache that entry outlives the request. Without this,
+	 * a salt minted ahead stayed invisible to every later read, and each
+	 * beacon fell through to the claim.
+	 */
+	private static function remember( string $key, string $value ): void {
+		$notoptions = wp_cache_get( 'notoptions', 'options' );
+		if ( is_array( $notoptions ) && isset( $notoptions[ $key ] ) ) {
+			unset( $notoptions[ $key ] );
+			wp_cache_set( 'notoptions', $notoptions, 'options' );
+		}
+		wp_cache_set( $key, $value, 'options' );
+	}
+
+	/**
+	 * Drop salts older than yesterday, and any dated past tomorrow, which a
+	 * clock running fast could have minted.
 	 *
 	 * Keeping them would undo the point of rotating: once a day's salt is gone
 	 * its hashes cannot be recomputed from an IP, even by someone holding the
-	 * database.
+	 * database. Tomorrow's, minted ahead, is kept. The oldest date left is
+	 * noted for the beacon's check.
 	 */
 	private function prune( string $today ): void {
 		global $wpdb;
 
-		$keep = [ self::day_option( $today ), self::day_option( gmdate( 'Y-m-d', strtotime( $today . ' -1 day' ) ) ) ];
+		$oldest = self::shift( $today, -1 );
+		$newest = self::shift( $today, 1 );
+		$prefix = self::OPTION . '_';
+		$kept   = [];
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- both placeholders are bound below
-		$stale = $wpdb->get_col(
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- the option names are dates, filtered below
+		$names = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s AND option_name NOT IN (%s, %s)",
-				$wpdb->esc_like( self::OPTION . '_' ) . '%',
-				$keep[0],
-				$keep[1]
+				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s",
+				$wpdb->esc_like( $prefix ) . '%'
 			)
 		);
 
-		foreach ( (array) $stale as $name ) {
-			delete_option( (string) $name );
+		foreach ( (array) $names as $name ) {
+			$date = substr( (string) $name, strlen( $prefix ) );
+			if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) || $date < $oldest || $date > $newest ) {
+				delete_option( (string) $name );
+			} else {
+				$kept[] = $date;
+			}
+		}
+
+		if ( [] === $kept ) {
+			delete_option( self::OLDEST_OPTION );
+		} elseif ( (string) get_option( self::OLDEST_OPTION, '' ) !== min( $kept ) ) {
+			update_option( self::OLDEST_OPTION, min( $kept ), true );
 		}
 	}
 
 	/**
-	 * Generate a new salt, keep yesterday's as `previous`, write to DB.
-	 * Called by the daily cron at UTC midnight and lazily from get_salts().
+	 * Daily cron, and activation: mint today's and tomorrow's salts and prune
+	 * anything older than yesterday. Scheduled at local midnight, but since
+	 * it works a day ahead the exact time does not matter. random_bytes()
+	 * rather than wp_generate_password(): the fallback claim in get_salts()
+	 * can run on the SHORTINIT endpoint, where pluggable.php is never loaded.
+	 * This is an HMAC key, so 48 hex characters is at least as strong as the
+	 * password it replaces.
 	 *
 	 * @return array{current:string, previous:string, date:string}
 	 */
 	public function rotate(): array {
-		// Kept for the daily cron hook. Minting today's salt ahead of the first
-		// beacon also prunes anything older than yesterday. random_bytes()
-		// rather than wp_generate_password(): the first beacon after the day
-		// flips reaches the SHORTINIT endpoint, where pluggable.php is never
-		// loaded. This is an HMAC key, so 48 hex characters is at least as
-		// strong as the password it replaces.
+		$this->mint_ahead();
+		$this->prune( vireo_bucket_date() );
 		return $this->get_salts();
 	}
 
@@ -181,7 +299,7 @@ final class Salt_Manager {
 
 		global $wpdb;
 
-		foreach ( [ 'current' => (string) $bundle['date'], 'previous' => gmdate( 'Y-m-d', strtotime( (string) $bundle['date'] . ' -1 day' ) ) ] as $slot => $date ) {
+		foreach ( [ 'current' => (string) $bundle['date'], 'previous' => self::shift( (string) $bundle['date'], -1 ) ] as $slot => $date ) {
 			if ( empty( $bundle[ $slot ] ) ) {
 				continue;
 			}
@@ -199,10 +317,13 @@ final class Salt_Manager {
 	}
 
 	/**
-	 * Hash `ip|ua` with the supplied salt. Pure helper shared by the tracker
-	 * endpoint and the aggregator.
+	 * Hash `ip|ua` with the supplied salt. Shared by the tracker endpoint, the
+	 * aggregator and Pro's trackers, which is why the address is shortened
+	 * here when the setting is on: every caller has to produce the same hash
+	 * for the same visitor.
 	 */
 	public static function hash_with_salt( string $ip, string $ua, string $salt ): string {
+		$ip = function_exists( 'vireo_maybe_shorten_ip' ) ? vireo_maybe_shorten_ip( $ip ) : $ip;
 		if ( '' === $salt || '' === $ip ) {
 			return '';
 		}
@@ -225,6 +346,7 @@ final class Salt_Manager {
 	 * 32 hex characters, to fit the existing char(32) column.
 	 */
 	public static function hash_ip( string $ip ): string {
+		$ip = function_exists( 'vireo_maybe_shorten_ip' ) ? vireo_maybe_shorten_ip( $ip ) : $ip;
 		if ( '' === $ip ) {
 			return '';
 		}
@@ -260,10 +382,10 @@ final class Salt_Manager {
 	 */
 	public static function schedule_cron(): void {
 		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
-			// Fire at the next midnight in the site's timezone, because that is
-			// when vireo_bucket_date() rolls over and the salt is considered
-			// stale. Scheduling at UTC midnight instead left a window every day
-			// where the lazy rotation in get_salts() did the work.
+			// Fire at the next midnight in the site's timezone, when
+			// vireo_bucket_date() rolls over. rotate() mints a day ahead, so
+			// this is when yesterday's salt falls out of the window and gets
+			// pruned, not when the beacon first needs a new one.
 			$tz            = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
 			$tomorrow      = new \DateTimeImmutable( 'tomorrow', $tz );
 			$next_midnight = $tomorrow->getTimestamp();

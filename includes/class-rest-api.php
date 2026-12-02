@@ -3,9 +3,10 @@
  * Read-only REST API under /wp-json/vireo-analytics/v1.
  *
  * All routes are read-only. Permission is gated by the same capability
- * (`view_vireo_analytics`) that protects the admin dashboard. Data queries
- * are delegated to the Dashboard + Events classes so query logic lives in
- * one place.
+ * (`view_vireo_analytics`) that protects the admin dashboard. Every /stats
+ * route runs the matching ability's callback (see Abilities), so the query
+ * logic, the post-visibility rule and the flattening of visitor-supplied
+ * strings live in one place.
  *
  * The permission callback is filterable via `vireo_rest_permission_callback`
  * so consumers can expose a subset publicly (e.g. for shareable dashboards).
@@ -60,7 +61,8 @@ final class REST_API {
 			],
 		];
 
-		$permission = [ $this, 'permission_check' ];
+		$permission     = [ $this, 'permission_check' ];
+		$own_permission = [ $this, 'own_posts_permission_check' ];
 
 		register_rest_route( self::NAMESPACE, '/stats/totals', [
 			'methods'             => 'GET',
@@ -79,7 +81,7 @@ final class REST_API {
 		register_rest_route( self::NAMESPACE, '/stats/top-pages', [
 			'methods'             => 'GET',
 			'callback'            => [ $this, 'route_top_pages' ],
-			'permission_callback' => $permission,
+			'permission_callback' => $own_permission,
 			'args'                => array_merge( $date_args, $limit_arg ),
 		] );
 
@@ -127,7 +129,7 @@ final class REST_API {
 		register_rest_route( self::NAMESPACE, '/stats/post/(?P<id>\d+)', [
 			'methods'             => 'GET',
 			'callback'            => [ $this, 'route_post' ],
-			'permission_callback' => $permission,
+			'permission_callback' => $own_permission,
 			'args'                => array_merge( $date_args, [
 				'id' => [
 					'required'          => true,
@@ -135,6 +137,159 @@ final class REST_API {
 					'sanitize_callback' => 'absint',
 				],
 			] ),
+		] );
+
+		// Everything below mirrors an ability one to one and runs the same
+		// callback, so the two surfaces cannot drift apart. The ability layer
+		// already clamps dates and limits; REST validates the args first so a
+		// bad request answers 400 rather than being silently corrected.
+		$optional_limit = function ( int $default ): array {
+			return [
+				'limit' => [
+					'required'          => false,
+					'type'              => 'integer',
+					'default'           => $default,
+					'sanitize_callback' => [ $this, 'sanitize_limit' ],
+				],
+			];
+		};
+
+		register_rest_route( self::NAMESPACE, '/stats/hourly', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'route_hourly' ],
+			'permission_callback' => $permission,
+			'args'                => $date_args,
+		] );
+
+		register_rest_route( self::NAMESPACE, '/stats/changes', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'route_changes' ],
+			'permission_callback' => $permission,
+			'args'                => array_merge( $date_args, $optional_limit( 3 ) ),
+		] );
+
+		register_rest_route( self::NAMESPACE, '/stats/highlights', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'route_highlights' ],
+			'permission_callback' => $permission,
+			'args'                => array_merge( $date_args, $optional_limit( 3 ) ),
+		] );
+
+		// /stats/last-hour, not /stats/realtime: Pro serves its live visitors
+		// at /stats/realtime. This is the count of the last 60 minutes only.
+		register_rest_route( self::NAMESPACE, '/stats/last-hour', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'route_last_hour' ],
+			'permission_callback' => $permission,
+		] );
+
+		// /stats/channels, not /stats/sources: Pro has served revenue by source
+		// at /stats/sources since 1.0, and a second handler on the same path
+		// shadows whichever registered first.
+		register_rest_route( self::NAMESPACE, '/stats/channels', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'route_sources' ],
+			'permission_callback' => $permission,
+			'args'                => $date_args,
+		] );
+
+		register_rest_route( self::NAMESPACE, '/stats/referrer', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'route_referrer' ],
+			'permission_callback' => $permission,
+			'args'                => array_merge( $date_args, $optional_limit( 10 ), [
+				'host' => [
+					'required'          => true,
+					'type'              => 'string',
+					'sanitize_callback' => 'sanitize_text_field',
+				],
+			] ),
+		] );
+
+		register_rest_route( self::NAMESPACE, '/stats/ai-referrals', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'route_ai_referrals' ],
+			'permission_callback' => $permission,
+			'args'                => $date_args,
+		] );
+
+		register_rest_route( self::NAMESPACE, '/stats/search-console', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'route_search_console' ],
+			'permission_callback' => $permission,
+			'args'                => array_merge( $date_args, $optional_limit( 10 ), [
+				'post_id' => [
+					'required'          => false,
+					'type'              => 'integer',
+					'sanitize_callback' => 'absint',
+				],
+				'path'    => [
+					'required'          => false,
+					'type'              => 'string',
+					'sanitize_callback' => 'sanitize_text_field',
+				],
+			] ),
+		] );
+
+		register_rest_route( self::NAMESPACE, '/stats/event/(?P<name>[a-z0-9_\-]+)', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'route_event_detail' ],
+			'permission_callback' => $permission,
+			'args'                => array_merge( $date_args, $optional_limit( 20 ), [
+				'name' => [
+					'required'          => true,
+					'type'              => 'string',
+					'sanitize_callback' => 'sanitize_key',
+				],
+			] ),
+		] );
+
+		register_rest_route( self::NAMESPACE, '/stats/clicks', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'route_clicks' ],
+			'permission_callback' => $permission,
+			'args'                => array_merge( $date_args, $optional_limit( 20 ) ),
+		] );
+
+		register_rest_route( self::NAMESPACE, '/stats/404s', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'route_404s' ],
+			'permission_callback' => $permission,
+			'args'                => array_merge( $date_args, $optional_limit( 20 ) ),
+		] );
+
+		register_rest_route( self::NAMESPACE, '/stats/bots', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'route_bots' ],
+			'permission_callback' => $permission,
+			'args'                => $date_args,
+		] );
+
+		register_rest_route( self::NAMESPACE, '/stats/vitals', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'route_vitals' ],
+			'permission_callback' => $permission,
+			'args'                => $date_args,
+		] );
+
+		register_rest_route( self::NAMESPACE, '/stats/annotations', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'route_annotations' ],
+			'permission_callback' => $permission,
+			'args'                => $date_args,
+		] );
+
+		register_rest_route( self::NAMESPACE, '/stats/year-review', [
+			'methods'             => 'GET',
+			'callback'            => [ $this, 'route_year_review' ],
+			'permission_callback' => $permission,
+			'args'                => [
+				'year' => [
+					'required'          => false,
+					'type'              => 'integer',
+					'sanitize_callback' => 'absint',
+				],
+			],
 		] );
 
 		// Goals — Pro feature. The permission callback is the same Free check
@@ -191,6 +346,19 @@ final class REST_API {
 	}
 
 	/**
+	 * For the routes that can answer about a single author's posts (top pages
+	 * and one post's stats): the normal check, or a viewer limited to their
+	 * own posts. The ability behind each route narrows the answer to that
+	 * author. The filter can still narrow this, as on every other route.
+	 */
+	public function own_posts_permission_check( \WP_REST_Request $request ): bool {
+		if ( ( class_exists( Roles::class ) ? Roles::author_scope() : 0 ) <= 0 ) {
+			return $this->permission_check( $request );
+		}
+		return (bool) apply_filters( 'vireo_rest_permission_callback', true, $request );
+	}
+
+	/**
 	 * Pro-gated permission check. Same baseline as the regular check, plus the
 	 * `vireo_pro_is_active` filter must return true. The filter is only registered
 	 * by the Pro loader, so the Free build will always 403 here.
@@ -203,7 +371,7 @@ final class REST_API {
 	}
 
 	public function validate_date( $value ): bool {
-		return is_string( $value ) && (bool) preg_match( '/^\d{4}-\d{2}-\d{2}$/', $value );
+		return is_string( $value ) && 1 === preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m ) && checkdate( (int) $m[2], (int) $m[3], (int) $m[1] );
 	}
 
 	public function sanitize_date( $value ): string {
@@ -254,147 +422,162 @@ final class REST_API {
 	// Route callbacks
 	// ---------------------------------------------------------------------
 
-	public function route_totals( \WP_REST_Request $request ) {
-		$range = $this->resolve_range( $request );
-		if ( $range instanceof \WP_Error ) return $range;
-		[ $start, $end ] = $range;
+	// Every /stats route answers with its ability's callback through
+	// Abilities::run(), so REST and MCP return the same numbers and the same
+	// flattened strings. The route layer only validates and maps arguments.
 
-		$hero = Dashboard::instance()->get_hero_stats( $start, $end, false );
-		return rest_ensure_response( [
-			'pageviews' => (int) $hero['pageviews'],
-			'visitors'  => (int) $hero['visitors'],
-			'days'      => (int) $hero['days'],
-			'avg_daily' => (int) $hero['avg_daily'],
-		] );
+	public function route_totals( \WP_REST_Request $request ) {
+		return $this->from_ability( 'exec_totals', $request );
+	}
+
+	public function route_last_hour( \WP_REST_Request $request ) {
+		return rest_ensure_response( Realtime::last_hour() );
 	}
 
 	public function route_daily( \WP_REST_Request $request ) {
-		$range = $this->resolve_range( $request );
-		if ( $range instanceof \WP_Error ) return $range;
-		[ $start, $end ] = $range;
-
-		return rest_ensure_response( Dashboard::instance()->get_chart_data( $start, $end ) );
+		return $this->from_ability( 'exec_daily', $request, [], true );
 	}
 
 	public function route_top_pages( \WP_REST_Request $request ) {
-		$range = $this->resolve_range( $request );
-		if ( $range instanceof \WP_Error ) return $range;
-		[ $start, $end ] = $range;
-
-		$limit = (int) $request->get_param( 'limit' );
-		$rows  = Dashboard::instance()->get_top_pages( $start, $end, $limit, false );
-		$out   = [];
-		foreach ( $rows as $r ) {
-			$out[] = [
-				'post_id'   => (int) $r['post_id'],
-				'path'      => (string) $r['path'],
-				'title'     => (string) $r['title'],
-				'pageviews' => (int) $r['pageviews'],
-				'visitors'  => (int) $r['visitors'],
-			];
-		}
-		return rest_ensure_response( $out );
+		return $this->from_ability( 'exec_top_pages', $request, [], true );
 	}
 
 	public function route_top_referrers( \WP_REST_Request $request ) {
-		$range = $this->resolve_range( $request );
-		if ( $range instanceof \WP_Error ) return $range;
-		[ $start, $end ] = $range;
-
-		$limit = (int) $request->get_param( 'limit' );
-		$rows  = Dashboard::instance()->get_top_referrers( $start, $end, $limit, false );
-		$out   = [];
-		foreach ( $rows as $r ) {
-			$out[] = [
-				'url'       => (string) $r['host'],
-				'pageviews' => (int) $r['pageviews'],
-				'visitors'  => (int) $r['visitors'],
-			];
-		}
-		return rest_ensure_response( $out );
+		return $this->from_ability( 'exec_top_referrers', $request, [], true );
 	}
 
 	public function route_countries( \WP_REST_Request $request ) {
-		$range = $this->resolve_range( $request );
-		if ( $range instanceof \WP_Error ) return $range;
-		[ $start, $end ] = $range;
-
-		$limit = (int) $request->get_param( 'limit' );
-		$rows  = Dashboard::instance()->get_countries( $start, $end, $limit, false );
-		$out   = [];
-		foreach ( $rows as $r ) {
-			$out[] = [
-				'code'      => (string) $r['code'],
-				'name'      => (string) $r['name'],
-				'pageviews' => (int) $r['pageviews'],
-				'visitors'  => (int) $r['visitors'],
-			];
-		}
-		return rest_ensure_response( $out );
+		return $this->from_ability( 'exec_countries', $request, [], true );
 	}
 
 	public function route_devices( \WP_REST_Request $request ) {
-		$range = $this->resolve_range( $request );
-		if ( $range instanceof \WP_Error ) return $range;
-		[ $start, $end ] = $range;
-
-		$devices = Dashboard::instance()->get_devices( $start, $end, false );
-
-		$project = static function ( array $rows ): array {
-			$out = [];
-			foreach ( $rows as $r ) {
-				$out[] = [
-					'label'    => (string) $r['label'],
-					'visitors' => (int) $r['visitors'],
-					'pct'      => (float) $r['pct'],
-				];
-			}
-			return $out;
-		};
-
-		return rest_ensure_response( [
-			'browsers'     => $project( $devices['browsers'] ?? [] ),
-			'os'           => $project( $devices['os'] ?? [] ),
-			'device_types' => $project( $devices['devices'] ?? [] ),
-		] );
+		return $this->from_ability( 'exec_devices', $request );
 	}
 
 	public function route_events( \WP_REST_Request $request ) {
-		$range = $this->resolve_range( $request );
-		if ( $range instanceof \WP_Error ) return $range;
-		[ $start, $end ] = $range;
+		$input = [];
+		if ( '' !== (string) $request->get_param( 'name' ) ) {
+			$input['name'] = (string) $request->get_param( 'name' );
+		}
+		return $this->from_ability( 'exec_events', $request, $input, true );
+	}
 
-		$limit = (int) $request->get_param( 'limit' );
-		$name  = (string) $request->get_param( 'name' );
-
-		$rows = '' !== $name
-			? Events::events_by_value( $start, $end, $name, $limit )
-			: Events::top_events( $start, $end, $limit );
-
-		return rest_ensure_response( $rows );
+	public function route_clicks( \WP_REST_Request $request ) {
+		return $this->from_ability( 'exec_clicks', $request, [], true );
 	}
 
 	public function route_post( \WP_REST_Request $request ) {
+		// A draft the caller cannot read is not found here either.
+		return $this->from_ability( 'exec_post', $request, [ 'post_id' => (int) $request->get_param( 'id' ) ] );
+	}
+
+	// ---------------------------------------------------------------------
+	// Routes that run an ability's callback
+	// ---------------------------------------------------------------------
+
+	/**
+	 * Run one of the Abilities callbacks with the validated REST args. An
+	 * ability error carries no HTTP status, so one is added here from its code.
+	 *
+	 * @param array<string, mixed> $input
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	private function from_ability( string $method, \WP_REST_Request $request, array $input = [], bool $bare_rows = false ) {
 		$range = $this->resolve_range( $request );
 		if ( $range instanceof \WP_Error ) return $range;
 		[ $start, $end ] = $range;
 
-		$post_id = (int) $request->get_param( 'id' );
-		if ( $post_id <= 0 || ! get_post( $post_id ) ) {
-			return new \WP_Error( 'vireo_rest_not_found', __( 'Post not found.', 'vireo-analytics' ), [ 'status' => 404 ] );
+		$input += [ 'start' => $start, 'end' => $end ];
+		if ( null !== $request->get_param( 'limit' ) ) {
+			$input['limit'] = (int) $request->get_param( 'limit' );
 		}
 
-		$detail   = Post_Detail::instance();
-		$lifetime = $detail->get_lifetime_stats( $post_id );
-		$daily    = $detail->get_daily_series( $post_id, $start, $end );
-		$period   = $detail->get_period_totals( $post_id, $start, $end );
+		$result = Abilities::instance()->run( $method, $input );
 
-		return rest_ensure_response( [
-			'post_id'  => $post_id,
-			'lifetime' => $lifetime,
-			'period'   => $period,
-			'daily'    => $daily,
-		] );
+		// Routes from before 0.12.0 answered with a bare list. The abilities now
+		// wrap lists as { rows: [...] } for MCP's sake; these routes keep their
+		// shape for whoever already reads them.
+		if ( $bare_rows && is_array( $result ) && isset( $result['rows'] ) && 1 === count( $result ) ) {
+			$result = $result['rows'];
+		}
+
+		return $this->respond( $result );
+	}
+
+	/**
+	 * @param mixed $result
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	private function respond( $result ) {
+		if ( $result instanceof \WP_Error ) {
+			$status = str_ends_with( $result->get_error_code(), '_not_found' ) ? 404 : 400;
+			$result->add_data( [ 'status' => $status ] );
+			return $result;
+		}
+		return rest_ensure_response( $result );
+	}
+
+	public function route_hourly( \WP_REST_Request $request ) {
+		return $this->from_ability( 'exec_hourly', $request );
+	}
+
+	public function route_changes( \WP_REST_Request $request ) {
+		return $this->from_ability( 'exec_changes', $request );
+	}
+
+	public function route_highlights( \WP_REST_Request $request ) {
+		return $this->from_ability( 'exec_highlights', $request );
+	}
+
+	public function route_sources( \WP_REST_Request $request ) {
+		return $this->from_ability( 'exec_traffic_sources', $request );
+	}
+
+	public function route_referrer( \WP_REST_Request $request ) {
+		return $this->from_ability( 'exec_referrer_detail', $request, [ 'host' => (string) $request->get_param( 'host' ) ] );
+	}
+
+	public function route_ai_referrals( \WP_REST_Request $request ) {
+		return $this->from_ability( 'exec_ai_referrals', $request );
+	}
+
+	public function route_search_console( \WP_REST_Request $request ) {
+		$input = [];
+		if ( $request->get_param( 'post_id' ) ) {
+			$input['post_id'] = (int) $request->get_param( 'post_id' );
+		}
+		if ( '' !== (string) $request->get_param( 'path' ) ) {
+			$input['path'] = (string) $request->get_param( 'path' );
+		}
+		return $this->from_ability( 'exec_search_console', $request, $input );
+	}
+
+	public function route_event_detail( \WP_REST_Request $request ) {
+		return $this->from_ability( 'exec_event_detail', $request, [ 'name' => (string) $request->get_param( 'name' ) ] );
+	}
+
+	public function route_404s( \WP_REST_Request $request ) {
+		return $this->from_ability( 'exec_404s', $request );
+	}
+
+	public function route_bots( \WP_REST_Request $request ) {
+		return $this->from_ability( 'exec_bot_stats', $request );
+	}
+
+	public function route_vitals( \WP_REST_Request $request ) {
+		return $this->from_ability( 'exec_vitals', $request );
+	}
+
+	public function route_annotations( \WP_REST_Request $request ) {
+		return $this->from_ability( 'exec_annotations', $request );
+	}
+
+	public function route_year_review( \WP_REST_Request $request ) {
+		$input = [];
+		if ( $request->get_param( 'year' ) ) {
+			$input['year'] = (int) $request->get_param( 'year' );
+		}
+		return $this->respond( Abilities::instance()->run( 'exec_year_review', $input ) );
 	}
 
 	// ---------------------------------------------------------------------

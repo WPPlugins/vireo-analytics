@@ -27,6 +27,9 @@ final class Drivers {
 	 */
 	private const HEADLINE_SHARE = 0.25;
 
+	/** A channel has to carry this share of the total change to lead the lede. */
+	private const CHANNEL_SHARE = 0.5;
+
 	/** A share that moves less than this is noise, not a shift. */
 	private const MIX_MIN_PP = 3.0;
 
@@ -41,6 +44,19 @@ final class Drivers {
 	/** Below this daily average, "no pageviews today" is just a quiet site. */
 	private const TRACKING_MIN_DAILY = 5;
 
+	/**
+	 * The noise floor: a mover has to change by at least this share of the
+	 * period's pageviews to be listed on its own, and never by fewer than
+	 * NOISE_MIN views. Half a percent of a 12k month is 60, so a +7 is folded
+	 * into "smaller sources"; half a percent of a 200-view month is 1, so the
+	 * floor of 5 lets a +7 through and a small site still sees its movement.
+	 */
+	private const NOISE_SHARE = 0.005;
+	private const NOISE_MIN   = 5;
+
+	/** A new post has to have this many views before it is worth a line. */
+	private const NEW_PAGE_MIN_VIEWS = 10;
+
 	private Dashboard $dashboard;
 
 	public function __construct( Dashboard $dashboard ) {
@@ -48,16 +64,77 @@ final class Drivers {
 	}
 
 	/**
+	 * The smallest change worth listing on its own, for a period whose larger
+	 * side had $site_total pageviews. Pure.
+	 */
+	public static function noise_floor( int $site_total ): int {
+		return max( self::NOISE_MIN, (int) round( $site_total * self::NOISE_SHARE ) );
+	}
+
+	/**
+	 * Which rows are worth listing, which fold into one quiet line, and which
+	 * are new pages rather than gainers. Pure, over rows that already carry
+	 * before, after and delta.
+	 *
+	 * @param array<int,array<string,mixed>> $rows  Movers with before, after, delta, and optionally new (bool).
+	 * @param int                            $floor From self::noise_floor().
+	 * @param int                            $limit Rows to list; the rest fold.
+	 * @return array{listed:array<int,array<string,mixed>>,folded:array{count:int,delta:int},new:array<int,array<string,mixed>>}
+	 */
+	public static function shape( array $rows, int $floor, int $limit ): array {
+		$new    = [];
+		$movers = [];
+		foreach ( $rows as $row ) {
+			if ( ! empty( $row['new'] ) ) {
+				if ( (int) ( $row['after'] ?? 0 ) >= self::NEW_PAGE_MIN_VIEWS ) {
+					$new[] = $row;
+				}
+				continue;
+			}
+			if ( 0 !== (int) ( $row['delta'] ?? 0 ) ) {
+				$movers[] = $row;
+			}
+		}
+		usort( $movers, static fn( array $a, array $b ): int => abs( (int) $b['delta'] ) <=> abs( (int) $a['delta'] ) );
+		usort( $new, static fn( array $a, array $b ): int => (int) $b['after'] <=> (int) $a['after'] );
+
+		$listed = [];
+		$folded = [ 'count' => 0, 'delta' => 0 ];
+		foreach ( $movers as $row ) {
+			if ( abs( (int) $row['delta'] ) >= $floor && count( $listed ) < $limit ) {
+				$listed[] = $row;
+				continue;
+			}
+			$folded['count']++;
+			$folded['delta'] += (int) $row['delta'];
+		}
+
+		return [
+			'listed' => $listed,
+			'folded' => $folded,
+			'new'    => $new,
+		];
+	}
+
+	/**
 	 * Everything the drivers card renders.
 	 *
-	 * @param int $limit How many gainers and losers to return (free shows 3).
+	 * @param int $limit How many movers to list per section (free lists 3).
 	 *
-	 * Pages and sources are separate groups, each with its own gained/lost, so the
-	 * card never mixes content with traffic sources in one ranking.
+	 * Channels lead: search, social, AI, referral and direct, before and after.
+	 * Under them, pages and sources that moved, each a before → after row,
+	 * thresholded so a +7 on a 12k month folds into a quiet line. New pages
+	 * are listed as new, never as gains. The gained/lost arrays are kept for
+	 * readers that predate the channel view (the Pro narrative, the lede).
 	 *
 	 * @return array{
 	 *   headline: string,
 	 *   detail: string,
+	 *   channels: array<int,array{key:string,label:string,before:int,after:int,delta:int,pct:int|null,hosts:array<int,array>}>,
+	 *   movers: array{pages:array<int,array>,sources:array<int,array>},
+	 *   folded: array{pages:array{count:int,delta:int},sources:array{count:int,delta:int}},
+	 *   new_pages: array<int,array>,
+	 *   hidden_junk: int,
 	 *   pages: array{gained: array<int, array{label:string,url:string,delta:int}>, lost: array<int, array>},
 	 *   sources: array{gained: array<int, array>, lost: array<int, array>},
 	 *   mix: string,
@@ -66,47 +143,84 @@ final class Drivers {
 	 */
 	public function get( string $start, string $end, bool $compare, int $limit = 3, ?Filters $filters = null ): array {
 		$health = $this->get_health( $start, $end, $compare );
+		$empty  = [
+			'headline'    => '',
+			'detail'      => '',
+			'channels'    => [],
+			'movers'      => [ 'pages' => [], 'sources' => [] ],
+			'folded'      => [ 'pages' => [ 'count' => 0, 'delta' => 0 ], 'sources' => [ 'count' => 0, 'delta' => 0 ] ],
+			'new_pages'   => [],
+			'hidden_junk' => 0,
+			'pages'       => [ 'gained' => [], 'lost' => [] ],
+			'sources'     => [ 'gained' => [], 'lost' => [] ],
+			'mix'         => '',
+			'health'      => $health,
+		];
 
 		// With no baseline there is no change to explain. Say nothing rather than
 		// dress up the current totals as movement.
 		if ( ! $compare ) {
-			return [
-				'headline' => '',
-				'detail'   => '',
-				'pages'    => [ 'gained' => [], 'lost' => [] ],
-				'sources'  => [ 'gained' => [], 'lost' => [] ],
-				'mix'      => '',
-				'health'   => $health,
-			];
+			return $empty;
 		}
 
-		$movers = $this->get_movers( $start, $end, $limit, $filters );
-		$hero   = $this->dashboard->get_hero_stats( $start, $end, true, $filters );
+		// A filter combination the rollups cannot answer has no totals to
+		// explain either; see Filters::supports().
+		if ( $filters instanceof Filters && ! $filters->supports( 'totals' ) ) {
+			return $empty;
+		}
+
+		$hero  = $this->dashboard->get_hero_stats( $start, $end, true, $filters );
+		$since = self::untracked_headline( self::tracking_since(), $start, (int) ( $hero['prior']['pageviews'] ?? 0 ), $end, $hero['prior_range'] ?? null );
+
+		// The range reaches back before Vireo recorded anything itself, so the
+		// "change" is imported history meeting an untracked gap. Nothing to explain.
+		if ( '' !== $since ) {
+			return array_merge( $empty, [ 'headline' => $since ] );
+		}
+
+		$floor  = self::noise_floor( max( (int) ( $hero['pageviews'] ?? 0 ), (int) ( $hero['prior']['pageviews'] ?? 0 ) ) );
+		$movers = $this->get_movers( $start, $end, $limit, $floor, $filters );
+
+		$split = static function ( array $set ): array {
+			return [
+				'gained' => array_values( array_filter( $set, static fn( array $r ): bool => $r['delta'] > 0 ) ),
+				'lost'   => array_values( array_filter( $set, static fn( array $r ): bool => $r['delta'] < 0 ) ),
+			];
+		};
 
 		return [
-			'headline' => $this->headline( $hero ),
-			'detail'   => $this->detail( $hero, $movers ),
-			'pages'    => $movers['pages'],
-			'sources'  => $movers['sources'],
-			'mix'      => $this->mix_shift( $start, $end ),
-			'health'   => $health,
+			'headline'    => $this->headline( $hero ),
+			'detail'      => $this->detail( $hero, $movers ),
+			'channels'    => $movers['channels'],
+			'movers'      => [ 'pages' => $movers['pages'], 'sources' => $movers['sources'] ],
+			'folded'      => $movers['folded'],
+			'new_pages'   => $movers['new_pages'],
+			'hidden_junk' => $movers['hidden_junk'],
+			'pages'       => $split( $movers['pages'] ),
+			'sources'     => $split( $movers['sources'] ),
+			// The mix is the whole site's countries and devices, which under a
+			// filter would describe traffic the card is not showing.
+			'mix'         => $filters instanceof Filters && $filters->is_active() ? '' : $this->mix_shift( $start, $end ),
+			'health'      => $health,
 		];
 	}
 
 	/**
-	 * Pages and referrers, ranked by how much they moved the pageview count.
+	 * Pages and referrers, ranked by how much they moved the pageview count,
+	 * and the channels they roll up into.
 	 *
 	 * Countries and devices are deliberately excluded: they are shares of the same
 	 * traffic, not sources of it. A country "gaining" pageviews is the same visit
 	 * counted a second way, so listing it alongside the page it landed on would
 	 * double-count the explanation. They get the mix line instead.
 	 *
-	 * @return array{gained: array<int, array>, lost: array<int, array>, all: array<int, array>}
+	 * @return array{channels:array<int,array>,pages:array<int,array>,sources:array<int,array>,folded:array,new_pages:array<int,array>,hidden_junk:int,all:array<int,array>}
 	 */
-	private function get_movers( string $start, string $end, int $limit, ?Filters $filters = null ): array {
-		$frag  = $filters ? $filters->cache_fragment() : 'none';
-		$key   = self::CACHE_GROUP . 'movers_' . md5( Sites::current() . '|' . $start . '|' . $end . '|' . $limit . '|' . $frag );
-		$hit   = get_transient( $key );
+	private function get_movers( string $start, string $end, int $limit, int $floor, ?Filters $filters = null ): array {
+		$frag = $filters ? $filters->cache_fragment() : 'none';
+		// The locale is in the key because labels such as Home are translated.
+		$key  = self::CACHE_GROUP . 'movers_' . md5( Sites::current() . '|' . determine_locale() . '|' . Dashboard::compare_mode() . '|' . $start . '|' . $end . '|' . $limit . '|' . $floor . '|' . $frag . '|' . Dashboard::cache_generation() );
+		$hit  = get_transient( $key );
 		if ( is_array( $hit ) ) {
 			return $hit;
 		}
@@ -124,42 +238,47 @@ final class Drivers {
 		// So each dimension gets its own query, summing both windows in one indexed
 		// scan and ordering by the size of the change.
 		[ $prv_start, $prv_end ] = Dashboard::compare_range( $start, $end );
+		$weight                  = Dashboard::compare_weight( $start, $end );
 
-		$depth = max( 25, $limit * 5 );
-		$rows  = array_merge(
-			$this->page_movers( $start, $end, $prv_start, $prv_end, $depth, Dashboard::compare_weight( $start, $end ) ),
-			$this->referrer_movers( $start, $end, $prv_start, $prv_end, $depth, $filters, Dashboard::compare_weight( $start, $end ) )
-		);
+		$depth     = max( 25, $limit * 5 );
+		$pages     = $this->page_movers( $start, $end, $prv_start, $prv_end, $depth, $weight, $filters );
+		$referrers = $this->referrer_movers( $start, $end, $prv_start, $prv_end, $depth, $filters, $weight );
 
-		// Pages and referrers are ranked separately, not in one pool. They measure
-		// the same pageviews from two angles: when google.com sends fewer visits,
-		// the pages that lost them show the same drop, so a single merged list
-		// double-counts the change and reads as a jumble of causes and effects.
-		// Pages answer "which content moved", sources answer "why", and the card
-		// shows them as two labelled groups.
-		$split = static function ( array $set ) use ( $limit ): array {
-			$gained = array_values( array_filter( $set, static fn( array $r ): bool => $r['delta'] > 0 ) );
-			$lost   = array_values( array_filter( $set, static fn( array $r ): bool => $r['delta'] < 0 ) );
-			usort( $gained, static fn( array $a, array $b ): int => $b['delta'] <=> $a['delta'] );
-			usort( $lost, static fn( array $a, array $b ): int => $a['delta'] <=> $b['delta'] );
-			return [
-				'gained' => array_slice( $gained, 0, $limit ),
-				'lost'   => array_slice( $lost, 0, $limit ),
-			];
-		};
+		// A referrer whose visits show no engagement is not a mover worth
+		// naming; it is tagged in the referrer card and counted here.
+		$suspects = Referrer_Spam::suspects( array_column( $referrers, 'host' ), $start, $end );
+		$junk     = 0;
+		if ( [] !== $suspects ) {
+			$referrers = array_values(
+				array_filter(
+					$referrers,
+					static function ( array $r ) use ( $suspects, &$junk ): bool {
+						if ( in_array( $r['host'], $suspects, true ) ) {
+							$junk++;
+							return false;
+						}
+						return true;
+					}
+				)
+			);
+		}
 
-		$pages   = array_filter( $rows, static fn( array $r ): bool => 'page' === $r['kind'] );
-		$sources = array_filter( $rows, static fn( array $r ): bool => 'referrer' === $r['kind'] );
+		$pages_shaped   = self::shape( $pages, $floor, $limit );
+		$sources_shaped = self::shape( $referrers, $floor, $limit );
 
 		// The headline still names the single biggest mover across both as the
 		// cause, so it keeps a combined view ranked by absolute change.
-		$all = $rows;
+		$all = array_merge( $pages_shaped['listed'], $sources_shaped['listed'] );
 		usort( $all, static fn( array $a, array $b ): int => abs( $b['delta'] ) <=> abs( $a['delta'] ) );
 
 		$result = [
-			'pages'   => $split( $pages ),
-			'sources' => $split( $sources ),
-			'all'     => $all,
+			'channels'    => $this->channels( $start, $end, $prv_start, $prv_end, $weight, $referrers, $filters ),
+			'pages'       => $pages_shaped['listed'],
+			'sources'     => $sources_shaped['listed'],
+			'folded'      => [ 'pages' => $pages_shaped['folded'], 'sources' => $sources_shaped['folded'] ],
+			'new_pages'   => $pages_shaped['new'],
+			'hidden_junk' => $junk,
+			'all'         => $all,
 		];
 
 		set_transient( $key, $result, self::CACHE_TTL );
@@ -167,47 +286,108 @@ final class Drivers {
 	}
 
 	/**
+	 * Before → after for each channel, biggest change first, with the hosts
+	 * that moved inside it. Direct is the site minus every referrer, so it
+	 * comes from the totals rather than from rows.
+	 *
+	 * @param array<int,array> $referrers The referrer movers, already cleaned.
+	 * @return array<int,array{key:string,label:string,before:int,after:int,delta:int,pct:int|null,hosts:array<int,array>}>
+	 */
+	private function channels( string $start, string $end, string $prv_start, string $prv_end, float $weight, array $referrers, ?Filters $filters ): array {
+		$labels = [
+			'search'   => __( 'Search', 'vireo-analytics' ),
+			'social'   => __( 'Social', 'vireo-analytics' ),
+			'ai'       => __( 'AI assistants', 'vireo-analytics' ),
+			'email'    => __( 'Email', 'vireo-analytics' ),
+			'referral' => __( 'Other sites', 'vireo-analytics' ),
+			'direct'   => __( 'Direct', 'vireo-analytics' ),
+		];
+
+		$now   = $this->dashboard->get_referrer_bucket_totals( $start, $end, $filters );
+		$prior = $this->dashboard->get_referrer_bucket_totals( $prv_start, $prv_end, $filters );
+
+		$hosts_by = [];
+		foreach ( $referrers as $r ) {
+			$hosts_by[ (string) $r['bucket'] ][] = $r;
+		}
+
+		$out = [];
+		foreach ( $labels as $key => $label ) {
+			if ( 'direct' === $key ) {
+				$after  = (int) ( $this->dashboard->get_direct_totals( $start, $end, $filters )['pageviews'] ?? 0 );
+				$before = (int) round( (int) ( $this->dashboard->get_direct_totals( $prv_start, $prv_end, $filters )['pageviews'] ?? 0 ) * $weight );
+			} else {
+				$after  = (int) ( $now[ $key ]['pageviews'] ?? 0 );
+				$before = (int) round( (int) ( $prior[ $key ]['pageviews'] ?? 0 ) * $weight );
+			}
+			if ( 0 === $after && 0 === $before ) {
+				continue;
+			}
+			$hosts = $hosts_by[ $key ] ?? [];
+			usort( $hosts, static fn( array $a, array $b ): int => abs( $b['delta'] ) <=> abs( $a['delta'] ) );
+			$out[] = [
+				'key'    => $key,
+				'label'  => $label,
+				'before' => $before,
+				'after'  => $after,
+				'delta'  => $after - $before,
+				'pct'    => $before > 0 ? (int) round( ( $after - $before ) / $before * 100 ) : null,
+				'hosts'  => array_slice( $hosts, 0, 8 ),
+			];
+		}
+		usort( $out, static fn( array $a, array $b ): int => abs( $b['delta'] ) <=> abs( $a['delta'] ) );
+		return $out;
+	}
+
+	/**
 	 * Pages that moved, ranked by the size of the move.
 	 *
 	 * Both windows are summed in one scan over a date-indexed range, so this costs
-	 * a single query rather than one per period.
+	 * a single query rather than one per period. A page published inside the
+	 * current period is marked new: it has nothing to be compared with.
 	 *
-	 * @return array<int, array{label:string,url:string,kind:string,delta:int}>
+	 * @return array<int, array{label:string,url:string,kind:string,before:int,after:int,delta:int,post_id:int,new:bool}>
 	 */
-	private function page_movers( string $cur_start, string $cur_end, string $prv_start, string $prv_end, int $depth, float $weight = 1.0 ): array {
+	private function page_movers( string $cur_start, string $cur_end, string $prv_start, string $prv_end, int $depth, float $weight = 1.0, ?Filters $filters = null ): array {
 		global $wpdb;
+
+		// One page is not a list of movers, and a device or country filter has
+		// no per-page rollup to rank; see Filters::supports().
+		if ( $filters instanceof Filters && ( $filters->has_page() || ! $filters->supports( 'pages' ) ) ) {
+			return [];
+		}
+		// Under a source or referrer filter the pages come from the post ×
+		// referrer table instead.
+		if ( $filters instanceof Filters && ( '' !== $filters->source || $filters->has_ref() ) ) {
+			return $this->page_movers_by_referrer( $cur_start, $cur_end, $prv_start, $prv_end, $depth, $weight, $filters );
+		}
 
 		$stats = Sites::table( 'post_stats' );
 		$paths = Sites::table( 'paths' );
+		$extra = ( $filters instanceof Filters ? $filters : new Filters() )->extra_sql( 's.post_id', 's.path_id' );
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transient-cached by the caller
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- transient-cached by the caller; the Filters::extra_sql() fragments are literals with every value bound in the args
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				// The aggregate is wrapped in a derived table: MariaDB will not let
 				// ABS() take an alias that refers to a group function.
 				// Grouped by path alone, so a page recorded both with and without its
 				// post ID (the front page as a bare "/") is one row, not two.
-				"SELECT t.post_id, t.path, t.delta FROM (
+				"SELECT t.post_id, t.path, t.after_pv, t.before_pv, t.first_seen FROM (
 				     SELECT MAX(s.post_id) AS post_id,
 				            p.path AS path,
-				            ROUND(SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END)
-				          - SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END) * %f) AS delta
+				            SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END) AS after_pv,
+				            ROUND(SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END) * %f) AS before_pv,
+				            MIN(s.date) AS first_seen
 				     FROM {$stats} s
-				     LEFT JOIN {$paths} p ON p.id = s.path_id
-				     WHERE s.date BETWEEN %s AND %s
+				     LEFT JOIN {$paths} p ON p.id = s.path_id{$extra['join']}
+				     WHERE s.date BETWEEN %s AND %s{$extra['where']}
 				     GROUP BY p.path
 				 ) t
-				 WHERE t.delta <> 0
-				 ORDER BY ABS(t.delta) DESC
+				 WHERE t.after_pv <> t.before_pv
+				 ORDER BY ABS(t.after_pv - t.before_pv) DESC
 				 LIMIT %d",
-				$cur_start,
-				$cur_end,
-				$prv_start,
-				$prv_end,
-				$weight,
-				$prv_start,
-				$cur_end,
-				$depth
+				array_merge( [ $cur_start, $cur_end, $prv_start, $prv_end, $weight ], $extra['tables'], [ $prv_start, $cur_end ], $extra['args'], [ $depth ] )
 			),
 			ARRAY_A
 		);
@@ -218,10 +398,83 @@ final class Drivers {
 			$title   = Dashboard::public_post( $post_id )['title'];
 			$path    = (string) $r['path'];
 			$out[]   = [
-				'label' => Dashboard::page_label( $title, $path ),
-				'url'   => $path,
-				'kind'  => 'page',
-				'delta' => (int) $r['delta'],
+				'label'   => Dashboard::page_label( $title, $path ),
+				'url'     => $path,
+				'kind'    => 'page',
+				'before'  => (int) $r['before_pv'],
+				'after'   => (int) $r['after_pv'],
+				'delta'   => (int) $r['after_pv'] - (int) $r['before_pv'],
+				'post_id' => $post_id,
+				'new'     => self::is_new_page( $post_id, (string) $r['first_seen'], $cur_start ),
+			];
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Whether a page came into being inside the period: a post by its publish
+	 * date, in the site's day; anything else (a headless or connected page) by
+	 * the first day it was seen. Pure given the dates.
+	 */
+	public static function is_new_page( int $post_id, string $first_seen, string $period_start, ?string $post_date = null ): bool {
+		if ( $post_id > 0 ) {
+			if ( null === $post_date ) {
+				$post_date = (string) get_post_field( 'post_date', $post_id );
+			}
+			return '' !== $post_date && substr( $post_date, 0, 10 ) >= $period_start;
+		}
+		return '' !== $first_seen && $first_seen >= $period_start;
+	}
+
+	/**
+	 * Pages that moved under a source or referrer filter, from the post ×
+	 * referrer table. Direct is left out: subtracting two moving totals per
+	 * post explains nothing a reader can act on.
+	 *
+	 * @return array<int, array{label:string,url:string,kind:string,before:int,after:int,delta:int,post_id:int,new:bool}>
+	 */
+	private function page_movers_by_referrer( string $cur_start, string $cur_end, string $prv_start, string $prv_end, int $depth, float $weight, Filters $filters ): array {
+		global $wpdb;
+
+		if ( $filters->is_direct() ) {
+			return [];
+		}
+		$q = $filters->referrer_query( true );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- transient-cached by the caller; the fragments are literals from Filters with every value bound in the args
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT t.post_id, t.after_pv, t.before_pv FROM (
+				     SELECT s.post_id,
+				            SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END) AS after_pv,
+				            ROUND(SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END) * %f) AS before_pv
+				     FROM ' . $q['from'] . '
+				     WHERE s.date BETWEEN %s AND %s' . $q['where'] . '
+				     GROUP BY s.post_id
+				 ) t
+				 WHERE t.after_pv <> t.before_pv
+				 ORDER BY ABS(t.after_pv - t.before_pv) DESC
+				 LIMIT %d',
+				array_merge( [ $cur_start, $cur_end, $prv_start, $prv_end, $weight ], $q['tables'], [ $prv_start, $cur_end ], $q['args'], [ $depth ] )
+			),
+			ARRAY_A
+		);
+
+		$out = [];
+		foreach ( (array) $rows as $r ) {
+			$post_id = (int) $r['post_id'];
+			$post    = Dashboard::public_post( $post_id );
+			$path    = '' !== $post['url'] ? (string) wp_parse_url( $post['url'], PHP_URL_PATH ) : '';
+			$out[]   = [
+				'label'   => Dashboard::page_label( $post['title'], $path ),
+				'url'     => $path,
+				'kind'    => 'page',
+				'before'  => (int) $r['before_pv'],
+				'after'   => (int) $r['after_pv'],
+				'delta'   => (int) $r['after_pv'] - (int) $r['before_pv'],
+				'post_id' => $post_id,
+				'new'     => self::is_new_page( $post_id, '', $cur_start ),
 			];
 		}
 
@@ -232,75 +485,103 @@ final class Drivers {
 	 * Referrers that moved, ranked by the size of the move. Several URLs fold into
 	 * one host, so the folding happens here rather than in SQL.
 	 *
-	 * @return array<int, array{label:string,url:string,kind:string,delta:int}>
+	 * The site's own hosts, internal addresses and known spam never appear:
+	 * internal navigation is not a source, 127.0.0.1 is not a site, and spam
+	 * is not a reader. Suspected junk is left for the caller, which counts it.
+	 *
+	 * @return array<int, array{label:string,host:string,url:string,kind:string,bucket:string,before:int,after:int,delta:int}>
 	 */
 	private function referrer_movers( string $cur_start, string $cur_end, string $prv_start, string $prv_end, int $depth, ?Filters $filters = null, float $weight = 1.0 ): array {
 		global $wpdb;
 
-		$stats = Sites::table( 'referrer_stats' );
-		$urls  = Sites::table( 'referrer_urls' );
-
-		$where = '';
-		$args  = [ $cur_start, $cur_end, $prv_start, $prv_end, $weight, $prv_start, $cur_end ];
-
-		if ( $filters instanceof Filters && '' !== $filters->source ) {
-			[ $source_where, $source_args ] = $filters->source_where( 'u.url' );
-			if ( '' !== $source_where ) {
-				// The fragment opens with its own AND.
-				$where = $source_where;
-				$args  = array_merge( $args, (array) $source_args );
-			}
+		if ( $filters instanceof Filters && ! $filters->supports( 'referrers' ) ) {
+			return [];
 		}
 
-		$args[] = $depth * 2; // fold to hosts after, so leave room
+		// The rows the filters select: a source bucket, a host, or the
+		// referrers of one page from the post × referrer table.
+		$q = ( $filters instanceof Filters ? $filters : new Filters() )->referrer_query();
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $where is built from Filters::source_where(), whose placeholders are bound in $args
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- transient-cached by the caller; the fragments are literals from Filters with every value bound in the args
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT t.url, t.delta FROM (
+				'SELECT t.url, t.after_pv, t.before_pv FROM (
 				     SELECT u.url AS url,
-				            ROUND(SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END)
-				          - SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END) * %f) AS delta
-				     FROM {$stats} s
-				     INNER JOIN {$urls} u ON u.id = s.url_id
-				     WHERE s.date BETWEEN %s AND %s{$where}
+				            SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END) AS after_pv,
+				            ROUND(SUM(CASE WHEN s.date BETWEEN %s AND %s THEN s.pageviews ELSE 0 END) * %f) AS before_pv
+				     FROM ' . $q['from'] . '
+				     WHERE s.date BETWEEN %s AND %s' . $q['where'] . '
 				     GROUP BY u.url
 				 ) t
-				 WHERE t.delta <> 0
-				 ORDER BY ABS(t.delta) DESC
-				 LIMIT %d",
-				$args
+				 WHERE t.after_pv <> t.before_pv
+				 ORDER BY ABS(t.after_pv - t.before_pv) DESC
+				 LIMIT %d',
+				// Fold to hosts after, so leave room.
+				array_merge( [ $cur_start, $cur_end, $prv_start, $prv_end, $weight ], $q['tables'], [ $prv_start, $cur_end ], $q['args'], [ $depth * 2 ] )
 			),
 			ARRAY_A
 		);
 
-		// The site's own domain shows up as a referrer whenever a visitor moves
-		// between pages. That's internal navigation, not a traffic source, so it
-		// has no place in "which sources moved", and it stops the site listing
-		// itself as a mover.
-		$own_host = vireo_canonical_host( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+		$own = vireo_own_hosts();
 
 		$by_host = [];
 		foreach ( (array) $rows as $r ) {
-			$host = vireo_canonical_host( (string) $r['url'] );
-			if ( '' === $host || ( '' !== $own_host && $host === $own_host ) ) {
+			$stored = (string) $r['url'];
+			$host   = vireo_canonical_host( $stored );
+			if ( '' === $host || vireo_is_internal_host( $host ) || in_array( $host, $own, true ) || Referrer_Spam::is_spam( $host ) ) {
 				continue;
 			}
 			if ( ! isset( $by_host[ $host ] ) ) {
 				$by_host[ $host ] = [
-					'label' => vireo_referrer_label( $host ),
-					'url'   => '',
-					'kind'  => 'referrer',
-					'delta' => 0,
+					'label'  => vireo_referrer_label( $host ),
+					'host'   => $host,
+					'url'    => '',
+					'kind'   => 'referrer',
+					'bucket' => vireo_source_type( $host ),
+					'before' => 0,
+					'after'  => 0,
+					'delta'  => 0,
 				];
 			}
-			$by_host[ $host ]['delta'] += (int) $r['delta'];
+			$by_host[ $host ]['before'] += (int) $r['before_pv'];
+			$by_host[ $host ]['after']  += (int) $r['after_pv'];
+			$by_host[ $host ]['delta']   = $by_host[ $host ]['after'] - $by_host[ $host ]['before'];
 		}
 
 		// Folding can cancel a host out to zero; it is not a mover then.
 		return array_values(
 			array_filter( $by_host, static fn( array $r ): bool => 0 !== $r['delta'] )
 		);
+	}
+
+	/**
+	 * The day Vireo itself first recorded, or '' when unknown (installs that
+	 * predate the option, where nothing is held back).
+	 */
+	public static function tracking_since(): string {
+		$since = (string) get_option( Installer::TRACKING_SINCE_OPTION, '' );
+		return 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $since ) ? $since : '';
+	}
+
+	/**
+	 * Neutral line for a range that starts before tracking did, when imported
+	 * history gives it a prior period to misread. '' means compare as usual,
+	 * which includes a range and prior period that are both wholly imported
+	 * (pass $end and $prior_range to check).
+	 *
+	 * @param array{0:string,1:string}|null $prior_range
+	 */
+	public static function untracked_headline( string $since, string $start, int $prior, string $end = '', ?array $prior_range = null ): string {
+		if ( '' === $since || $start >= $since || $prior <= 0 ) {
+			return '';
+		}
+
+		if ( '' !== $end && null !== $prior_range && Import_History::covers( $start, $end ) && Import_History::covers( $prior_range[0], $prior_range[1] ) ) {
+			return '';
+		}
+
+		/* translators: %s: the first day Vireo recorded, e.g. Oct 21, 2026 */
+		return sprintf( __( 'Vireo started recording on %s. Comparisons start once a full period is in.', 'vireo-analytics' ), vireo_format_day( $since ) );
 	}
 
 	/**
@@ -317,7 +598,9 @@ final class Drivers {
 		$pct = (int) round( ( ( $now - $prior ) / $prior ) * 100 );
 
 		if ( 0 === $pct ) {
-			return __( 'Pageviews are flat on the prior period.', 'vireo-analytics' );
+			return 'year' === Dashboard::compare_mode()
+				? __( 'Pageviews are flat on the same period last year.', 'vireo-analytics' )
+				: __( 'Pageviews are flat on the prior period.', 'vireo-analytics' );
 		}
 
 		return $pct > 0
@@ -330,21 +613,33 @@ final class Drivers {
 	/**
 	 * The second sentence, naming a cause — but only when one exists.
 	 *
-	 * A single mover has to account for a quarter of the whole change before we
-	 * point at it. A drop spread evenly over forty pages has no headline cause, and
-	 * saying "most of the drop is /some-page" when that page is 4% of it would be a
-	 * lie the numbers underneath immediately contradict.
+	 * A channel first: when one channel carries half the change, "Search
+	 * traffic fell 24%, mostly google.com" says where to look. Otherwise a
+	 * single mover has to account for a quarter of the whole change before we
+	 * point at it. A drop spread evenly over forty pages has no headline cause,
+	 * and saying "most of the drop is /some-page" when that page is 4% of it
+	 * would be a lie the numbers underneath immediately contradict.
 	 */
 	private function detail( array $hero, array $movers ): string {
 		$prior = (int) ( $hero['prior']['pageviews'] ?? 0 );
 		$now   = (int) ( $hero['pageviews'] ?? 0 );
 		$total = $now - $prior;
 
-		if ( 0 === $total || empty( $movers['all'] ) ) {
+		if ( 0 === $total ) {
 			return '';
 		}
 
-		$top = $movers['all'][0];
+		$channel = self::channel_sentence( (array) ( $movers['channels'] ?? [] ), $total );
+		if ( '' !== $channel ) {
+			return $channel;
+		}
+
+		if ( empty( $movers['all'] ) ) {
+			return '';
+		}
+
+		$top          = $movers['all'][0];
+		$top['label'] = mb_strimwidth( (string) $top['label'], 0, 60, '…' );
 
 		// The biggest mover has to point the same way as the total. A page that grew
 		// during an overall collapse is not the explanation for the collapse.
@@ -373,6 +668,48 @@ final class Drivers {
 	}
 
 	/**
+	 * "Search traffic fell 24%, mostly google.com." when one channel, moving
+	 * the same way as the total, carries at least half of it. Pure.
+	 *
+	 * @param array<int,array> $channels From self::channels(), biggest change first.
+	 * @param int              $total    The change in pageviews.
+	 */
+	public static function channel_sentence( array $channels, int $total ): string {
+		if ( 0 === $total || [] === $channels ) {
+			return '';
+		}
+		$top = $channels[0];
+		if ( ( $total > 0 ) !== ( (int) $top['delta'] > 0 ) || null === ( $top['pct'] ?? null ) ) {
+			return '';
+		}
+		if ( abs( (int) $top['delta'] ) < abs( $total ) * self::CHANNEL_SHARE ) {
+			return '';
+		}
+
+		$host = '';
+		foreach ( (array) ( $top['hosts'] ?? [] ) as $h ) {
+			if ( ( (int) $h['delta'] > 0 ) === ( $total > 0 ) && abs( (int) $h['delta'] ) >= abs( (int) $top['delta'] ) * self::HEADLINE_SHARE ) {
+				$host = (string) $h['label'];
+			}
+			break;
+		}
+
+		$pct = abs( (int) $top['pct'] );
+		if ( $total < 0 ) {
+			return '' !== $host
+				/* translators: 1: channel such as Search, 2: percentage fall, 3: referrer host */
+				? sprintf( __( '%1$s traffic fell %2$d%%, mostly %3$s.', 'vireo-analytics' ), $top['label'], $pct, $host )
+				/* translators: 1: channel such as Search, 2: percentage fall */
+				: sprintf( __( '%1$s traffic fell %2$d%%.', 'vireo-analytics' ), $top['label'], $pct );
+		}
+		return '' !== $host
+			/* translators: 1: channel such as Search, 2: percentage rise, 3: referrer host */
+			? sprintf( __( '%1$s traffic rose %2$d%%, mostly %3$s.', 'vireo-analytics' ), $top['label'], $pct, $host )
+			/* translators: 1: channel such as Search, 2: percentage rise */
+			: sprintf( __( '%1$s traffic rose %2$d%%.', 'vireo-analytics' ), $top['label'], $pct );
+	}
+
+	/**
 	 * The single biggest shift in the device mix, in percentage points.
 	 *
 	 * Only worth a line when it actually moved. A 0.4pp wobble between desktop and
@@ -398,10 +735,10 @@ final class Drivers {
 		$label = (string) $best['label'];
 
 		return $pp > 0
-			/* translators: 1: device type e.g. Mobile, 2: percentage points */
-			? sprintf( __( '%1$s took %2$s more of the mix.', 'vireo-analytics' ), $label, number_format_i18n( $pp, 1 ) . 'pp' )
-			/* translators: 1: device type, 2: percentage points */
-			: sprintf( __( '%1$s lost %2$s of the mix.', 'vireo-analytics' ), $label, number_format_i18n( abs( $pp ), 1 ) . 'pp' );
+			/* translators: 1: device type e.g. Mobile, 2: change in percentage points */
+			? sprintf( __( '%1$s\'s share of visitors rose %2$s points.', 'vireo-analytics' ), $label, number_format_i18n( $pp, 1 ) )
+			/* translators: 1: device type, 2: change in percentage points */
+			: sprintf( __( '%1$s\'s share of visitors fell %2$s points.', 'vireo-analytics' ), $label, number_format_i18n( abs( $pp ), 1 ) );
 	}
 
 	/**
@@ -560,6 +897,10 @@ final class Drivers {
 	private function check_anomaly( string $start, string $end ): string {
 		$hero  = $this->dashboard->get_hero_stats( $start, $end, true, null );
 		$prior = (int) ( $hero['prior']['pageviews'] ?? 0 );
+
+		if ( '' !== self::untracked_headline( self::tracking_since(), $start, $prior, $end, $hero['prior_range'] ?? null ) ) {
+			return '';
+		}
 		$now   = (int) ( $hero['pageviews'] ?? 0 );
 
 		if ( $prior < self::ANOMALY_MIN_PRIOR ) {

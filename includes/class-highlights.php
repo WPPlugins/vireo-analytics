@@ -24,11 +24,18 @@ final class Highlights {
 	private const RECORD_MIN_WEEKS = 4;
 	private const RECORD_MIN_VIEWS = 50;
 
-	private const GAINER_MIN_DELTA  = 10;
-	private const REFERRER_MIN_VIEW = 3;
+	/**
+	 * A gain, a new post or a new referrer has to clear both an absolute floor
+	 * and a share of the week's pageviews. The floor keeps a tiny site from
+	 * reading noise as news; the share keeps a busy site from reading 20 views
+	 * out of 50,000 as news. "wnnkd.com sent visitors for the first time: 4
+	 * views" was neither.
+	 */
+	private const MIN_VIEWS = 20;
+	private const MIN_SHARE = 0.02;
 
 	/** A best day has to clear this many views and beat the rest of the week's average by this much. */
-	private const BEST_DAY_MIN_VIEWS = 10;
+	private const BEST_DAY_MIN_VIEWS = 20;
 	private const BEST_DAY_LIFT      = 1.3;
 
 	/**
@@ -52,26 +59,44 @@ final class Highlights {
 	public static function select( array $facts, int $limit = 3 ): array {
 		$out = [];
 
+		$week_pv = (int) array_sum( array_column( (array) ( $facts['days'] ?? [] ), 'pageviews' ) );
+		$floor   = self::floor( $week_pv );
+
 		$milestone = self::milestone( $facts );
 		if ( null !== $milestone ) {
 			$out[] = $milestone;
 		}
 
+		// A post published this week has nothing to have gained against; it
+		// is listed under new_page instead, and is never a gainer.
 		$gainer = $facts['gainer'] ?? null;
-		if ( is_array( $gainer ) && (int) $gainer['delta'] >= self::GAINER_MIN_DELTA ) {
+		if ( is_array( $gainer ) && empty( $gainer['new'] ) && (int) $gainer['delta'] >= $floor ) {
 			$out[] = [
 				'kind' => 'gainer',
 				'text' => sprintf(
-					/* translators: 1: page title, 2: how many more views it had than the week before */
-					_n( '%1$s gained the most, %2$s more view than the week before.', '%1$s gained the most, %2$s more views than the week before.', (int) $gainer['delta'], 'vireo-analytics' ),
+					/* translators: 1: page title, in quotation marks so a title ending in a full stop still reads as one name; use your language's quotation marks. 2: how many more views it had than the week before */
+					_n( '“%1$s” gained the most, %2$s more view than the week before.', '“%1$s” gained the most, %2$s more views than the week before.', (int) $gainer['delta'], 'vireo-analytics' ),
 					$gainer['label'],
 					number_format_i18n( (int) $gainer['delta'] )
 				),
 			];
 		}
 
+		$new_page = $facts['new_page'] ?? null;
+		if ( is_array( $new_page ) && (int) $new_page['pageviews'] >= $floor ) {
+			$out[] = [
+				'kind' => 'new_page',
+				'text' => sprintf(
+					/* translators: 1: page title, in quotation marks; use your language's quotation marks. 2: number of views */
+					_n( 'New this week: “%1$s”, %2$s view.', 'New this week: “%1$s”, %2$s views.', (int) $new_page['pageviews'], 'vireo-analytics' ),
+					$new_page['label'],
+					number_format_i18n( (int) $new_page['pageviews'] )
+				),
+			];
+		}
+
 		$referrer = $facts['new_referrer'] ?? null;
-		if ( is_array( $referrer ) && (int) $referrer['pageviews'] >= self::REFERRER_MIN_VIEW ) {
+		if ( is_array( $referrer ) && (int) $referrer['pageviews'] >= $floor ) {
 			$out[] = [
 				'kind' => 'new_referrer',
 				'text' => sprintf(
@@ -89,6 +114,11 @@ final class Highlights {
 		}
 
 		return array_slice( $out, 0, max( 0, $limit ) );
+	}
+
+	/** Views a fact needs this week to be worth saying: the floor, or the share, whichever is larger. */
+	public static function floor( int $week_pageviews ): int {
+		return max( self::MIN_VIEWS, (int) ceil( $week_pageviews * self::MIN_SHARE ) );
 	}
 
 	/** The largest threshold a running total passed going from $before to $after, or null. */
@@ -111,7 +141,9 @@ final class Highlights {
 	 */
 	public static function for_week( string $start, string $end, int $limit = 3 ): array {
 		$runs  = Import_History::all();
-		$key   = self::CACHE_GROUP . md5( Sites::current() . '|' . $start . '|' . $end . '|' . $limit . '|' . count( $runs ) . '|' . ( $runs[0]['at'] ?? 0 ) );
+		// The cached rows are finished sentences, so the language is part of the
+		// key: without it a German admin read whatever language loaded first.
+		$key   = self::CACHE_GROUP . md5( Sites::current() . '|' . determine_locale() . '|' . $start . '|' . $end . '|' . $limit . '|' . count( $runs ) . '|' . ( $runs[0]['at'] ?? 0 ) . '|' . Dashboard::cache_generation() );
 		$found = get_transient( $key );
 		if ( is_array( $found ) ) {
 			return $found;
@@ -178,13 +210,23 @@ final class Highlights {
 
 		$facts['post_milestone'] = self::post_milestone( $start, $end );
 
-		$movers = ( new Drivers( $dashboard ) )->get( $start, $end, true, 1 );
+		// The drivers keep new posts apart from gainers and junk referrers out
+		// of the sources, so the week's facts inherit both.
+		$movers = ( new Drivers( $dashboard ) )->get( $start, $end, true, 3 );
 		$gainer = $movers['pages']['gained'][0] ?? null;
 		if ( is_array( $gainer ) ) {
 			$facts['gainer'] = [
 				'label' => self::plain( (string) $gainer['label'] ),
 				'url'   => (string) $gainer['url'],
 				'delta' => (int) $gainer['delta'],
+			];
+		}
+		$new_page = $movers['new_pages'][0] ?? null;
+		if ( is_array( $new_page ) ) {
+			$facts['new_page'] = [
+				'label'     => self::plain( (string) $new_page['label'] ),
+				'url'       => (string) $new_page['url'],
+				'pageviews' => (int) $new_page['after'],
 			];
 		}
 
@@ -264,7 +306,10 @@ final class Highlights {
 		global $wpdb;
 		$stats = Sites::table( 'referrer_stats' );
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- cached by for_week()
+		// The site itself and internal addresses never "sent visitors".
+		[ $xw, $xa ] = Filters::excluded_where( 'u.id' );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- cached by for_week(); the fragment is a literal with its ids bound in the args
 		$rows = (array) $wpdb->get_results(
 			$wpdb->prepare(
 				'SELECT u.url AS host, MIN(s.date) AS first_seen,
@@ -272,23 +317,19 @@ final class Highlights {
 				 FROM %i s
 				 JOIN %i u ON u.id = s.url_id
 				 WHERE s.date <= %s
-				   AND s.url_id IN (SELECT DISTINCT w.url_id FROM %i w WHERE w.date BETWEEN %s AND %s)
+				   AND s.url_id IN (SELECT DISTINCT w.url_id FROM %i w WHERE w.date BETWEEN %s AND %s)' . $xw . '
 				 GROUP BY u.url',
-				$start,
-				$stats,
-				Sites::table( 'referrer_urls' ),
-				$end,
-				$stats,
-				$start,
-				$end
+				array_merge( [ $start, $stats, Sites::table( 'referrer_urls' ), $end, $stats, $start, $end ], $xa )
 			),
 			ARRAY_A
 		);
 
+		$suspects = Referrer_Spam::suspects( array_column( $rows, 'host' ), $start, $end );
+
 		$hosts = [];
 		foreach ( $rows as $row ) {
 			$canon = vireo_canonical_host( (string) $row['host'] );
-			if ( '' === $canon ) {
+			if ( '' === $canon || in_array( (string) $row['host'], $suspects, true ) ) {
 				continue;
 			}
 			$first = (string) $row['first_seen'];

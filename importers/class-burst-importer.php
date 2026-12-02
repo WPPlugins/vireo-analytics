@@ -32,11 +32,16 @@ final class Burst_Importer extends Importer_Base {
 	}
 
 	/**
-	 * Offset in seconds between UTC and the site's timezone, for bucketing.
+	 * Every local day with a hit, oldest first, under the site timezone's rules
+	 * for each date.
+	 *
+	 * @return string[]
 	 */
-	private function tz_offset(): int {
-		$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
-		return (int) $tz->getOffset( new \DateTimeImmutable( 'now', new \DateTimeZone( 'UTC' ) ) );
+	private function local_days(): array {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import source
+		$quarters = (array) $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT FLOOR(time / 900) FROM %i', $wpdb->prefix . 'burst_statistics' ) );
+		return self::local_dates_of_quarters( $quarters, self::site_timezone() );
 	}
 
 	public function count_records(): int {
@@ -44,16 +49,7 @@ final class Burst_Importer extends Importer_Base {
 		if ( ! $this->is_available() ) {
 			return 0;
 		}
-		$table  = $wpdb->prefix . 'burst_statistics';
-		$offset = $this->tz_offset();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import source
-		return (int) $wpdb->get_var(
-			$wpdb->prepare(
-				'SELECT COUNT(DISTINCT DATE(FROM_UNIXTIME(time + %d))) FROM %i',
-				$offset,
-				$table
-			)
-		);
+		return count( $this->local_days() );
 	}
 
 	/**
@@ -63,7 +59,8 @@ final class Burst_Importer extends Importer_Base {
 	public function import_chunk( array $params, int $offset, int $limit ): array {
 		global $wpdb;
 
-		$total = $this->count_records();
+		$all   = $this->is_available() ? $this->local_days() : [];
+		$total = count( $all );
 		if ( 0 === $total ) {
 			return [
 				'done'        => true,
@@ -76,19 +73,9 @@ final class Burst_Importer extends Importer_Base {
 
 		$table    = $wpdb->prefix . 'burst_statistics';
 		$limit    = max( 1, min( 30, $limit ) );
-		$tz       = $this->tz_offset();
+		$tz       = self::site_timezone();
 		$sessions = self::column_exists( $wpdb->prefix . 'burst_sessions', 'browser_id' );
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import source
-		$dates = (array) $wpdb->get_col(
-			$wpdb->prepare(
-				'SELECT DISTINCT DATE(FROM_UNIXTIME(time + %d)) AS d FROM %i ORDER BY d ASC LIMIT %d OFFSET %d',
-				$tz,
-				$table,
-				$limit,
-				$offset
-			)
-		);
+		$dates    = array_slice( $all, $offset, $limit );
 
 		if ( ! $dates ) {
 			return [
@@ -101,16 +88,17 @@ final class Burst_Importer extends Importer_Base {
 		}
 
 		foreach ( $dates as $date ) {
-			$date = (string) $date;
+			$date          = (string) $date;
+			[ $lo, $hi ] = self::unix_day_bounds( $date, $tz );
 
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import source
 			$totals = $wpdb->get_row(
 				$wpdb->prepare(
 					'SELECT COUNT(*) AS pageviews, COUNT(DISTINCT uid_id) AS visitors
-					 FROM %i WHERE DATE(FROM_UNIXTIME(time + %d)) = %s',
+					 FROM %i WHERE time >= %d AND time < %d',
 					$table,
-					$tz,
-					$date
+					$lo,
+					$hi
 				),
 				ARRAY_A
 			);
@@ -125,10 +113,10 @@ final class Burst_Importer extends Importer_Base {
 			$rows_raw = (array) $wpdb->get_results(
 				$wpdb->prepare(
 					'SELECT page_url, page_id, COUNT(*) AS pageviews, COUNT(DISTINCT uid_id) AS visitors
-					 FROM %i WHERE DATE(FROM_UNIXTIME(time + %d)) = %s GROUP BY page_url, page_id',
+					 FROM %i WHERE time >= %d AND time < %d GROUP BY page_url, page_id',
 					$table,
-					$tz,
-					$date
+					$lo,
+					$hi
 				),
 				ARRAY_A
 			);
@@ -158,9 +146,9 @@ final class Burst_Importer extends Importer_Base {
 				$this->upsert_post_stats_bulk( $rows );
 			}
 
-			$this->import_missing_pages( $date, $tz );
+			$this->import_missing_pages( $date, $lo, $hi );
 			if ( $sessions ) {
-				$this->import_breakdowns( $date, $tz );
+				$this->import_breakdowns( $date, $lo, $hi );
 			}
 
 			$this->assert_no_db_error();
@@ -189,16 +177,16 @@ final class Burst_Importer extends Importer_Base {
 	 * copied here as well. The referrer belongs to the session rather than
 	 * the hit, so it can't be attached to the missing page honestly.
 	 */
-	private function import_missing_pages( string $date, int $tz ): void {
+	private function import_missing_pages( string $date, int $lo, int $hi ): void {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- import source
 		$raw = (array) $wpdb->get_results(
 			$wpdb->prepare(
 				'SELECT page_url, COUNT(*) AS hits FROM %i
-				 WHERE DATE(FROM_UNIXTIME(time + %d)) = %s AND page_type = %s GROUP BY page_url',
+				 WHERE time >= %d AND time < %d AND page_type = %s GROUP BY page_url',
 				$wpdb->prefix . 'burst_statistics',
-				$tz,
-				$date,
+				$lo,
+				$hi,
 				'404'
 			),
 			ARRAY_A
@@ -237,7 +225,7 @@ final class Burst_Importer extends Importer_Base {
 	 * joined to its session for the country and device, and each session that
 	 * arrived from elsewhere counts once for its referrer, on its landing page.
 	 */
-	private function import_breakdowns( string $date, int $tz ): void {
+	private function import_breakdowns( string $date, int $lo, int $hi ): void {
 		global $wpdb;
 		$hits      = $wpdb->prefix . 'burst_statistics';
 		$sessions  = $wpdb->prefix . 'burst_sessions';
@@ -249,11 +237,11 @@ final class Burst_Importer extends Importer_Base {
 				'SELECT s.referrer, s.uid_id,
 				        (SELECT st.page_id FROM %i st WHERE st.session_id = s.ID ORDER BY st.ID ASC LIMIT 1) AS page_id
 				 FROM %i s
-				 WHERE DATE(FROM_UNIXTIME(s.start_time + %d)) = %s AND s.referrer IS NOT NULL AND s.referrer <> %s',
+				 WHERE s.start_time >= %d AND s.start_time < %d AND s.referrer IS NOT NULL AND s.referrer <> %s',
 				$hits,
 				$sessions,
-				$tz,
-				$date,
+				$lo,
+				$hi,
 				''
 			),
 			ARRAY_A
@@ -270,13 +258,13 @@ final class Burst_Importer extends Importer_Base {
 					 FROM %i st
 					 INNER JOIN %i s ON s.ID = st.session_id
 					 INNER JOIN %i l ON l.city_code = s.city_code
-					 WHERE DATE(FROM_UNIXTIME(st.time + %d)) = %s
+					 WHERE st.time >= %d AND st.time < %d
 					 GROUP BY l.country_code',
 					$hits,
 					$sessions,
 					$wpdb->prefix . 'burst_locations',
-					$tz,
-					$date
+					$lo,
+					$hi
 				),
 				ARRAY_A
 			);
@@ -298,15 +286,15 @@ final class Burst_Importer extends Importer_Base {
 				 LEFT JOIN %i b ON b.ID = s.browser_id
 				 LEFT JOIN %i p ON p.ID = s.platform_id
 				 LEFT JOIN %i d ON d.ID = s.device_id
-				 WHERE DATE(FROM_UNIXTIME(st.time + %d)) = %s
+				 WHERE st.time >= %d AND st.time < %d
 				 GROUP BY s.browser_id, s.platform_id, s.device_id',
 				$hits,
 				$sessions,
 				$wpdb->prefix . 'burst_browsers',
 				$wpdb->prefix . 'burst_platforms',
 				$wpdb->prefix . 'burst_devices',
-				$tz,
-				$date
+				$lo,
+				$hi
 			),
 			ARRAY_A
 		);

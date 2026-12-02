@@ -1,3 +1,9 @@
+/* In the plain list the count sits on its own line under every title. Inline,
+   it wrapped under long titles and hung off the end of short ones. */
+.vireo-popular-posts:not(.vireo-popular-posts--thumbnails) .vireo-popular-posts__views {
+	display: block;
+}
+
 .vireo-popular-posts__views {
 	opacity: 0.7;
 	font-size: 0.875em;
@@ -50,4 +56,14 @@
 .vireo-popular-posts--thumbnails .vireo-popular-posts__views {
 	flex: 0 0 auto;
 	margin-left: auto;
+}
+
+/* Editor only: why the block is blank. */
+.vireo-popular-posts__empty {
+	margin: 0;
+	padding: 12px 14px;
+	border: 1px dashed currentColor;
+	border-radius: 4px;
+	font-size: 13px;
+	opacity: 0.75;
 }

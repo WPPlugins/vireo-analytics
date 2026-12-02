@@ -70,7 +70,8 @@ final class Popular_Posts {
 	 * @param string[] $ids
 	 * @return string[]
 	 */
-	public static function hide_legacy_widget( array $ids ): array {
+	public static function hide_legacy_widget( $ids ): array {
+		$ids = (array) $ids;
 		$ids[] = Popular_Posts_Widget::ID_BASE;
 		return $ids;
 	}
@@ -517,31 +518,218 @@ final class Popular_Posts {
 	 * @param array<string,string>|string $atts
 	 */
 	public static function shortcode( $atts ): string {
-		return self::render( self::normalize_atts( is_array( $atts ) ? $atts : [], self::allowed_types() ) );
+		$atts = is_array( $atts ) ? $atts : [];
+		return Report_Shortcodes::with_label(
+			self::render( self::normalize_atts( $atts, self::allowed_types() ) ),
+			Report_Shortcodes::sanitize_label( $atts['label'] ?? '' )
+		);
 	}
 
 	/**
 	 * [vireo_views post_id="123" period="all"]. Defaults to the current post.
 	 *
+	 * Also counts a whole site or an archive:
+	 *   days="30"        the last 30 days including today, 0 for today; wins over period
+	 *   metric="visitors" visitors instead of pageviews
+	 *   global="yes"     the whole site instead of one post
+	 * Off a single post (an archive, the posts page) it counts that page's
+	 * request path. `label` puts a caption in front of the number.
+	 *
 	 * @param array<string,string>|string $atts
 	 */
 	public static function views_shortcode( $atts ): string {
-		$atts    = shortcode_atts(
+		$atts = is_array( $atts ) ? $atts : [];
+		return Report_Shortcodes::with_label(
+			self::views_html( $atts ),
+			Report_Shortcodes::sanitize_label( $atts['label'] ?? '' ),
+			true
+		);
+	}
+
+	/**
+	 * @param array<string,string> $atts
+	 */
+	private static function views_html( array $atts ): string {
+		$atts = shortcode_atts(
 			[
 				'post_id' => 0,
 				'period'  => 'all',
+				'days'    => '',
+				'metric'  => 'pageviews',
+				'global'  => 'no',
 			],
-			is_array( $atts ) ? $atts : [],
+			$atts,
 			'vireo_views'
 		);
+
+		$days   = self::counter_days( (string) $atts['days'], (string) $atts['period'] );
+		$metric = 'visitors' === strtolower( trim( (string) $atts['metric'] ) ) ? 'visitors' : 'pageviews';
+
 		$post_id = absint( $atts['post_id'] );
-		if ( 0 === $post_id ) {
-			$post_id = (int) get_the_ID();
+		$loop_id = (int) get_the_ID();
+
+		if ( self::to_bool( $atts['global'] ) ) {
+			if ( ! self::wide_counters_allowed( $loop_id ) ) {
+				return '';
+			}
+			return self::counter_html( self::counter( 'global', '', $days, $metric ), $metric );
 		}
-		if ( ! self::can_show_views( $post_id ) ) {
+
+		if ( 0 === $post_id && ! self::on_archive() ) {
+			$post_id = $loop_id;
+		}
+		if ( $post_id > 0 ) {
+			if ( ! self::can_show_views( $post_id ) ) {
+				return '';
+			}
+			$count = self::counter( 'post', (string) $post_id, $days, $metric );
+			// The offset stands for views before Vireo, so it only joins the all-time pageview count.
+			if ( null === $days && 'pageviews' === $metric ) {
+				$count = Post_Counter::apply_offset( $count, Post_Counter::offset_for( $post_id ) );
+			}
+			return self::counter_html( $count, $metric );
+		}
+
+		// A path counter is for archives, and only for a path that is not a
+		// page of its own: a request that maps to a post is held to that
+		// post's own visibility.
+		if ( ! self::on_archive() || ! self::wide_counters_allowed( $loop_id ) ) {
 			return '';
 		}
-		return '<span class="vireo-views">' . esc_html( self::views_label( self::views_for( $post_id, (string) $atts['period'] ) ) ) . '</span>';
+		$path = self::request_path();
+		if ( '' === $path ) {
+			return '';
+		}
+		$mapped = (int) url_to_postid( home_url( $path ) );
+		if ( $mapped > 0 && ! self::can_show_views( $mapped ) ) {
+			return '';
+		}
+		return self::counter_html( self::counter( 'path', $path, $days, $metric ), $metric );
+	}
+
+	/**
+	 * Site-wide and archive counters publish traffic numbers that are not
+	 * about the post they sit in, so they stay off until the owner turns them
+	 * on, and then only for content whose author could read the dashboard
+	 * anyway. A shortcode outside any post (a widget, a template) is the
+	 * owner's own and needs only the setting.
+	 */
+	public static function wide_counters_allowed( int $post_id ): bool {
+		$author_can = null;
+		if ( $post_id > 0 ) {
+			$post       = get_post( $post_id );
+			$author_can = $post instanceof \WP_Post && user_can( (int) $post->post_author, Installer::CAPABILITY );
+		}
+		return self::wide_counters_rule( ! empty( vireo_get_settings()['public_counters'] ), $author_can );
+	}
+
+	/**
+	 * @param bool|null $author_can Whether the author may view stats, null when there is no post.
+	 */
+	public static function wide_counters_rule( bool $setting_on, ?bool $author_can ): bool {
+		return $setting_on && ( null === $author_can || $author_can );
+	}
+
+	/**
+	 * Days to count: null for all time. An explicit `days` wins; otherwise the
+	 * period keyword, as before.
+	 */
+	public static function counter_days( string $days, string $period ): ?int {
+		if ( '' !== trim( $days ) && is_numeric( $days ) ) {
+			return min( 3650, abs( (int) $days ) );
+		}
+		return 'all' === $period || ! in_array( $period, self::PERIODS, true ) ? null : (int) $period;
+	}
+
+	/**
+	 * Inclusive range for a day count, today included, 0 meaning today alone.
+	 *
+	 * @return array{0:string,1:string}|null Null for all time.
+	 */
+	public static function counter_range( ?int $days, string $today ): ?array {
+		if ( null === $days ) {
+			return null;
+		}
+		$end   = new \DateTimeImmutable( $today . ' 00:00:00', new \DateTimeZone( 'UTC' ) );
+		$start = $end->modify( '-' . max( 0, $days - 1 ) . ' days' );
+		return [ $start->format( 'Y-m-d' ), $end->format( 'Y-m-d' ) ];
+	}
+
+	private static function counter_html( int $count, string $metric ): string {
+		if ( 'visitors' === $metric ) {
+			$label = sprintf(
+				/* translators: %s: number of visitors */
+				_n( '%s visitor', '%s visitors', $count, 'vireo-analytics' ),
+				number_format_i18n( $count )
+			);
+		} else {
+			$label = self::views_label( $count );
+		}
+		return '<span class="vireo-views">' . esc_html( $label ) . '</span>';
+	}
+
+	/**
+	 * Pageviews or visitors for the whole site, one post or one request path.
+	 * Cached for five minutes: a counter in a footer renders on every page.
+	 *
+	 * @param string $scope 'global', 'post' (target is the ID) or 'path'.
+	 */
+	public static function counter( string $scope, string $target, ?int $days, string $metric ): int {
+		global $wpdb;
+
+		// A path is looked up, never keyed on: the request URI is the visitor's
+		// to choose, and a cache entry per URI would let anyone fill the options
+		// table. A path Vireo has never recorded is 0 and costs nothing.
+		if ( 'path' === $scope ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- one indexed lookup; the result is what keys the cache
+			$path_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE path = %s', Sites::table( 'paths' ), $target ) );
+			if ( $path_id <= 0 ) {
+				return 0;
+			}
+			$target = (string) $path_id;
+		}
+
+		$range = self::counter_range( $days, vireo_bucket_date() );
+		$col   = 'visitors' === $metric ? 'visitors' : 'pageviews';
+		$key   = 'vireo_count_' . md5( implode( '|', [ Sites::current(), $scope, $target, null === $range ? 'all' : implode( '-', $range ), $col ] ) );
+		$found = get_transient( $key );
+		if ( false !== $found ) {
+			return (int) $found;
+		}
+
+		$date_sql = null === $range ? '' : ' AND date BETWEEN %s AND %s';
+		$dates    = null === $range ? [] : $range;
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- transient-cached below; the column is one of two literals and every value is bound
+		if ( 'global' === $scope ) {
+			$count = $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM({$col}),0) FROM %i WHERE 1=1{$date_sql}", ...array_merge( [ Sites::table( 'site_stats' ) ], $dates ) ) );
+		} elseif ( 'post' === $scope ) {
+			$count = $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM({$col}),0) FROM %i WHERE post_id = %d{$date_sql}", ...array_merge( [ Sites::table( 'post_stats' ), (int) $target ], $dates ) ) );
+		} else {
+			$count = $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM({$col}),0) FROM %i WHERE path_id = %d{$date_sql}", ...array_merge( [ Sites::table( 'post_stats' ), (int) $target ], $dates ) ) );
+		}
+		// phpcs:enable
+
+		$count = (int) $count;
+		if ( $count > 0 ) {
+			set_transient( $key, $count, 5 * MINUTE_IN_SECONDS );
+		}
+		return $count;
+	}
+
+	/** True on an archive or the posts page; never a 404 or a search, whose paths mean nothing. */
+	private static function on_archive(): bool {
+		return function_exists( 'is_singular' ) && ! is_singular() && ! is_404() && ! is_search() && ( is_archive() || is_home() );
+	}
+
+	/** The request's path as the tracker stores it, '' when it can't be read. */
+	private static function request_path(): string {
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitised below, and only ever compared with stored paths
+		$uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( (string) $_SERVER['REQUEST_URI'] ) : '';
+		if ( '' === $uri || 0 !== strpos( $uri, '/' ) ) {
+			return '';
+		}
+		return Aggregator::canonicalize_path( sanitize_text_field( $uri ) );
 	}
 
 	/**
@@ -562,14 +750,19 @@ final class Popular_Posts {
 		if ( ! $preview && ! self::can_show_views( $post_id ) ) {
 			return '';
 		}
-		$label = self::views_label( self::views_for( $post_id, (string) ( $attributes['period'] ?? 'all' ) ) );
+		$period = (string) ( $attributes['period'] ?? 'all' );
+		$views  = self::views_for( $post_id, $period );
+		if ( ! in_array( $period, [ '7', '30', '90' ], true ) ) {
+			$views = Post_Counter::apply_offset( $views, Post_Counter::offset_for( $post_id ) );
+		}
+		$label = self::views_label( $views );
 		return '<p ' . get_block_wrapper_attributes( [ 'class' => 'vireo-views' ] ) . '>' . esc_html( $label ) . '</p>';
 	}
 
 	/**
 	 * Counts are public only for posts the visitor could read anyway.
 	 */
-	private static function can_show_views( int $post_id ): bool {
+	public static function can_show_views( int $post_id ): bool {
 		if ( $post_id <= 0 ) {
 			return false;
 		}

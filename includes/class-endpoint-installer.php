@@ -36,11 +36,16 @@ final class Endpoint_Installer {
 	private const SHORTINIT_BLIND_FILTERS = [
 		'vireo_trust_proxy_headers',
 		'vireo_beacon_rate_limit_per_minute',
+		'vireo_order_rate_limit_per_minute',
 		'vireo_honor_opt_out',
 		'vireo_bot_ua_pattern',
 		'vireo_geo_country_headers',
-		'vireo_beacon_rate_limit_file_shards',
+		'vireo_geo_trusted_proxies',
+		'vireo_beacon_rate_limit_shard_keys',
 		'vireo_headless_allowed_origins',
+		'vireo_buffer_dir_max_bytes',
+		'vireo_bot_signatures',
+		'vireo_shorten_ip',
 	];
 
 	/**

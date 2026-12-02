@@ -8,6 +8,7 @@
  *   $site_name     string
  *   $site_url      string
  *   $dashboard_url string
+ *   $frequency     string  daily | weekly | monthly (weekly when unset)
  */
 defined( 'ABSPATH' ) || exit;
 
@@ -34,13 +35,56 @@ $top_refs      = is_array( $data['top_referrers'] ?? null ) ? $data['top_referre
 $top_countries = is_array( $data['top_countries'] ?? null ) ? $data['top_countries'] : [];
 
 $country_name_fn = [ '\\VireoAnalytics\\Email_Reports', 'country_name' ];
+
+$frequency = isset( $frequency ) && in_array( $frequency, [ 'daily', 'weekly', 'monthly' ], true ) ? $frequency : 'weekly';
+switch ( $frequency ) {
+	case 'daily':
+		/* translators: %s: site name */
+		$heading = sprintf( __( 'Your day on %s', 'vireo-analytics' ), $site_name );
+		/* translators: %s: period label, in the hidden inbox preview text */
+		$preheader = sprintf( __( 'Your daily snapshot · %s', 'vireo-analytics' ), $period_label );
+		$delta_label = _x( 'DoD', 'change against the previous day', 'vireo-analytics' );
+		break;
+	case 'monthly':
+		/* translators: %s: site name */
+		$heading = sprintf( __( 'Your month on %s', 'vireo-analytics' ), $site_name );
+		/* translators: %s: period label, in the hidden inbox preview text */
+		$preheader = sprintf( __( 'Your monthly snapshot · %s', 'vireo-analytics' ), $period_label );
+		$delta_label = _x( 'MoM', 'change against the previous month', 'vireo-analytics' );
+		break;
+	default:
+		/* translators: %s: site name */
+		$heading = sprintf( __( 'Your week on %s', 'vireo-analytics' ), $site_name );
+		/* translators: %s: period label, in the hidden inbox preview text */
+		$preheader = sprintf( __( 'Your weekly snapshot · %s', 'vireo-analytics' ), $period_label );
+		$delta_label = _x( 'WoW', 'change against the previous week', 'vireo-analytics' );
+}
+
+/**
+ * How the email is branded. Pro's white-label settings supply a logo, an
+ * accent colour and whether the Vireo name appears in the footer.
+ *
+ * @param array{logo_url:string,accent:string,show_vireo:bool} $brand
+ */
+$brand = apply_filters(
+	'vireo_email_brand',
+	[
+		'logo_url'   => '',
+		'accent'     => '#0f172a',
+		'show_vireo' => true,
+	]
+);
+$brand_logo   = (string) ( $brand['logo_url'] ?? '' );
+$brand_accent = (string) ( $brand['accent'] ?? '#0f172a' );
+$brand_accent = preg_match( '/^#[0-9a-fA-F]{6}$/', $brand_accent ) ? $brand_accent : '#0f172a';
+$brand_vireo  = ! empty( $brand['show_vireo'] );
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Your week on <?php echo esc_html( $site_name ); ?></title>
+<title><?php echo esc_html( $heading ); ?></title>
 </head>
 <body style="margin:0;padding:0;background-color:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:#0f172a;">
 
@@ -48,7 +92,7 @@ $country_name_fn = [ '\\VireoAnalytics\\Email_Reports', 'country_name' ];
 	<?php if ( '' !== $insight ) : ?>
 		<?php echo esc_html( $insight ); ?>
 	<?php else : ?>
-		Your weekly snapshot · <?php echo esc_html( $period_label ); ?>
+		<?php echo esc_html( $preheader ); ?>
 	<?php endif; ?>
 </div>
 
@@ -63,13 +107,16 @@ $country_name_fn = [ '\\VireoAnalytics\\Email_Reports', 'country_name' ];
 						<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
 							<tr>
 								<td>
-									<div style="font-size:20px;font-weight:700;color:#0f172a;">Your week on <?php echo esc_html( $site_name ); ?></div>
+									<?php if ( '' !== $brand_logo ) : ?>
+										<img src="<?php echo esc_url( $brand_logo ); ?>" alt="" height="32" style="display:block;height:32px;max-width:200px;margin:0 0 12px;border:0;">
+									<?php endif; ?>
+									<div style="font-size:20px;font-weight:700;color:#0f172a;"><?php echo esc_html( $heading ); ?></div>
 									<div style="margin-top:2px;font-size:14px;color:#64748b;"><?php echo esc_html( $period_label ); ?></div>
 								</td>
 								<td align="right" valign="top" style="padding-top:4px;">
 									<?php if ( 0 !== $visitors_pct ) : ?>
 										<span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;<?php echo $visitors_pct > 0 ? 'background:#ecfdf5;color:#047857;' : 'background:#fef2f2;color:#b91c1c;'; ?>">
-											<?php echo $visitors_pct > 0 ? '+' : ''; ?><?php echo esc_html( (string) $visitors_pct ); ?>% WoW
+											<?php echo $visitors_pct > 0 ? '+' : ''; ?><?php echo esc_html( (string) $visitors_pct ); ?>% <?php echo esc_html( $delta_label ); ?>
 										</span>
 									<?php endif; ?>
 								</td>
@@ -155,7 +202,7 @@ $country_name_fn = [ '\\VireoAnalytics\\Email_Reports', 'country_name' ];
 				<?php if ( ! empty( $top_refs ) ) : ?>
 				<tr>
 					<td style="padding:20px 32px 4px;">
-						<div style="font-size:13px;font-weight:600;color:#0f172a;margin-bottom:8px;">Top Referrers</div>
+						<div style="font-size:13px;font-weight:600;color:#0f172a;margin-bottom:8px;">Where visitors came from</div>
 						<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="font-size:13px;">
 							<?php foreach ( $top_refs as $ref ) :
 								$host = (string) ( $ref['host'] ?? '' );
@@ -193,10 +240,12 @@ $country_name_fn = [ '\\VireoAnalytics\\Email_Reports', 'country_name' ];
 
 				<tr>
 					<td style="padding:20px 32px 28px;border-top:1px solid #f1f5f9;text-align:center;">
-						<a href="<?php echo esc_url( $dashboard_url ); ?>" style="display:inline-block;padding:10px 20px;background:#0f172a;color:#ffffff;text-decoration:none;border-radius:6px;font-size:13px;font-weight:600;">View full dashboard</a>
+						<a href="<?php echo esc_url( $dashboard_url ); ?>" style="display:inline-block;padding:10px 20px;background:<?php echo esc_attr( $brand_accent ); ?>;color:#ffffff;text-decoration:none;border-radius:6px;font-size:13px;font-weight:600;">View full dashboard</a>
 						<div style="margin-top:14px;font-size:12px;color:#94a3b8;">
 							<a href="<?php echo esc_url( $site_url ); ?>" style="color:#94a3b8;text-decoration:none;"><?php echo esc_html( (string) wp_parse_url( $site_url, PHP_URL_HOST ) ); ?></a>
-							&middot; Vireo Analytics
+							<?php if ( $brand_vireo ) : ?>
+								&middot; Vireo Analytics
+							<?php endif; ?>
 						</div>
 					</td>
 				</tr>

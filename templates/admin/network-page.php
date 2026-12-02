@@ -120,9 +120,5 @@ $va_net_base = add_query_arg( 'page', \VireoAnalytics\Network::PAGE, network_adm
 			<?php endforeach; ?>
 			</tbody>
 		</table>
-
-		<p class="description">
-			<?php esc_html_e( 'Totals are cached for fifteen minutes, since each one is a separate query against that site.', 'vireo-analytics' ); ?>
-		</p>
 	<?php endif; ?>
 </div>

@@ -13,6 +13,20 @@
 defined( 'ABSPATH' ) || exit;
 
 if ( empty( $va_gsc ) ) {
+	if ( empty( $va_connected ) && class_exists( \VireoAnalytics\Search_Console::class ) && ! \VireoAnalytics\Search_Console::configured() ) :
+		?>
+		<div class="va-card va-gsc">
+			<h2 class="va-card-title"><?php esc_html_e( 'Searches that found you', 'vireo-analytics' ); ?></h2>
+			<div class="va-empty va-empty-inline">
+				<div class="va-empty-title"><?php esc_html_e( 'See what people searched for', 'vireo-analytics' ); ?></div>
+				<div class="va-empty-sub"><?php esc_html_e( 'Only Search Console knows which searches showed your site. Connect it to list them here.', 'vireo-analytics' ); ?></div>
+				<p class="va-empty-action">
+					<a class="button" href="<?php echo esc_url( \VireoAnalytics\Settings::url( 'integrations' ) . '#vireo-gsc' ); ?>"><?php esc_html_e( 'Connect Search Console', 'vireo-analytics' ); ?></a>
+				</p>
+			</div>
+		</div>
+		<?php
+	endif;
 	return;
 }
 
@@ -34,7 +48,7 @@ $va_gsc_ctr = $va_gsc['impressions'] > 0
 		</div>
 		<div class="va-ai-stat va-ai-rate">
 			<span class="va-ai-num"><?php echo esc_html( number_format_i18n( $va_gsc_ctr, 1 ) ); ?>%</span>
-			<span class="va-ai-label"><?php esc_html_e( 'of those became a visit', 'vireo-analytics' ); ?></span>
+			<span class="va-ai-label"><?php esc_html_e( 'click-through rate', 'vireo-analytics' ); ?></span>
 		</div>
 		<div class="va-ai-stat">
 			<span class="va-ai-num"><?php echo esc_html( number_format_i18n( (float) $va_gsc['position'], 1 ) ); ?></span>
@@ -73,7 +87,4 @@ $va_gsc_ctr = $va_gsc['impressions'] > 0
 		</table>
 	<?php endif; ?>
 
-	<p class="va-vitals-footnote">
-		<?php esc_html_e( 'From Search Console, which reports a few days behind and leaves out rare searches.', 'vireo-analytics' ); ?>
-	</p>
 </div>

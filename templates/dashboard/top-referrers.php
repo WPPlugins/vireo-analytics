@@ -33,7 +33,8 @@ $section_meta = [
 	'search'   => __( 'Search', 'vireo-analytics' ),
 	'ai'       => __( 'AI assistants', 'vireo-analytics' ),
 	'social'   => __( 'Social', 'vireo-analytics' ),
-	'referral' => __( 'Referral', 'vireo-analytics' ),
+	'email'    => __( 'Email', 'vireo-analytics' ),
+	'referral' => __( 'Other sites', 'vireo-analytics' ),
 ];
 
 $empty_messages = [
@@ -41,7 +42,8 @@ $empty_messages = [
 	'search'   => __( 'No search traffic in this range.', 'vireo-analytics' ),
 	'ai'       => __( 'No AI assistant traffic in this range.', 'vireo-analytics' ),
 	'social'   => __( 'No social traffic in this range.', 'vireo-analytics' ),
-	'referral' => __( 'No referral traffic in this range.', 'vireo-analytics' ),
+	'email'    => __( 'No email traffic in this range. Tag newsletter links with utm_medium=email to count them here.', 'vireo-analytics' ),
+	'referral' => __( 'No visitors from other sites in this range.', 'vireo-analytics' ),
 ];
 
 // Direct contributes a number without contributing rows, so a site whose only
@@ -54,13 +56,18 @@ foreach ( $groups as $g ) {
 	}
 }
 
-$globe_svg = '<svg class="va-globe-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"/><path d="M1.75 8h12.5M8 1.75c2 2 2.5 4 2.5 6.25S10 12.25 8 14.25M8 1.75c-2 2-2.5 4-2.5 6.25S6 12.25 8 14.25"/></svg>';
 ?>
-<div class="va-card va-board va-board-referrers">
-	<h2 class="va-card-title"><?php esc_html_e( 'Top referrers', 'vireo-analytics' ); ?></h2>
-	<?php if ( ! $any_rows ) : ?>
+<?php
+$va_refs_blocked = isset( $va_unavailable['referrers'] ) ? (string) $va_unavailable['referrers'] : '';
+$va_refs_filters = isset( $filters_obj ) && $filters_obj instanceof \VireoAnalytics\Filters ? $filters_obj : null;
+?>
+<div class="va-card va-board va-board-referrers" id="va-top-referrers">
+	<?php echo Dashboard::card_title( __( 'Where visitors come from', 'vireo-analytics' ), $va_period ?? [ 'label' => '', 'title' => '', 'short' => '' ], false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside ?>
+	<?php if ( '' !== $va_refs_blocked ) : ?>
+		<?php $va_unavailable_card( $va_refs_blocked ); ?>
+	<?php elseif ( ! $any_rows ) : ?>
 		<div class="va-empty va-empty-inline">
-			<div class="va-empty-title"><?php esc_html_e( 'No referrers yet', 'vireo-analytics' ); ?></div>
+			<div class="va-empty-title"><?php esc_html_e( 'No visitors from other sites yet', 'vireo-analytics' ); ?></div>
 			<div class="va-empty-sub"><?php esc_html_e( 'When someone clicks through from another site, they\'ll show up here.', 'vireo-analytics' ); ?></div>
 		</div>
 	<?php else :
@@ -81,7 +88,7 @@ $globe_svg = '<svg class="va-globe-icon" xmlns="http://www.w3.org/2000/svg" view
 				<span class="va-ref-section-label"><?php echo esc_html( $label ); ?></span>
 				<?php
 				if ( 'direct' === $type && null !== $va_direct_delta ) {
-					$va_direct_chip = Dashboard::delta_chip( $va_direct_delta, (int) ( $va_direct['prior']['pageviews'] ?? 0 ) );
+					$va_direct_chip = Dashboard::delta_chip( $va_direct_delta, (int) ( $va_direct['prior']['pageviews'] ?? 0 ), 'up_good', $va_prior_cover ?? null );
 					if ( '' !== $va_direct_chip ) {
 						echo wp_kses_post( $va_direct_chip );
 					}
@@ -100,18 +107,23 @@ $globe_svg = '<svg class="va-globe-icon" xmlns="http://www.w3.org/2000/svg" view
 						$name      = vireo_referrer_label( $host );
 						$sub       = vireo_referrer_subtitle( $host );
 						$count     = (int) $row['pageviews'];
-						$chip      = Dashboard::delta_chip( $row['delta'] ?? null, $row['prior'] ?? null );
+						$chip      = Dashboard::delta_chip( $row['delta'] ?? null, $row['prior'] ?? null, 'up_good', $va_prior_cover ?? null );
 						$is_direct = 'direct' === $type;
+						$va_filter_btn = ( ! $is_direct && isset( $va_row_filter ) && ( null === $va_refs_filters || ! $va_refs_filters->has_ref() ) )
+							/* translators: %s: a referrer name, such as Google */
+							? $va_row_filter( [ 'ref' => $host ], sprintf( __( 'Filter by %s', 'vireo-analytics' ), $name ) )
+							: '';
 						$drill_url = $is_direct ? '' : add_query_arg(
-							[ 'page' => 'vireo-analytics', 'view' => 'referrer', 'url' => $host, '_vrn' => \VireoAnalytics\Dashboard::view_nonce() ],
+							[ 'page' => 'vireo-analytics', 'view' => 'referrer', 'url' => $host ] + ( 'custom' === ( $preset ?? '' ) ? [ 'start_date' => $start, 'end_date' => $end ] : [ 'period' => $preset ?? 'last_30' ] ),
 							admin_url( 'admin.php' )
 						);
 					?>
 						<li class="va-board-row">
 							<span class="va-board-lead">
-								<span class="va-board-icon-globe" aria-hidden="true"><?php echo $globe_svg; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Hard-coded SVG above. ?></span>
+								<span class="va-board-icon-globe" aria-hidden="true"><?php echo \VireoAnalytics\Referrer_Icons::svg( $host ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- bundled SVG, no user data ?></span>
 								<span class="va-board-label">
-									<span class="va-board-label-main" title="<?php echo esc_attr( $host ); ?>">
+									<?php $va_ref_note = \VireoAnalytics\Referrer_Icons::description( $host ); ?>
+									<span class="va-board-label-main" title="<?php echo esc_attr( '' !== $va_ref_note ? $va_ref_note : $host ); ?>">
 										<?php if ( '' !== $drill_url ) : ?>
 											<a href="<?php echo esc_url( $drill_url ); ?>"><?php echo esc_html( $name ); ?></a>
 										<?php else : ?>
@@ -121,9 +133,23 @@ $globe_svg = '<svg class="va-globe-icon" xmlns="http://www.w3.org/2000/svg" view
 									<?php if ( '' !== $sub ) : ?>
 										<span class="va-board-label-sub"><?php echo esc_html( $sub ); ?></span>
 									<?php endif; ?>
+									<?php if ( isset( $va_engagement['ref'][ $host ] ) ) : ?>
+										<?php $va_eng = \VireoAnalytics\Engagement_Basics::engagement_text( $va_engagement['ref'][ $host ] ); ?>
+										<span class="va-board-label-sub va-board-engagement" title="<?php echo esc_attr( $va_eng['title'] ); ?>"><?php echo esc_html( $va_eng['line'] ); ?></span>
+									<?php endif; ?>
+									<?php if ( ! empty( $row['suspect'] ) ) : ?>
+										<?php // Visits with no engagement at all: one page each, none on a post, from a host that just appeared. ?>
+										<span class="va-board-label-flag">
+											<span class="va-ref-suspect" title="<?php esc_attr_e( 'Every visit from this site viewed one page and none landed on a post, over a burst of days. That is what a compromised site or a spoofed referrer looks like, not readers. Nothing is removed until you block it.', 'vireo-analytics' ); ?>"><?php esc_html_e( 'suspected junk', 'vireo-analytics' ); ?></span>
+											<?php if ( current_user_can( 'manage_options' ) ) : ?>
+												<button type="button" class="button-link va-ref-block" data-va-block-referrer="<?php echo esc_attr( $host ); ?>"><?php esc_html_e( 'Block this referrer', 'vireo-analytics' ); ?></button>
+											<?php endif; ?>
+										</span>
+									<?php endif; ?>
 								</span>
 							</span>
 							<span class="va-board-tail">
+								<?php echo $va_filter_btn; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where built ?>
 								<?php if ( '' !== $chip ) : ?><?php echo wp_kses_post( $chip ); ?><?php endif; ?>
 								<span class="va-board-count" title="<?php echo esc_attr( number_format_i18n( $count ) ); ?>"><?php echo esc_html( Dashboard::abbrev( $count ) ); ?></span>
 							</span>

@@ -25,10 +25,28 @@ foreach ( $chart as $row ) {
 // Metric toggle. Persisted via URL (with the view nonce) so links retain the
 // chosen view; honored only on a trusted request.
 $metric_allowed = [ 'pv', 'vis', 'both' ];
-// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified in Dashboard::request_is_trusted()
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view state behind the capability check
 $metric         = ( Dashboard::request_is_trusted() && isset( $_GET['chart_metric'] ) ) ? sanitize_key( (string) $_GET['chart_metric'] ) : 'both';
 if ( ! in_array( $metric, $metric_allowed, true ) ) {
 	$metric = 'both';
+}
+
+// Under a filter that adds up many pages the visitor counts are a per-page
+// sum, so the chart draws pageviews only, as the hero does, and the series
+// carry no visitor figure to show.
+$va_no_visitors = ! empty( $hero['no_visitors'] );
+$va_series      = $chart;
+$va_series_prev = $chart_prev;
+if ( $va_no_visitors ) {
+	$metric    = 'pv';
+	$va_strip  = static function ( array $rows ): array {
+		foreach ( $rows as $i => $row ) {
+			unset( $rows[ $i ]['visitors'] );
+		}
+		return $rows;
+	};
+	$va_series      = $va_strip( (array) $chart );
+	$va_series_prev = $va_strip( (array) $chart_prev );
 }
 
 $metric_labels = [
@@ -42,42 +60,61 @@ $build_metric_url = static function ( string $m ): string {
 	$args = is_array( $args ) ? array_map( 'sanitize_text_field', wp_unslash( $args ) ) : [];
 	$args['page']         = 'vireo-analytics';
 	$args['chart_metric'] = $m;
-	$args['_vrn']         = Dashboard::view_nonce();
 	return add_query_arg( $args, admin_url( 'admin.php' ) );
 };
 
-$chart_mode   = isset( $va_chart_mode ) ? (string) $va_chart_mode : 'day';
-$hour_allowed = ! empty( $va_hour_allowed );
+$chart_mode  = isset( $va_chart_mode ) ? (string) $va_chart_mode : 'day';
+$chart_modes = isset( $va_chart_modes ) && is_array( $va_chart_modes ) ? $va_chart_modes : [ 'day' ];
+
+$mode_labels = [
+	'day'   => __( 'Day', 'vireo-analytics' ),
+	'hour'  => __( 'Hour', 'vireo-analytics' ),
+	'week'  => __( 'Week', 'vireo-analytics' ),
+	'month' => __( 'Month', 'vireo-analytics' ),
+	'year'  => __( 'Year', 'vireo-analytics' ),
+];
+$mode_titles = [
+	'day'   => __( 'Daily traffic', 'vireo-analytics' ),
+	'hour'  => __( 'Hourly traffic', 'vireo-analytics' ),
+	'week'  => __( 'Weekly traffic', 'vireo-analytics' ),
+	'month' => __( 'Monthly traffic', 'vireo-analytics' ),
+	'year'  => __( 'Yearly traffic', 'vireo-analytics' ),
+];
+
+// A filter combination no rollup can answer leaves the chart blank, with the
+// reason, rather than drawing the whole site under a filter chip.
+$chart_unavailable = isset( $va_unavailable['totals'] ) ? (string) $va_unavailable['totals'] : '';
+$prior_legend      = 'year' === (string) ( $hero['compare_mode'] ?? 'prior' )
+	? __( 'Same period last year', 'vireo-analytics' )
+	: __( 'Prior period', 'vireo-analytics' );
 
 $build_mode_url = static function ( string $mode ): string {
 	$args = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- building a URL only.
 	$args = is_array( $args ) ? array_map( 'sanitize_text_field', wp_unslash( $args ) ) : [];
 	$args['page'] = 'vireo-analytics';
-	if ( 'hour' === $mode ) {
-		$args['chart_mode'] = 'hour';
-	} else {
-		unset( $args['chart_mode'] );
-	}
-	$args['_vrn'] = Dashboard::view_nonce();
+	$args['chart_mode'] = $mode;
 	return add_query_arg( $args, admin_url( 'admin.php' ) );
 };
 ?>
 <div class="va-card va-chart-card">
 	<div class="va-card-head">
-		<h2 class="va-card-title"><?php echo 'hour' === $chart_mode ? esc_html__( 'Hourly traffic', 'vireo-analytics' ) : esc_html__( 'Daily traffic', 'vireo-analytics' ); ?></h2>
+		<?php echo Dashboard::card_title( $mode_titles[ $chart_mode ] ?? $mode_titles['day'], $va_period ?? [ 'label' => '', 'title' => '', 'short' => '' ], $compare && ! empty( $chart_prev ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside ?>
 		<div class="va-chart-head-right">
+			<?php
+			// The granularity switch only appears when there's a choice. A greyed-out
+			// Hour that explained itself in a hover title was invisible on phones and
+			// to keyboards; a range too short for a mode simply doesn't offer it.
+			?>
+			<?php if ( count( $chart_modes ) > 1 ) : ?>
 			<div class="va-chart-mode" role="group" aria-label="<?php esc_attr_e( 'Chart granularity', 'vireo-analytics' ); ?>">
-				<a class="va-chart-mode-btn<?php echo 'day' === $chart_mode ? ' is-active' : ''; ?>"
-				   href="<?php echo esc_url( $build_mode_url( 'day' ) ); ?>"
-				   aria-pressed="<?php echo 'day' === $chart_mode ? 'true' : 'false'; ?>"><?php esc_html_e( 'Day', 'vireo-analytics' ); ?></a>
-				<?php if ( $hour_allowed ) : ?>
-					<a class="va-chart-mode-btn<?php echo 'hour' === $chart_mode ? ' is-active' : ''; ?>"
-					   href="<?php echo esc_url( $build_mode_url( 'hour' ) ); ?>"
-					   aria-pressed="<?php echo 'hour' === $chart_mode ? 'true' : 'false'; ?>"><?php esc_html_e( 'Hour', 'vireo-analytics' ); ?></a>
-				<?php else : ?>
-					<span class="va-chart-mode-btn is-disabled" aria-disabled="true" title="<?php esc_attr_e( 'Hourly view is available for ranges up to 48 hours.', 'vireo-analytics' ); ?>"><?php esc_html_e( 'Hour', 'vireo-analytics' ); ?></span>
-				<?php endif; ?>
+				<?php foreach ( $chart_modes as $mode_key ) : ?>
+				<a class="va-chart-mode-btn<?php echo $mode_key === $chart_mode ? ' is-active' : ''; ?>"
+				   href="<?php echo esc_url( $build_mode_url( $mode_key ) ); ?>"
+				   aria-pressed="<?php echo $mode_key === $chart_mode ? 'true' : 'false'; ?>"><?php echo esc_html( $mode_labels[ $mode_key ] ); ?></a>
+				<?php endforeach; ?>
 			</div>
+			<?php endif; ?>
+			<?php if ( ! $va_no_visitors ) : ?>
 			<div class="va-chart-metric" role="group" aria-label="<?php esc_attr_e( 'Chart metric', 'vireo-analytics' ); ?>">
 				<?php foreach ( $metric_labels as $k => $label ) :
 					$is_active = ( $k === $metric );
@@ -88,23 +125,54 @@ $build_mode_url = static function ( string $mode ): string {
 					   aria-pressed="<?php echo $is_active ? 'true' : 'false'; ?>"><?php echo esc_html( $label ); ?></a>
 				<?php endforeach; ?>
 			</div>
+			<?php endif; ?>
 			<div class="va-chart-legend">
 				<span class="va-legend-dot va-legend-pv"></span><?php esc_html_e( 'Pageviews', 'vireo-analytics' ); ?>
+				<?php if ( ! $va_no_visitors ) : ?>
 				<span class="va-legend-dot va-legend-vis"></span><?php esc_html_e( 'Visitors', 'vireo-analytics' ); ?>
+				<?php endif; ?>
+				<?php foreach ( ( $va_extra ?? [] ) as $va_extra_item ) : ?>
+					<button type="button" class="va-legend-toggle" data-va-extra-toggle="<?php echo esc_attr( $va_extra_item['key'] ); ?>"
+						aria-pressed="<?php echo $va_extra_item['enabled'] ? 'true' : 'false'; ?>"
+						style="--va-extra-color:<?php echo esc_attr( $va_extra_item['color'] ); ?>">
+						<span class="va-mark va-mark-<?php echo esc_attr( $va_extra_item['shape'] ); ?>" aria-hidden="true"></span><?php echo esc_html( $va_extra_item['label'] ); ?>
+					</button>
+				<?php endforeach; ?>
 				<?php if ( $compare && ! empty( $chart_prev ) ) : ?>
-					<span class="va-legend-dot va-legend-prior"></span><?php esc_html_e( 'Prior period', 'vireo-analytics' ); ?>
+					<span class="va-legend-dot va-legend-prior"></span><?php
+					// The line is whole prior days even when the range ends today,
+					// which the headline above compares only up to this hour.
+					echo \VireoAnalytics\Dashboard::compare_weight( (string) $start, (string) $end ) < 1.0 && 'day' === $chart_mode
+						/* translators: %s: the compared period, such as "Prior period" */
+						? esc_html( sprintf( __( '%s, whole days', 'vireo-analytics' ), $prior_legend ) )
+						: esc_html( $prior_legend );
+					?>
 				<?php endif; ?>
 			</div>
 		</div>
 	</div>
 
+	<?php if ( '' !== $chart_unavailable ) : ?>
+	<div class="va-chart-host">
+		<?php $va_unavailable_card( $chart_unavailable ); ?>
+	</div>
+	<?php else : ?>
 	<div class="va-chart-host" data-va-chart
 		data-va-annotations="<?php echo esc_attr( (string) wp_json_encode( isset( $va_annotation_map ) ? $va_annotation_map : [] ) ); ?>"
-		data-va-series="<?php echo esc_attr( wp_json_encode( $chart ) ); ?>"
+		data-va-annotations-auto="<?php echo esc_attr( (string) wp_json_encode( isset( $va_annotation_auto ) ? (object) $va_annotation_auto : new \stdClass() ) ); ?>"
+		data-va-series="<?php echo esc_attr( wp_json_encode( $va_series ) ); ?>"
 		data-va-metric="<?php echo esc_attr( $metric ); ?>"
+		<?php if ( $va_no_visitors ) : ?>
+			data-va-no-visitors="1"
+		<?php endif; ?>
 		data-va-mode="<?php echo esc_attr( $chart_mode ); ?>"
+		data-va-partial="<?php echo esc_attr( 'day' === $chart_mode ? (string) ( $hero['today'] ?? '' ) : '' ); ?>"
+		<?php if ( ! empty( $va_extra ) ) : ?>
+			data-va-extra="<?php echo esc_attr( (string) wp_json_encode( \VireoAnalytics\Chart_Series::for_script( $va_extra ) ) ); ?>"
+		<?php endif; ?>
+		data-va-prior-label="<?php echo esc_attr( $prior_legend ); ?>"
 		<?php if ( $compare && ! empty( $chart_prev ) ) : ?>
-			data-va-series-prev="<?php echo esc_attr( wp_json_encode( $chart_prev ) ); ?>"
+			data-va-series-prev="<?php echo esc_attr( wp_json_encode( $va_series_prev ) ); ?>"
 		<?php endif; ?>>
 		<?php if ( ! $has_data ) : ?>
 			<div class="va-empty">
@@ -119,4 +187,5 @@ $build_mode_url = static function ( string $mode ): string {
 			</div>
 		<?php endif; ?>
 	</div>
+	<?php endif; ?>
 </div>

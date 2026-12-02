@@ -70,7 +70,8 @@ $source_labels = [
 	'search'   => __( 'Search', 'vireo-analytics' ),
 	'ai'       => __( 'AI assistants', 'vireo-analytics' ),
 	'social'   => __( 'Social', 'vireo-analytics' ),
-	'referral' => __( 'Referral', 'vireo-analytics' ),
+	'email'    => __( 'Email', 'vireo-analytics' ),
+	'referral' => __( 'Other sites', 'vireo-analytics' ),
 ];
 
 $overview_url = admin_url( 'admin.php?page=vireo-analytics' );
@@ -85,6 +86,7 @@ $overview_url = admin_url( 'admin.php?page=vireo-analytics' );
 			<h1 class="va-page-title"><?php echo esc_html( $va_title ); ?></h1>
 			<div class="va-page-sub"><?php echo esc_html( $range ); ?></div>
 		</header>
+		<hr class="wp-header-end">
 
 		<div class="va-controls va-yir-controls">
 			<?php if ( count( $va_yir_years ) > 1 ) : ?>
@@ -119,7 +121,7 @@ $overview_url = admin_url( 'admin.php?page=vireo-analytics' );
 						?>
 					</div>
 					<p class="va-empty-sub">
-						<?php esc_html_e( 'If another analytics tool counted this year, you can bring its history across and it will show here, marked as imported.', 'vireo-analytics' ); ?>
+						<?php esc_html_e( 'This review fills in on its own as visits are recorded; the first ones show up within a minute. If another analytics tool counted this year, its history can be imported and shows here marked as imported.', 'vireo-analytics' ); ?>
 						<a href="<?php echo esc_url( Settings::url( 'data' ) ); ?>"><?php esc_html_e( 'Import history', 'vireo-analytics' ); ?></a>
 					</p>
 				</div>
@@ -134,9 +136,6 @@ $overview_url = admin_url( 'admin.php?page=vireo-analytics' );
 						<?php echo $chip( $pv_change ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts above ?>
 						<?php echo esc_html( $compare_note ); ?>
 					</div>
-					<?php if ( null !== $prior && ! $prior['same_origin'] ) : ?>
-						<p class="va-yir-note"><?php esc_html_e( 'Part of one year was imported from another tool, which counts in its own way, so read the change as a rough guide.', 'vireo-analytics' ); ?></p>
-					<?php endif; ?>
 				</div>
 
 				<div class="va-card va-yir-stat">
@@ -146,7 +145,6 @@ $overview_url = admin_url( 'admin.php?page=vireo-analytics' );
 						<?php echo $chip( $vis_change ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts above ?>
 						<?php echo esc_html( $compare_note ); ?>
 					</div>
-					<p class="va-yir-note"><?php esc_html_e( 'Daily visitors added up. Someone who came on three different days counts three times, because Vireo can\'t recognise anyone from one day to the next.', 'vireo-analytics' ); ?></p>
 				</div>
 
 				<div class="va-card va-yir-stat">
@@ -196,6 +194,9 @@ $overview_url = admin_url( 'admin.php?page=vireo-analytics' );
 						$va_name   = Year_Review::month_name( (int) $month['month'] );
 						if ( $month['future'] ) {
 							$va_desc = __( 'still to come', 'vireo-analytics' );
+						} elseif ( ! empty( $month['partial'] ) ) {
+							/* translators: %s: number of pageviews */
+							$va_desc = sprintf( __( '%s pageviews so far this month', 'vireo-analytics' ), number_format_i18n( $va_pv ) );
 						} elseif ( 'imported' === $month['origin'] ) {
 							/* translators: %s: number of pageviews */
 							$va_desc = sprintf( __( '%s pageviews, imported', 'vireo-analytics' ), number_format_i18n( $va_pv ) );
@@ -207,10 +208,10 @@ $overview_url = admin_url( 'admin.php?page=vireo-analytics' );
 							$va_desc = sprintf( __( '%s pageviews', 'vireo-analytics' ), number_format_i18n( $va_pv ) );
 						}
 						?>
-						<div class="va-yir-col<?php echo $month['future'] ? ' is-future' : ''; ?>" role="listitem" aria-label="<?php echo esc_attr( $va_name . ': ' . $va_desc ); ?>" title="<?php echo esc_attr( $va_name . ': ' . $va_desc ); ?>">
+						<div class="va-yir-col<?php echo $month['future'] ? ' is-future' : ''; ?><?php echo ! empty( $month['partial'] ) ? ' is-partial' : ''; ?>" role="listitem" aria-label="<?php echo esc_attr( $va_name . ': ' . $va_desc ); ?>" title="<?php echo esc_attr( $va_name . ': ' . $va_desc ); ?>">
 							<div class="va-yir-val" aria-hidden="true"><?php echo $va_pv > 0 ? esc_html( Dashboard::abbrev( $va_pv ) ) : ''; ?></div>
 							<div class="va-yir-track" aria-hidden="true">
-								<div class="va-yir-barcol" style="height: <?php echo esc_attr( (string) $va_height ); ?>%;">
+								<div class="va-yir-barcol" style="--va-yir-h: <?php echo esc_attr( (string) $va_height ); ?>%;">
 									<?php if ( $va_imp > 0 ) : ?>
 										<div class="va-yir-bar-imported" style="flex-basis: <?php echo esc_attr( (string) $va_split ); ?>%;"></div>
 									<?php endif; ?>
@@ -219,7 +220,13 @@ $overview_url = admin_url( 'admin.php?page=vireo-analytics' );
 									<?php endif; ?>
 								</div>
 							</div>
-							<div class="va-yir-month" aria-hidden="true"><?php echo esc_html( wp_date( 'M', (int) gmmktime( 12, 0, 0, (int) $month['month'], 15, 2000 ) ) ); ?></div>
+							<div class="va-yir-month" aria-hidden="true">
+								<?php echo esc_html( wp_date( 'M', (int) gmmktime( 12, 0, 0, (int) $month['month'], 15, 2000 ) ) ); ?>
+								<?php if ( ! empty( $month['partial'] ) ) : ?>
+									<?php // The month in progress, so its short bar doesn't read as a collapse. ?>
+									<span class="va-yir-sofar"><?php esc_html_e( 'so far', 'vireo-analytics' ); ?></span>
+								<?php endif; ?>
+							</div>
 						</div>
 					<?php endforeach; ?>
 				</div>
@@ -239,18 +246,6 @@ $overview_url = admin_url( 'admin.php?page=vireo-analytics' );
 							<li><?php echo esc_html( $va_line ); ?></li>
 						<?php endforeach; ?>
 					</ul>
-					<p class="va-yir-note">
-						<?php
-						echo esc_html(
-							sprintf(
-								/* translators: 1: number of imported pageviews, 2: number counted by Vireo */
-								__( '%1$s pageviews this year came from imports and %2$s were counted by Vireo. Imported months are as the other tool counted them, which rarely matches Vireo exactly: tools filter bots and count visitors differently.', 'vireo-analytics' ),
-								number_format_i18n( (int) $review['imported']['pageviews'] ),
-								number_format_i18n( (int) $review['own']['pageviews'] )
-							)
-						);
-						?>
-					</p>
 				</div>
 			<?php endif; ?>
 
@@ -263,7 +258,7 @@ $overview_url = admin_url( 'admin.php?page=vireo-analytics' );
 								<li>
 									<span class="va-yir-list-label">
 										<?php if ( $va_row['post_id'] > 0 ) : ?>
-											<a href="<?php echo esc_url( add_query_arg( [ 'page' => 'vireo-analytics', 'view' => 'post', 'post_id' => $va_row['post_id'], '_vrn' => Dashboard::view_nonce() ], admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html( $va_row['label'] ); ?></a>
+											<a href="<?php echo esc_url( add_query_arg( [ 'page' => 'vireo-analytics', 'view' => 'post', 'post_id' => $va_row['post_id'] ], admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html( $va_row['label'] ); ?></a>
 										<?php else : ?>
 											<?php echo esc_html( $va_row['label'] ); ?>
 										<?php endif; ?>
@@ -289,7 +284,7 @@ $overview_url = admin_url( 'admin.php?page=vireo-analytics' );
 							<?php foreach ( $va_yir['new_posts'] as $va_row ) : ?>
 								<li>
 									<span class="va-yir-list-label">
-										<a href="<?php echo esc_url( add_query_arg( [ 'page' => 'vireo-analytics', 'view' => 'post', 'post_id' => $va_row['post_id'], '_vrn' => Dashboard::view_nonce() ], admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html( $va_row['label'] ); ?></a>
+										<a href="<?php echo esc_url( add_query_arg( [ 'page' => 'vireo-analytics', 'view' => 'post', 'post_id' => $va_row['post_id'] ], admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html( $va_row['label'] ); ?></a>
 										<span class="va-yir-list-meta"><?php echo esc_html( $va_row['published'] ); ?></span>
 									</span>
 									<span class="va-yir-list-num"><?php echo esc_html( number_format_i18n( $va_row['pageviews'] ) ); ?></span>
@@ -301,18 +296,33 @@ $overview_url = admin_url( 'admin.php?page=vireo-analytics' );
 					<?php endif; ?>
 				</div>
 
+				<?php
+				$va_cov      = isset( $va_yir['coverage'] ) && is_array( $va_yir['coverage'] ) ? $va_yir['coverage'] : null;
+				$va_cov_note = '';
+				if ( null !== $va_cov && '' !== $va_cov['from'] && $va_cov['from'] > $review['start'] ) {
+					/* translators: %s: a date such as "Aug 1, 2026" */
+					$va_cov_note = sprintf( __( 'Countries from %s onward. Earlier history has no country data.', 'vireo-analytics' ), vireo_format_day( (string) $va_cov['from'], 'M j, Y' ) );
+				} elseif ( null !== $va_cov && null !== $va_cov['share'] && $va_cov['share'] < 99.5 ) {
+					/* translators: %s: percentage of visitors whose country is known */
+					$va_cov_note = sprintf( __( 'Country known for %s%% of visitors.', 'vireo-analytics' ), number_format_i18n( (float) $va_cov['share'], 0 ) );
+				}
+				?>
 				<div class="va-card">
-					<h2 class="va-yir-title"><?php esc_html_e( 'Top countries', 'vireo-analytics' ); ?></h2>
+					<h2 class="va-yir-title" title="<?php echo esc_attr( trim( __( 'Visitors, added up day by day.', 'vireo-analytics' ) . ' ' . $va_cov_note ) ); ?>"><?php esc_html_e( 'Top countries', 'vireo-analytics' ); ?></h2>
 					<?php if ( $va_yir['countries'] ) : ?>
 						<ol class="va-yir-list">
 							<?php foreach ( $va_yir['countries'] as $va_row ) : ?>
 								<li>
-									<span class="va-yir-list-label"><?php echo esc_html( (string) $va_row['name'] ); ?></span>
+									<span class="va-yir-list-label">
+										<?php echo esc_html( (string) $va_row['name'] ); ?>
+										<?php if ( isset( $va_row['share'] ) && null !== $va_row['share'] ) : ?>
+											<span class="va-yir-list-meta"><?php echo esc_html( number_format_i18n( (float) $va_row['share'], (float) $va_row['share'] < 10 ? 1 : 0 ) . '%' ); ?></span>
+										<?php endif; ?>
+									</span>
 									<span class="va-yir-list-num"><?php echo esc_html( number_format_i18n( (int) $va_row['visitors'] ) ); ?></span>
 								</li>
 							<?php endforeach; ?>
 						</ol>
-						<p class="va-yir-note"><?php esc_html_e( 'Visitors, added up day by day.', 'vireo-analytics' ); ?></p>
 					<?php else : ?>
 						<p class="va-yir-none"><?php esc_html_e( 'No country data for this year.', 'vireo-analytics' ); ?></p>
 					<?php endif; ?>
@@ -321,7 +331,7 @@ $overview_url = admin_url( 'admin.php?page=vireo-analytics' );
 
 			<div class="va-row va-row-3">
 				<div class="va-card">
-					<h2 class="va-yir-title"><?php esc_html_e( 'How people arrived', 'vireo-analytics' ); ?></h2>
+					<h2 class="va-yir-title"><?php esc_html_e( 'How people arrived, in pageviews', 'vireo-analytics' ); ?></h2>
 					<?php if ( $va_yir['sources'] ) : ?>
 						<ul class="va-yir-list">
 							<?php foreach ( $va_yir['sources'] as $va_row ) : ?>
@@ -342,7 +352,7 @@ $overview_url = admin_url( 'admin.php?page=vireo-analytics' );
 							<?php endforeach; ?>
 						</ul>
 					<?php else : ?>
-						<p class="va-yir-none"><?php esc_html_e( 'No referrer data for this year.', 'vireo-analytics' ); ?></p>
+						<p class="va-yir-none"><?php esc_html_e( 'No data on where visitors came from this year.', 'vireo-analytics' ); ?></p>
 					<?php endif; ?>
 				</div>
 
@@ -378,26 +388,18 @@ $overview_url = admin_url( 'admin.php?page=vireo-analytics' );
 						<div class="va-yir-ai">
 							<div>
 								<div class="va-yir-stat-num"><?php echo esc_html( number_format_i18n( (int) $va_yir['ai']['crawled'] ) ); ?></div>
-								<div class="va-yir-stat-sub"><?php esc_html_e( 'pages taken by AI crawlers', 'vireo-analytics' ); ?></div>
+								<div class="va-yir-stat-sub"><?php esc_html_e( 'requests from AI crawlers', 'vireo-analytics' ); ?></div>
 							</div>
 							<div>
 								<div class="va-yir-stat-num"><?php echo esc_html( number_format_i18n( (int) $va_yir['ai']['referred'] ) ); ?></div>
 								<div class="va-yir-stat-sub"><?php esc_html_e( 'readers sent back', 'vireo-analytics' ); ?></div>
 							</div>
 						</div>
-						<?php if ( '' !== $va_yir['ai']['from'] ) : ?>
-							<p class="va-yir-note">
-								<?php
-								/* translators: %s: date Vireo started counting, such as "Dec 15" */
-								echo esc_html( sprintf( __( 'Since %s, when Vireo started counting. Imported history doesn\'t record crawlers, so earlier months are left out of both numbers.', 'vireo-analytics' ), Year_Review::short_date( $va_yir['ai']['from'] ) ) );
-								?>
-							</p>
-						<?php endif; ?>
 						<?php if ( null !== $va_yir['ai']['rate'] && $va_yir['ai']['referred'] > 0 ) : ?>
 							<p class="va-yir-note">
 								<?php
 								/* translators: %s: pages crawled per reader referred */
-								echo esc_html( sprintf( __( '%s pages taken for every reader sent.', 'vireo-analytics' ), number_format_i18n( (float) $va_yir['ai']['rate'], $va_yir['ai']['rate'] >= 10 ? 0 : 1 ) ) );
+								echo esc_html( sprintf( __( '%s crawler requests for every reader sent.', 'vireo-analytics' ), number_format_i18n( (float) $va_yir['ai']['rate'], $va_yir['ai']['rate'] >= 10 ? 0 : 1 ) ) );
 								?>
 							</p>
 						<?php endif; ?>

@@ -1,0 +1,21 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "vireo/opt-out",
+	"title": "Visitor opt-out",
+	"category": "widgets",
+	"icon": "hidden",
+	"description": "A checkbox that lets a visitor stop Vireo Analytics counting their visits. The choice is kept in their browser.",
+	"keywords": [ "opt out", "privacy", "analytics", "tracking", "consent" ],
+	"textdomain": "vireo-analytics",
+	"attributes": {
+		"label": { "type": "string", "default": "" }
+	},
+	"supports": {
+		"html": false,
+		"spacing": { "margin": true, "padding": true },
+		"typography": { "fontSize": true, "lineHeight": true },
+		"color": { "text": true, "background": true }
+	},
+	"editorScript": "file:./index.js"
+}

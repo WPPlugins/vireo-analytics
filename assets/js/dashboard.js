@@ -45,12 +45,82 @@
 		return fetch(window.vireoDash.ajaxUrl, {
 			method: 'POST',
 			credentials: 'same-origin',
+			keepalive: true,
 			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
 			body: body.toString(),
 		}).then(function (resp) {
 			if (!resp.ok) throw new Error('HTTP ' + resp.status);
 			return resp.json();
 		});
+	}
+
+	// The legend entry of an extra series is its switch. The new state is drawn
+	// at once and, when the series names an action, saved for this user.
+	function wireExtraToggles(root, chart) {
+		root.querySelectorAll('[data-va-extra-toggle]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const key = btn.getAttribute('data-va-extra-toggle');
+				const series = chart.extra.filter(function (s) { return s.key === key; })[0];
+				if (!series) return;
+				const next = !series.enabled;
+				chart.setExtra(key, next);
+				btn.setAttribute('aria-pressed', next ? 'true' : 'false');
+				if (series.persist) {
+					postAdminAjax(series.persist.action, series.persist.nonce, { enabled: next ? '1' : '0' }).catch(function () {});
+				}
+			});
+		});
+	}
+
+	// A short message with an optional action, announced to screen readers.
+	function showToast(message, actionLabel, onAction, ms) {
+		const toast = document.createElement('div');
+		toast.className = 'va-toast';
+		toast.setAttribute('role', 'status');
+		const text = document.createElement('span');
+		text.textContent = message;
+		toast.appendChild(text);
+		let timer = null;
+		function dismiss() {
+			window.clearTimeout(timer);
+			toast.remove();
+		}
+		if (actionLabel && onAction) {
+			const btn = document.createElement('button');
+			btn.type = 'button';
+			btn.className = 'va-toast-action';
+			btn.textContent = actionLabel;
+			btn.addEventListener('click', function () {
+				dismiss();
+				onAction();
+			});
+			toast.appendChild(btn);
+		}
+		document.body.appendChild(toast);
+		timer = window.setTimeout(dismiss, ms || 6000);
+		return dismiss;
+	}
+
+	// The range a detail view or a drill-down should open in: the one on
+	// screen now, not whatever the link was built with.
+	const RANGE_PARAMS = ['period', 'start_date', 'end_date', 'compare'];
+
+	function carryRange(href, current) {
+		let target;
+		let now;
+		try {
+			target = new URL(href, current);
+			now = new URL(current);
+		} catch (e) {
+			return href;
+		}
+		if (target.pathname !== now.pathname || target.searchParams.get('page') !== now.searchParams.get('page')) return href;
+		if (!now.searchParams.get('period')) return href;
+		RANGE_PARAMS.forEach(function (key) {
+			const v = now.searchParams.get(key);
+			if (v === null) target.searchParams.delete(key); else target.searchParams.set(key, v);
+		});
+		return target.toString();
 	}
 
 	// Gridlines on round numbers (1/2/5 × 10^n) rather than at half the peak,
@@ -71,12 +141,43 @@
 		return ticks;
 	}
 
+	// A mark for an extra series. Each series gets its own shape so the series
+	// is told apart by more than its colour.
+	function markPath(shape, cx, cy, r) {
+		if (shape === 'square') {
+			const q = r * 0.85;
+			return 'M' + (cx - q) + ' ' + (cy - q) + 'H' + (cx + q) + 'V' + (cy + q) + 'H' + (cx - q) + 'Z';
+		}
+		if (shape === 'triangle') {
+			return 'M' + cx + ' ' + (cy - r) + 'L' + (cx + r) + ' ' + (cy + r * 0.8) + 'L' + (cx - r) + ' ' + (cy + r * 0.8) + 'Z';
+		}
+		return 'M' + cx + ' ' + (cy - r) + 'L' + (cx + r) + ' ' + cy + 'L' + cx + ' ' + (cy + r) + 'L' + (cx - r) + ' ' + cy + 'Z';
+	}
+
+	// Step for a right-hand axis that has to share the left axis's gridlines:
+	// the smallest round step that reaches `max` in `intervals` steps.
+	function sharedStep(max, intervals) {
+		const need = Math.max(1, max / Math.max(1, intervals));
+		const mag = Math.pow(10, Math.floor(Math.log10(need)));
+		const norm = need / mag;
+		return (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag;
+	}
+
+	// One rule for every figure on every screen: exact with separators up to
+	// 999,999, one decimal and a letter above that.
 	function abbrev(n) {
 		n = Number(n) || 0;
-		if (n >= 1000000) return (Math.round(n / 100000) / 10).toString().replace(/\.0$/, '') + 'M';
-		if (n >= 10000) return Math.round(n / 1000) + 'k';
-		if (n >= 1000) return (Math.round(n / 100) / 10).toString().replace(/\.0$/, '') + 'k';
-		return Math.round(n).toString();
+		// The reader's own decimal mark, as the PHP side uses the site's.
+		const one = function (v) { return v.toLocaleString(undefined, { maximumFractionDigits: 1 }); };
+		const tiers = [[1e9, 'B'], [1e6, 'M']];
+		for (let i = 0; i < tiers.length; i++) {
+			if (n >= tiers[i][0]) {
+				const v = Math.round(n / (tiers[i][0] / 10)) / 10;
+				if (v >= 1000 && i > 0) return one(v / 1000) + tiers[i - 1][1];
+				return one(v) + tiers[i][1];
+			}
+		}
+		return Math.round(n).toLocaleString();
 	}
 
 	function fmtDateShort(iso) {
@@ -89,6 +190,14 @@
 		return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 	}
 
+	// "Sep 28, 2026" in the reader's own order: the notes list.
+	function fmtDateMedium(iso) {
+		const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+		if (!m) return iso || '';
+		const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+		return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+	}
+
 	function fmtDateLong(iso) {
 		const hm = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(iso || '');
 		if (hm) {
@@ -99,6 +208,15 @@
 		if (!m) return iso || '';
 		const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 		return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+	}
+
+	// Grouped bars (week, month, year) arrive with their own text.
+	function barShort(row) {
+		return (row && row.label) || fmtDateShort(row && row.date);
+	}
+
+	function barLong(row) {
+		return (row && row.label_long) || fmtDateLong(row && row.date);
 	}
 
 	function parseJsonAttr(el, attr) {
@@ -150,8 +268,21 @@
 		// Metric toggle: 'pv' | 'vis' | 'both'. Default 'both' for parity with
 		// the existing behaviour.
 		this.metric = (opts.metric === 'pv' || opts.metric === 'vis') ? opts.metric : 'both';
+		// The series carry no visitor figure under a filter that sums pages.
+		this.noVisitors = !!opts.noVisitors;
+		if (this.noVisitors) this.metric = 'pv';
 		// Date -> note. Answers "what happened here" on a spike nobody remembers.
 		this.notes = (opts.notes && typeof opts.notes === 'object') ? opts.notes : {};
+		this.autoNotes = (opts.autoNotes && typeof opts.autoNotes === 'object') ? opts.autoNotes : {};
+		// What the ghost line is: the prior period, or the same period last year.
+		this.priorLabel = opts.priorLabel || __('Prior period', 'vireo-analytics');
+		// The day still being written, drawn lighter and said to be "so far".
+		this.partial = opts.partial || '';
+		// The event screen reuses this chart for fires, not pageviews.
+		this.events = this.el.getAttribute('data-va-unit') === 'events';
+		// Extra series from other code (Pro's new sales), drawn as marks on a
+		// second axis. Empty on every chart that is not given any.
+		this.extra = Array.isArray(opts.extra) ? opts.extra : [];
 		this.tooltip = null;
 		this.svg = null;
 		this.render();
@@ -168,17 +299,52 @@
 		return sprintf(_n('%s visitor', '%s visitors', count, 'vireo-analytics'), fmtInt(count));
 	}
 
+	// The first series' noun: pageviews on traffic charts, events on an event's.
+	VaChart.prototype.countText = function (count) {
+		if (!this.events) return pageviewsText(count);
+		/* translators: %s: number of times an event was recorded. */
+		return sprintf(_n('%s event', '%s events', count, 'vireo-analytics'), fmtInt(count));
+	};
+
 	// What a screen reader hears instead of an unlabelled <svg> full of rects.
+	VaChart.prototype.activeExtra = function () {
+		return this.extra.filter(function (s) { return s.enabled; });
+	};
+
+	VaChart.prototype.setExtra = function (key, enabled) {
+		let changed = false;
+		this.extra.forEach(function (s) {
+			if (s.key === key && s.enabled !== !!enabled) {
+				s.enabled = !!enabled;
+				changed = true;
+			}
+		});
+		if (changed) this.render();
+	};
+
 	VaChart.prototype.summaryLabel = function () {
 		const n = this.data.length;
 		if (!n) return __('Daily traffic chart, no data.', 'vireo-analytics');
 		const totPv = this.data.reduce((s, d) => s + (d.pageviews | 0), 0);
 		const totVis = this.data.reduce((s, d) => s + (d.visitors | 0), 0);
-		return sprintf(
+		let label = this.noVisitors ? sprintf(
+			/* translators: 1: first date in the range, 2: last date, 3: pageview count with its noun. */
+			__('Daily traffic, %1$s to %2$s. %3$s. Use arrow keys to step through each day.', 'vireo-analytics'),
+			barLong(this.data[0]), barLong(this.data[n - 1]), this.countText(totPv)
+		) : sprintf(
 			/* translators: 1: first date in the range, 2: last date, 3: pageview count with its noun, 4: visitor count with its noun. */
 			__('Daily traffic, %1$s to %2$s. %3$s, %4$s. Use arrow keys to step through each day.', 'vireo-analytics'),
-			fmtDateLong(this.data[0].date), fmtDateLong(this.data[n - 1].date), pageviewsText(totPv), visitorsText(totVis)
+			barLong(this.data[0]), barLong(this.data[n - 1]), this.countText(totPv), visitorsText(totVis)
 		);
+		const names = this.activeExtra().map(function (s) { return s.label; });
+		if (names.length) {
+			label += ' ' + sprintf(
+				/* translators: %s: names of the extra series drawn on the chart, such as "New sales". */
+				__('Also plotted, on a second axis: %s.', 'vireo-analytics'),
+				names.join(', ')
+			);
+		}
+		return label;
 	};
 
 	// Per-bar label so keyboard and screen-reader users can read the values that
@@ -186,10 +352,14 @@
 	VaChart.prototype.pointLabel = function (idx) {
 		const d = this.data[idx] || {};
 		const p = this.prior[idx];
-		let s = sprintf(
+		let s = this.noVisitors ? sprintf(
+			/* translators: 1: date, 2: pageview count with its noun. */
+			__('%1$s: %2$s', 'vireo-analytics'),
+			barLong(d), this.countText(d.pageviews | 0)
+		) : sprintf(
 			/* translators: 1: date, 2: pageview count with its noun, 3: visitor count with its noun. */
 			__('%1$s: %2$s, %3$s', 'vireo-analytics'),
-			fmtDateLong(d.date), pageviewsText(d.pageviews | 0), visitorsText(d.visitors | 0)
+			barLong(d), this.countText(d.pageviews | 0), visitorsText(d.visitors | 0)
 		);
 		if (p) {
 			s += sprintf(
@@ -199,6 +369,10 @@
 			);
 		}
 		s += '.';
+		this.activeExtra().forEach(function (x) {
+			const pt = x.points[idx];
+			if (pt && pt.v > 0) s += ' ' + x.label + ': ' + pt.t.join(', ') + '.';
+		});
 		const note = this.noteFor(d.date);
 		if (note) {
 			s += ' ' + sprintf(
@@ -238,6 +412,7 @@
 
 	VaChart.prototype.setMetric = function (metric) {
 		if (metric !== 'pv' && metric !== 'vis' && metric !== 'both') return;
+		if (this.noVisitors) return;
 		if (metric === this.metric) return;
 		this.metric = metric;
 		this.el.setAttribute('data-va-metric', metric);
@@ -255,9 +430,14 @@
 		// the whole chart horizontally to fill the card — on a wide screen that's a
 		// ~1.4x distortion, and every axis label is SVG text, so the dates came out
 		// visibly squashed sideways.
-		const W = Math.max(320, Math.round(host.clientWidth || 900));
-		const H = 280;
-		const padL = 36, padR = 12, padT = 14, padB = 28;
+		const W = Math.max(240, Math.round(host.clientWidth || 900));
+		// Height comes from the stylesheet, which drops it on phones. A fixed 280
+		// against a 220px-tall box made the browser scale the whole drawing down
+		// to fit, so a phone got a chart three quarters as wide with tiny labels.
+		const H = parseInt(window.getComputedStyle(host).minHeight, 10) || 280;
+		const extraOn = this.activeExtra();
+		// Room for the right-hand axis labels only while an extra series is on.
+		const padL = 36, padR = extraOn.length ? 36 : 12, padT = 14, padB = 28;
 		const innerW = W - padL - padR;
 		const innerH = H - padT - padB;
 
@@ -271,9 +451,11 @@
 			(m, d) => Math.max(m, showsPv ? (d.pageviews | 0) : (d.visitors | 0)),
 			0
 		);
+		// The axis fits the current period, with a little headroom. Scaling to
+		// the prior period as well let one old spike squash every current bar;
+		// a prior value above the top is clipped there, with a marker.
 		const maxCur = peak(this.data);
-		const maxPrv = this.prior.length ? peak(this.prior) : 0;
-		const max = Math.max(1, maxCur, maxPrv);
+		const max = Math.max(1, maxCur * 1.12);
 
 		// Round the axis to human numbers instead of halving whatever the peak
 		// happened to be, and give a 90-day range more than three gridlines.
@@ -316,35 +498,28 @@
 		});
 		svg.appendChild(gridG);
 
-		// Prior period is reference data, so it gets a hairline at the level the
-		// metric reached, not a bar. Drawn as a filled rect of the same width it
-		// sat behind the current bar and towered over it on any day traffic fell,
-		// which handed the silhouette to the series nobody is asking about.
+		// Prior period is reference data, so it gets a ghost line through the
+		// level the metric reached each day, not a bar. Drawn as a filled rect of
+		// the same width it sat behind the current bar and towered over it on
+		// any day traffic fell, which handed the silhouette to the series nobody
+		// is asking about. One continuous line, as the day-by-day shape of last
+		// period is the point of overlaying it. A day with nothing sits on the
+		// baseline: breaking the line there left sparse sites with lone diagonal
+		// strokes and hid any day whose neighbours were both empty.
 		if (hasPrev) {
 			const prvCount = this.prior.length;
-			// A tick per day reads well over a month. Over ninety it degenerates into
-			// a cloud of dashes, so past that the marks join into one reference line.
-			const joined = n > 45;
 			let d = '';
-			let started = false;
+			const clipped = [];
 			for (let i = 0; i < prvCount; i++) {
 				const row = this.prior[i];
-				const v = showsPv ? (row.pageviews | 0) : (row.visitors | 0);
-				if (v <= 0) {
-					started = false;
-					continue;
-				}
-				const h = (v / axisMax) * innerH;
+				const v = Math.max(0, showsPv ? (row.pageviews | 0) : (row.visitors | 0));
+				const over = v > axisMax;
+				const h = (Math.min(v, axisMax) / axisMax) * innerH;
 				const idx = Math.round((i / Math.max(1, prvCount - 1)) * (n - 1));
-				const x = padL + idx * slot + (slot - barW) / 2;
+				const cx = padL + idx * slot + slot / 2;
 				const y = padT + innerH - h;
-				if (joined) {
-					const cx = x + barW / 2;
-					d += (started ? 'L' : 'M') + cx.toFixed(2) + ' ' + y.toFixed(2);
-					started = true;
-				} else {
-					d += 'M' + x.toFixed(2) + ' ' + y.toFixed(2) + 'h' + barW.toFixed(2);
-				}
+				d += (0 === i ? 'M' : 'L') + cx.toFixed(2) + ' ' + y.toFixed(2);
+				if (over) clipped.push([cx, y, v]);
 			}
 			if ('' !== d) {
 				const prvG = document.createElementNS(SVG_NS, 'g');
@@ -356,6 +531,22 @@
 				// stretching with it.
 				path.setAttribute('vector-effect', 'non-scaling-stroke');
 				prvG.appendChild(path);
+				// A prior value above the top sits on the top line with a marker
+				// rather than rescaling the whole chart around one old spike.
+				const priorLabel = this.priorLabel;
+				clipped.forEach(function (c) {
+					const m = document.createElementNS(SVG_NS, 'path');
+					m.setAttribute('class', 'va-chart-prev-clip');
+					m.setAttribute('d', 'M' + (c[0] - 4).toFixed(2) + ' ' + (c[1] + 5).toFixed(2) + 'L' + c[0].toFixed(2) + ' ' + (c[1] - 1).toFixed(2) + 'L' + (c[0] + 4).toFixed(2) + ' ' + (c[1] + 5).toFixed(2) + 'Z');
+					const t = document.createElementNS(SVG_NS, 'title');
+					t.textContent = sprintf(
+						/* translators: 1: the compared period, 2: its value, above the chart's top */
+						__('%1$s: %2$s, above the scale', 'vireo-analytics'),
+						priorLabel, abbrev(c[2])
+					);
+					m.appendChild(t);
+					prvG.appendChild(m);
+				});
 				svg.appendChild(prvG);
 			}
 		}
@@ -373,7 +564,8 @@
 			if (!note) continue;
 			const cx = padL + i * slot + slot / 2;
 			const pin = document.createElementNS(SVG_NS, 'g');
-			pin.setAttribute('class', 'va-chart-note');
+			const isAuto = Object.prototype.hasOwnProperty.call(this.autoNotes, this.data[i].date);
+			pin.setAttribute('class', isAuto ? 'va-chart-note is-auto' : 'va-chart-note');
 			pin.setAttribute('data-idx', String(i));
 			pin.setAttribute('aria-label', sprintf(
 				/* translators: 1: date, 2: the note pinned to it. */
@@ -390,10 +582,10 @@
 			guide.setAttribute('vector-effect', 'non-scaling-stroke');
 
 			const dot = document.createElementNS(SVG_NS, 'circle');
-			dot.setAttribute('class', 'va-chart-note-dot');
+			dot.setAttribute('class', isAuto ? 'va-chart-note-dot is-auto' : 'va-chart-note-dot');
 			dot.setAttribute('cx', String(cx));
 			dot.setAttribute('cy', String(padT - 6));
-			dot.setAttribute('r', '4');
+			dot.setAttribute('r', isAuto ? '3' : '4');
 
 			pin.appendChild(guide);
 			pin.appendChild(dot);
@@ -413,6 +605,11 @@
 		barsG.setAttribute('class', 'va-chart-bars');
 		const showPv  = this.metric === 'pv'  || this.metric === 'both';
 		const showVis = this.metric === 'vis' || this.metric === 'both';
+		// In Both mode the two series sit side by side. Overlaid, the lighter
+		// pageviews bar behind the darker visitors bar read as a stack, as if
+		// the light part were "pageviews that were not visitors".
+		const both = showPv && showVis;
+		const eachW = both ? Math.max(1.5, (barW - 2) / 2) : barW;
 		for (let i = 0; i < n; i++) {
 			const pv = this.data[i].pageviews | 0;
 			const vis = this.data[i].visitors | 0;
@@ -420,24 +617,26 @@
 			const hVis = vis > 0 ? (vis / axisMax) * innerH : 0;
 			const x = padL + i * slot + (slot - barW) / 2;
 			const yStart = padT + innerH;
+			const isPartial = !!this.partial && this.data[i].date === this.partial;
+			const partialCls = isPartial ? ' is-partial' : '';
 
-			// Pageviews bar (lighter, rendered first so visitors overlays).
+			// Pageviews bar.
 			const barPv = document.createElementNS(SVG_NS, 'rect');
-			barPv.setAttribute('class', 'va-chart-bar va-chart-bar-pv' + (showPv ? '' : ' is-hidden'));
+			barPv.setAttribute('class', 'va-chart-bar va-chart-bar-pv' + partialCls + (showPv ? '' : ' is-hidden'));
 			barPv.setAttribute('x', String(x));
 			barPv.setAttribute('y', String(yStart));
-			barPv.setAttribute('width', String(barW));
+			barPv.setAttribute('width', String(eachW));
 			barPv.setAttribute('height', '0');
 			barPv.setAttribute('rx', '2');
 			barPv.setAttribute('data-idx', String(i));
 			barPv.setAttribute('data-series', 'pv');
 
-			// Visitors bar (darker, narrower, overlayed).
+			// Visitors bar, beside it in Both mode.
 			const barVis = document.createElementNS(SVG_NS, 'rect');
-			barVis.setAttribute('class', 'va-chart-bar va-chart-bar-vis' + (showVis ? '' : ' is-hidden'));
-			barVis.setAttribute('x', String(x));
+			barVis.setAttribute('class', 'va-chart-bar va-chart-bar-vis' + partialCls + (showVis ? '' : ' is-hidden'));
+			barVis.setAttribute('x', String(both ? x + eachW + 2 : x));
 			barVis.setAttribute('y', String(yStart));
-			barVis.setAttribute('width', String(barW));
+			barVis.setAttribute('width', String(eachW));
 			barVis.setAttribute('height', '0');
 			barVis.setAttribute('rx', '2');
 			barVis.setAttribute('data-idx', String(i));
@@ -475,20 +674,70 @@
 
 		svg.appendChild(barsG);
 
+		if (extraOn.length) {
+			const exMax = extraOn.reduce(function (m, s) {
+				return s.points.reduce(function (mm, p) { return Math.max(mm, p.v); }, m);
+			}, 1);
+			const step = sharedStep(exMax, yTicks.length - 1);
+			const exAxis = document.createElementNS(SVG_NS, 'g');
+			exAxis.setAttribute('class', 'va-chart-extra-axis');
+			exAxis.style.setProperty('--va-extra-color', extraOn[0].color);
+			yTicks.forEach(function (v, i) {
+				const y = padT + innerH - (v / axisMax) * innerH;
+				const label = document.createElementNS(SVG_NS, 'text');
+				label.setAttribute('class', 'va-chart-axis-label va-chart-extra-label');
+				label.setAttribute('x', String(W - padR + 6));
+				label.setAttribute('y', String(y + 3));
+				label.textContent = abbrev(Math.round(i * step));
+				exAxis.appendChild(label);
+			});
+			svg.appendChild(exAxis);
+
+			extraOn.forEach(function (s) {
+				const g = document.createElementNS(SVG_NS, 'g');
+				g.setAttribute('class', 'va-chart-extra');
+				g.setAttribute('data-series', s.key);
+				g.style.setProperty('--va-extra-color', s.color);
+				const top = step * (yTicks.length - 1);
+				for (let i = 0; i < n; i++) {
+					const pt = s.points[i];
+					if (!pt || pt.v <= 0) continue;
+					const cx = padL + i * slot + slot / 2;
+					const cy = padT + innerH - (Math.min(pt.v, top) / top) * innerH;
+					const mark = document.createElementNS(SVG_NS, 'path');
+					mark.setAttribute('class', 'va-chart-extra-mark');
+					mark.setAttribute('d', markPath(s.shape, cx, cy, 6));
+					mark.setAttribute('data-idx', String(i));
+					g.appendChild(mark);
+				}
+				svg.appendChild(g);
+			});
+		}
+
 		const axisG = document.createElementNS(SVG_NS, 'g');
 		axisG.setAttribute('class', 'va-chart-axis-x');
-		const stride = pickStride(n);
+		// Spacing follows the width as well as the day count: about 64px per date
+		// keeps "Sep 14" clear of its neighbour on a phone and in longer
+		// languages. A stride label too close to the last date is dropped so the
+		// two endpoints never collide.
+		// One even step from the first day; the last day is labelled only when
+		// it does not crowd the label before it, so the ticks never read
+		// "16, 19, 22 … 10, 13, 15".
+		const stride = Math.max(pickStride(n), Math.ceil(n / Math.max(2, Math.floor(innerW / 64))));
+		let lastLabeled = -1;
 		for (let i = 0; i < n; i++) {
-			const isEdge = i === 0 || i === n - 1;
-			if (!isEdge && i % stride !== 0) continue;
+			const isLast = i === n - 1;
+			if (!isLast && i % stride !== 0) continue;
+			if (isLast && lastLabeled >= 0 && (i - lastLabeled) * slot < 56) continue;
 			const x = padL + i * slot + slot / 2;
 			const label = document.createElementNS(SVG_NS, 'text');
 			label.setAttribute('class', 'va-chart-axis-label');
 			label.setAttribute('x', String(x));
 			label.setAttribute('y', String(H - 8));
-			label.setAttribute('text-anchor', i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle');
-			label.textContent = fmtDateShort(this.data[i].date);
+			label.setAttribute('text-anchor', i === 0 ? 'start' : isLast ? 'end' : 'middle');
+			label.textContent = barShort(this.data[i]);
 			axisG.appendChild(label);
+			lastLabeled = i;
 		}
 		svg.appendChild(axisG);
 
@@ -583,26 +832,38 @@
 		if (!d) return;
 		const prev = this.prior[idx];
 
+		const soFar = this.partial && d.date === this.partial
+			/* translators: %s: a date; the day is still in progress */
+			? sprintf(__('%s, so far today', 'vireo-analytics'), fmtDateLong(d.date))
+			: barLong(d);
 		const parts = [
-			'<div class="va-chart-tooltip-date">' + escapeHtml(fmtDateLong(d.date)) + '</div>',
-			'<div class="va-chart-tooltip-row"><span class="va-dot pv"></span>' + escapeHtml(sprintf(
-				/* translators: %s: pageview count. */
-				_n('%s pageview', '%s pageviews', d.pageviews | 0, 'vireo-analytics'),
-				fmtInt(d.pageviews)
-			)) + '</div>',
-			'<div class="va-chart-tooltip-row"><span class="va-dot uv"></span>' + escapeHtml(sprintf(
+			'<div class="va-chart-tooltip-date">' + escapeHtml(soFar) + '</div>',
+			'<div class="va-chart-tooltip-row"><span class="va-dot pv"></span>' + escapeHtml(this.countText(d.pageviews | 0)) + '</div>'
+		];
+		if (!this.noVisitors) {
+			parts.push('<div class="va-chart-tooltip-row"><span class="va-dot uv"></span>' + escapeHtml(sprintf(
 				/* translators: %s: visitor count. */
 				_n('%s visitor', '%s visitors', d.visitors | 0, 'vireo-analytics'),
 				fmtInt(d.visitors)
-			)) + '</div>'
-		];
-		if (prev) {
-			parts.push('<div class="va-chart-tooltip-row"><span class="va-dot prv"></span>' + escapeHtml(sprintf(
-				/* translators: %s: pageview count in the prior period. */
-				__('%s prior', 'vireo-analytics'),
-				fmtInt(prev.pageviews)
 			)) + '</div>');
 		}
+		if (prev) {
+			parts.push('<div class="va-chart-tooltip-row"><span class="va-dot prv"></span>' + escapeHtml(sprintf(
+				/* translators: 1: the compared period, such as "Prior period", 2: its pageview count with its noun. */
+				__('%1$s: %2$s', 'vireo-analytics'),
+				this.priorLabel,
+				this.countText(prev.pageviews | 0)
+			)) + '</div>');
+		}
+		this.activeExtra().forEach(function (x) {
+			const pt = x.points[idx];
+			const rows = pt && pt.v > 0 && pt.t.length ? pt.t : [x.label + ': 0'];
+			rows.forEach(function (line, k) {
+				parts.push('<div class="va-chart-tooltip-row" style="--va-extra-color:' + escapeHtml(x.color) + '">'
+					+ (k === 0 ? '<span class="va-mark va-mark-' + escapeHtml(x.shape) + '"></span>' : '<span class="va-mark-gap"></span>')
+					+ escapeHtml(line) + '</div>');
+			});
+		});
 		const note = this.noteFor(d.date);
 		if (note) {
 			parts.push('<div class="va-chart-tooltip-note">' + escapeHtml(String(note)) + '</div>');
@@ -645,19 +906,30 @@
 		if (!Array.isArray(data) || data.length < 2) return;
 
 		const W = 240, H = 40, pad = 2;
-		const max = data.reduce(function (m, d) { return Math.max(m, d.pageviews | 0); }, 0) || 1;
+		// `value` is a series of its own: time on page or bounce rate per day.
+		const metric = host.getAttribute('data-va-spark-metric');
+		const key = metric === 'visitors' || metric === 'value' ? metric : 'pageviews';
+		// Today is still being written. Drawn like the others the last point
+		// was a cliff at the end of every tile, so the segment into it is
+		// dashed with a lighter fill, and the average ignores it, as the
+		// analytics convention has it.
+		const partial = host.hasAttribute('data-va-spark-partial');
+		const complete = partial ? data.slice(0, -1) : data;
+		const max = data.reduce(function (m, d) { return Math.max(m, +d[key] || 0); }, 0) || 1;
 		const step = (W - 2 * pad) / Math.max(1, data.length - 1);
 
 		const coords = data.map(function (d, i) {
 			const x = pad + i * step;
-			const y = pad + (H - 2 * pad) - ((d.pageviews | 0) / max) * (H - 2 * pad);
+			const y = pad + (H - 2 * pad) - ((+d[key] || 0) / max) * (H - 2 * pad);
 			return [x.toFixed(2), y.toFixed(2)];
 		});
+		const solid = partial ? coords.slice(0, -1) : coords;
 
-		const line = coords.map(function (c) { return c[0] + ',' + c[1]; }).join(' ');
-		let area = 'M ' + coords[0][0] + ' ' + (H - pad);
-		coords.forEach(function (c) { area += ' L ' + c[0] + ' ' + c[1]; });
-		area += ' L ' + coords[coords.length - 1][0] + ' ' + (H - pad) + ' Z';
+		const areaOf = function (pts) {
+			let d = 'M ' + pts[0][0] + ' ' + (H - pad);
+			pts.forEach(function (c) { d += ' L ' + c[0] + ' ' + c[1]; });
+			return d + ' L ' + pts[pts.length - 1][0] + ' ' + (H - pad) + ' Z';
+		};
 
 		const svg = document.createElementNS(SVG_NS, 'svg');
 		svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
@@ -666,13 +938,41 @@
 
 		const areaEl = document.createElementNS(SVG_NS, 'path');
 		areaEl.setAttribute('class', 'va-spark-area');
-		areaEl.setAttribute('d', area);
+		areaEl.setAttribute('d', areaOf(solid));
 		svg.appendChild(areaEl);
 
 		const lineEl = document.createElementNS(SVG_NS, 'polyline');
 		lineEl.setAttribute('class', 'va-spark-line');
-		lineEl.setAttribute('points', line);
+		lineEl.setAttribute('points', solid.map(function (c) { return c[0] + ',' + c[1]; }).join(' '));
 		svg.appendChild(lineEl);
+
+		if (partial && solid.length) {
+			const tail = coords.slice(-2);
+			const tailArea = document.createElementNS(SVG_NS, 'path');
+			tailArea.setAttribute('class', 'va-spark-area va-spark-area-partial');
+			tailArea.setAttribute('d', areaOf(tail));
+			svg.appendChild(tailArea);
+			const tailLine = document.createElementNS(SVG_NS, 'polyline');
+			tailLine.setAttribute('class', 'va-spark-line va-spark-line-partial');
+			tailLine.setAttribute('points', tail.map(function (c) { return c[0] + ',' + c[1]; }).join(' '));
+			tailLine.setAttribute('vector-effect', 'non-scaling-stroke');
+			svg.appendChild(tailLine);
+		}
+
+		// The average card draws its own level across the trend, over the
+		// complete days only.
+		if (host.hasAttribute('data-va-spark-average')) {
+			const avg = complete.reduce(function (s, d) { return s + (+d[key] || 0); }, 0) / Math.max(1, complete.length);
+			const ay = (pad + (H - 2 * pad) - (avg / max) * (H - 2 * pad)).toFixed(2);
+			const avgEl = document.createElementNS(SVG_NS, 'line');
+			avgEl.setAttribute('class', 'va-spark-avg');
+			avgEl.setAttribute('x1', String(pad));
+			avgEl.setAttribute('x2', String(W - pad));
+			avgEl.setAttribute('y1', ay);
+			avgEl.setAttribute('y2', ay);
+			avgEl.setAttribute('vector-effect', 'non-scaling-stroke');
+			svg.appendChild(avgEl);
+		}
 
 		host.textContent = '';
 		host.appendChild(svg);
@@ -682,16 +982,72 @@
 	// Custom-range panel toggle
 	// ---------------------------------------------------------------------
 
+	// Links acting as switches answer Space like a real switch would.
+	function wireSwitchLinks(root) {
+		root.querySelectorAll('[data-va-switch]').forEach(function (el) {
+			el.addEventListener('keydown', function (ev) {
+				if (ev.key !== ' ') return;
+				ev.preventDefault();
+				el.click();
+			});
+		});
+	}
+
+	// The phone range select: a preset navigates, Custom opens the date panel.
+	function wireRangeSelect(root) {
+		const select = root.querySelector('[data-va-range-select]');
+		if (!select) return;
+		select.addEventListener('change', function () {
+			if (select.value === 'custom') {
+				const trigger = root.querySelector('[data-va-custom]');
+				if (trigger) trigger.click();
+				return;
+			}
+			// Keep the open tab, which may have changed in place since load.
+			const target = new URL(select.value, window.location.href);
+			const tab = new URL(window.location.href).searchParams.get('tab');
+			if (tab) target.searchParams.set('tab', tab); else target.searchParams.delete('tab');
+			window.location.href = target.toString();
+		});
+	}
+
+	// What changed shows five rows a side; the button reveals the rest.
+	function wireDriversMore(root) {
+		root.querySelectorAll('[data-va-drivers-more]').forEach(function (btn) {
+			const group = btn.closest('[data-va-drivers-group]');
+			if (!group) return;
+			const more = btn.textContent.trim();
+			btn.addEventListener('click', function () {
+				const open = group.classList.toggle('is-expanded');
+				btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+				btn.textContent = open ? __('Show fewer', 'vireo-analytics') : more;
+			});
+		});
+	}
+
 	function wireCustomPanel(root) {
 		const trigger = root.querySelector('[data-va-custom]');
 		const panel = root.querySelector('[data-va-custom-panel]');
 		if (!trigger || !panel) return;
 		trigger.addEventListener('click', function (ev) {
 			ev.preventDefault();
-			if (panel.hasAttribute('hidden')) {
+			const opening = panel.hasAttribute('hidden');
+			if (opening) {
 				panel.removeAttribute('hidden');
+				// Straight into the first date, so a keyboard user lands where
+				// the panel appeared.
+				const first = panel.querySelector('input[type="date"]');
+				if (first) first.focus();
 			} else {
 				panel.setAttribute('hidden', '');
+			}
+			trigger.setAttribute('aria-expanded', opening ? 'true' : 'false');
+		});
+		// role="button" on a link: Space should press it too.
+		trigger.addEventListener('keydown', function (ev) {
+			if (ev.key === ' ') {
+				ev.preventDefault();
+				trigger.click();
 			}
 		});
 	}
@@ -712,6 +1068,7 @@
 
 	function wireFilterBar(root) {
 		wireSiteSwitch(root);
+		wireCompareMode(root);
 		const bar = root.querySelector('[data-va-filter-bar]');
 		if (!bar) return;
 		bar.querySelectorAll('[data-va-filter]').forEach(function (sel) {
@@ -726,6 +1083,168 @@
 				}
 			});
 		});
+		wireSavedViews(root, bar);
+	}
+
+	// Phones: the three filters and Save view fold into one Filters button, with
+	// the active filters still shown beside it.
+	function wireFiltersToggle(root) {
+		const bar = root.querySelector('[data-va-filter-bar]');
+		if (!bar || bar.querySelector('.va-filters-toggle')) return;
+		const btn = document.createElement('button');
+		btn.type = 'button';
+		btn.className = 'va-filters-toggle';
+		btn.setAttribute('aria-expanded', 'false');
+		const label = document.createElement('span');
+		label.textContent = __('Filters', 'vireo-analytics');
+		btn.appendChild(label);
+		const active = [].slice.call(bar.querySelectorAll('select[data-va-filter]')).filter(function (sel) { return sel.value !== ''; }).length;
+		if (active) {
+			const count = document.createElement('span');
+			count.className = 'va-filters-count';
+			count.textContent = String(active);
+			btn.appendChild(count);
+		}
+		btn.addEventListener('click', function () {
+			const open = bar.classList.toggle('is-open');
+			btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+		});
+		bar.classList.add('has-toggle');
+		bar.insertBefore(btn, bar.firstChild);
+	}
+
+	// Phones: Year in review, Print and Export share one menu. On wider screens the
+	// menu is transparent and both stay where they were.
+	function wireControlsMenu(root) {
+		root.querySelectorAll('.va-controls-end').forEach(function (end) {
+			if (end.querySelector('.va-more')) return;
+			const items = [].slice.call(end.querySelectorAll('.va-yir-link, .va-print-btn, .va-export'));
+			if (items.length < 2) return;
+			const wrap = document.createElement('div');
+			wrap.className = 'va-more';
+			const btn = document.createElement('button');
+			btn.type = 'button';
+			btn.className = 'va-more-btn';
+			btn.setAttribute('aria-expanded', 'false');
+			btn.textContent = __('More', 'vireo-analytics');
+			const menu = document.createElement('div');
+			menu.className = 'va-more-menu';
+			items.forEach(function (item) { menu.appendChild(item); });
+			wrap.appendChild(btn);
+			wrap.appendChild(menu);
+			end.insertBefore(wrap, end.firstChild);
+
+			function setOpen(open) {
+				wrap.classList.toggle('is-open', open);
+				btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+			}
+			btn.addEventListener('click', function () { setOpen(!wrap.classList.contains('is-open')); });
+			document.addEventListener('click', function (ev) {
+				if (!wrap.isConnected) return;
+				if (!wrap.contains(ev.target)) setOpen(false);
+			});
+			wrap.addEventListener('keydown', function (ev) {
+				if (ev.key === 'Escape') { setOpen(false); btn.focus(); }
+			});
+		});
+	}
+
+	// Previous period or same period last year: the options carry their URLs.
+	function wireCompareMode(root) {
+		const select = root.querySelector('[data-va-compare-mode]');
+		if (!select) return;
+		select.addEventListener('change', function () {
+			if (select.value) navigate(select.value, true);
+		});
+	}
+
+	// Saved views: pick one from the select, name and save the one on screen,
+	// or forget it. The list and the buttons come back from the server with the
+	// next render, so nothing here has to keep its own copy.
+	function wireSavedViews(root, bar) {
+		const box = bar.querySelector('[data-va-views]');
+		if (!box) return;
+
+		const status = box.querySelector('[data-va-view-status]');
+		const say = function (text) { if (status) status.textContent = text; };
+
+		const pick = box.querySelector('[data-va-view-select]');
+		if (pick) {
+			pick.addEventListener('change', function () {
+				if (pick.value) navigate(pick.value, true);
+			});
+		}
+
+		const save = box.querySelector('[data-va-view-save]');
+		const form = box.querySelector('[data-va-view-form]');
+		const name = box.querySelector('[data-va-view-name]');
+		if (save && form && name) {
+			save.addEventListener('click', function () {
+				const open = form.hasAttribute('hidden');
+				form.toggleAttribute('hidden', !open);
+				save.setAttribute('aria-expanded', open ? 'true' : 'false');
+				if (open) name.focus();
+			});
+			const close = function () {
+				form.setAttribute('hidden', '');
+				save.setAttribute('aria-expanded', 'false');
+				save.focus();
+			};
+			const cancel = box.querySelector('[data-va-view-cancel]');
+			if (cancel) cancel.addEventListener('click', close);
+			name.addEventListener('keydown', function (ev) {
+				if (ev.key === 'Escape') { ev.preventDefault(); close(); }
+				if (ev.key === 'Enter') { ev.preventDefault(); submit(); }
+			});
+			const confirm = box.querySelector('[data-va-view-confirm]');
+			if (confirm) confirm.addEventListener('click', submit);
+
+			function submit() {
+				const label = name.value.trim();
+				if (!label) { name.focus(); return; }
+				const params = readViewParams(box);
+				const body = { name: label };
+				Object.keys(params).forEach(function (key) { body['params[' + key + ']'] = params[key]; });
+				say(__('Saving…', 'vireo-analytics'));
+				postAdminAjax('vireo_save_view', window.vireoDash.savedViewsNonce, body)
+					.then(function (res) {
+						if (!res || !res.success || !res.data || !res.data.url) {
+							throw new Error(res && res.data && res.data.message ? res.data.message : 'save failed');
+						}
+						say(__('View saved.', 'vireo-analytics'));
+						navigate(res.data.url, true);
+					})
+					.catch(function (err) {
+						say(err && err.message && err.message !== 'save failed' ? err.message : __('The view could not be saved.', 'vireo-analytics'));
+					});
+			}
+		}
+
+		const del = box.querySelector('[data-va-view-delete]');
+		if (del) {
+			del.addEventListener('click', function () {
+				say(__('Forgetting…', 'vireo-analytics'));
+				postAdminAjax('vireo_delete_view', window.vireoDash.savedViewsNonce, { id: del.getAttribute('data-va-view-delete') })
+					.then(function () {
+						say(__('View forgotten.', 'vireo-analytics'));
+						navigate(window.location.href, false);
+					})
+					.catch(function () { say(__('The view could not be forgotten.', 'vireo-analytics')); });
+			});
+		}
+	}
+
+	// The view's params, printed by PHP as JSON so the save sends exactly what
+	// the page shows, nonce and tab aside.
+	function readViewParams(box) {
+		const el = box.querySelector('[data-va-view-params]');
+		if (!el) return {};
+		try {
+			const parsed = JSON.parse(el.textContent || '{}');
+			return parsed && typeof parsed === 'object' ? parsed : {};
+		} catch (e) {
+			return {};
+		}
 	}
 
 	// ---------------------------------------------------------------------
@@ -801,7 +1320,7 @@
 				root.removeAttribute('aria-busy');
 
 				init();
-				// world-map.js hangs off this: its cards were just replaced.
+				// Add-ons that draw into the cards re-run on this.
 				document.dispatchEvent(new CustomEvent('vireo:rendered'));
 				window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 			})
@@ -822,11 +1341,20 @@
 		if (root.dataset.vaNavBound) return;
 		root.dataset.vaNavBound = '1';
 
+		// Drill-downs and the way back open in the range on screen.
+		root.addEventListener('click', function (ev) {
+			const a = ev.target.closest ? ev.target.closest('a[href]') : null;
+			if (!a || a.target || a.matches('.va-preset-btn, .va-compare-toggle, .va-chart-mode-btn, .va-filter-tag, .va-filter-clear, .va-row-filter, .va-tab, .va-yir-link, [data-va-custom], .screen-reader-text')) return;
+			if (!/[?&](view|tab)=/.test(a.getAttribute('href')) && !a.classList.contains('va-back-link')) return;
+			const href = carryRange(a.href, window.location.href);
+			if (href !== a.href) a.setAttribute('href', href);
+		});
+
 		root.addEventListener('click', function (ev) {
 			// Let the user open things in a new tab/window as they expect.
 			if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
 
-			const link = ev.target.closest('.va-preset-btn, .va-compare-toggle, .va-chart-mode-btn');
+			const link = ev.target.closest('.va-preset-btn, .va-compare-toggle, .va-chart-mode-btn, .va-filter-tag, .va-filter-clear, .va-row-filter, .va-filter-note a');
 			if (!link || link.tagName !== 'A') return;
 			if (link.hasAttribute('data-va-custom')) return; // opens the custom-range panel
 
@@ -856,42 +1384,6 @@
 
 	// Technology card: one card, three tabs. Browsers, OS and device types used to
 	// be three near-identical cards eating a full row.
-	function wireTechTabs(root) {
-		root.querySelectorAll('[data-va-tech]').forEach(function (card) {
-			const tabs = [].slice.call(card.querySelectorAll('[data-va-tech-tab]'));
-			if (!tabs.length) return;
-
-			function select(key, focus) {
-				tabs.forEach(function (tab) {
-					const active = tab.getAttribute('data-va-tech-tab') === key;
-					tab.classList.toggle('is-active', active);
-					tab.setAttribute('aria-selected', active ? 'true' : 'false');
-					tab.setAttribute('tabindex', active ? '0' : '-1');
-					if (active && focus) tab.focus();
-				});
-				card.querySelectorAll('[data-va-tech-panel]').forEach(function (panel) {
-					panel.hidden = panel.getAttribute('data-va-tech-panel') !== key;
-				});
-			}
-
-			tabs.forEach(function (tab) {
-				tab.addEventListener('click', function () {
-					select(tab.getAttribute('data-va-tech-tab'), false);
-				});
-			});
-
-			// Arrow keys move between tabs, which is what a tablist is supposed to do.
-			card.addEventListener('keydown', function (ev) {
-				if (!ev.target.hasAttribute('data-va-tech-tab')) return;
-				const step = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
-				if (!step) return;
-				ev.preventDefault();
-				const i = tabs.indexOf(ev.target);
-				const next = tabs[(i + step + tabs.length) % tabs.length];
-				select(next.getAttribute('data-va-tech-tab'), true);
-			});
-		});
-	}
 
 	// ---------------------------------------------------------------------
 	// Init
@@ -901,15 +1393,18 @@
 		const root = document.querySelector('.va-root');
 		if (!root) return;
 
-		wireTechTabs(root);
-
 		// A range or filter change swaps the tab bar out with everything else,
 		// so the fresh one is wired here.
 		if (window.vireoTabs) window.vireoTabs.wire(root);
 
 		wireNavigation(root);
 		wireCustomPanel(root);
+		wireDriversMore(root);
+		wireRangeSelect(root);
+		wireSwitchLinks(root);
 		wireFilterBar(root);
+		wireFiltersToggle(root);
+		wireControlsMenu(root);
 		runHeroTweens(root);
 
 		root.querySelectorAll('[data-va-hero-spark]').forEach(renderHeroSparkline);
@@ -920,8 +1415,15 @@
 			const prev = parseJsonAttr(chartEl, 'data-va-series-prev') || [];
 			const metric = chartEl.getAttribute('data-va-metric') || 'both';
 			const notes = parseJsonAttr(chartEl, 'data-va-annotations') || {};
-			if (data.length) {
-				const chart = new VaChart({ el: chartEl, data: data, prior: prev, metric: metric, notes: notes });
+			const autoNotes = parseJsonAttr(chartEl, 'data-va-annotations-auto') || {};
+			const priorLabel = chartEl.getAttribute('data-va-prior-label') || '';
+			const partial = chartEl.getAttribute('data-va-partial') || '';
+			// The template already printed an empty state when the range has no
+			// pageviews. Drawing over it left a blank grid with a 0 to 1 axis.
+			if (data.length && !chartEl.querySelector('.va-empty')) {
+				const extra = parseJsonAttr(chartEl, 'data-va-extra') || [];
+				const chart = new VaChart({ el: chartEl, data: data, prior: prev, metric: metric, noVisitors: chartEl.hasAttribute('data-va-no-visitors'), notes: notes, autoNotes: autoNotes, priorLabel: priorLabel, extra: extra, partial: partial });
+				wireExtraToggles(root, chart);
 
 				// The chart is drawn at the container's width, so it has to be
 				// redrawn when that width changes. Without this it would keep the
@@ -967,6 +1469,69 @@
 	}
 
 	// Dismiss the bot-filtering note and remember it per-user.
+	// The range and filters stay in reach while the page scrolls: a sentinel
+	// above the bar says when it has stuck, and the bar compacts itself.
+	function initStickyToolbar() {
+		const bar = document.querySelector('[data-va-toolbar]');
+		if (!bar || !window.IntersectionObserver) return;
+		const sentinel = document.createElement('div');
+		sentinel.className = 'va-toolbar-sentinel';
+		bar.parentNode.insertBefore(sentinel, bar);
+		new IntersectionObserver(function (entries) {
+			bar.classList.toggle('is-stuck', !entries[0].isIntersecting);
+		}, { threshold: 0, rootMargin: '-' + (parseInt(getComputedStyle(bar).top, 10) || 0) + 'px 0px 0px 0px' }).observe(sentinel);
+	}
+
+	// "Block this referrer" on a suspected-junk row: the host joins the
+	// blocked list, its past rows leave the reports, and the page reloads.
+	function initBlockReferrer() {
+		document.addEventListener('click', function (ev) {
+			const btn = ev.target.closest('[data-va-block-referrer]');
+			if (!btn || !window.vireoDash || !window.vireoDash.blockReferrerNonce) return;
+			const host = btn.getAttribute('data-va-block-referrer');
+			if (!window.confirm(sprintf(
+				/* translators: %s: a referrer host */
+				__('Block %s? Its visits will be filtered like bots from now on and hidden from reports.', 'vireo-analytics'),
+				host
+			))) return;
+			btn.disabled = true;
+			postAdminAjax('vireo_block_referrer', window.vireoDash.blockReferrerNonce, { host: host })
+				.then(function () { window.location.reload(); })
+				.catch(function () {
+					btn.disabled = false;
+					showToast(__('Couldn\'t block that referrer. Try again.', 'vireo-analytics'));
+				});
+		});
+	}
+
+	// Suggestions for the Redirect field on a broken link: pages and posts
+	// whose title matches what's typed.
+	function initRedirectSuggestions() {
+		const list = document.getElementById('va-redirect-suggestions');
+		if (!list) return;
+		let timer = null;
+		document.addEventListener('input', function (ev) {
+			const field = ev.target.closest('[data-va-redirect-target]');
+			if (!field || !window.vireoDash || !window.vireoDash.redirectNonce) return;
+			const term = field.value.trim();
+			window.clearTimeout(timer);
+			if (term.length < 2 || term.charAt(0) === '/') return;
+			timer = window.setTimeout(function () {
+				postAdminAjax('vireo_404_target_search', window.vireoDash.redirectNonce, { term: term })
+					.then(function (res) {
+						list.textContent = '';
+						((res && res.data) || []).forEach(function (item) {
+							const opt = document.createElement('option');
+							opt.value = item.path;
+							opt.label = item.title;
+							list.appendChild(opt);
+						});
+					})
+					.catch(function () { /* suggestions are optional; typing a path still works. */ });
+			}, 250);
+		});
+	}
+
 	function initBotExplainer() {
 		const box = document.querySelector('[data-va-bot-explainer]');
 		if (!box) return;
@@ -1012,6 +1577,25 @@
 		});
 	}
 
+	// The first-week summary. Delegated: a range change swaps the Overview's
+	// nodes, and the card comes back with them until it has been dismissed.
+	function initFirstWeek() {
+		document.addEventListener('click', function (ev) {
+			const btn = ev.target.closest('[data-va-first-week-dismiss]');
+			if (!btn) return;
+			ev.preventDefault();
+			const box = btn.closest('[data-va-first-week]');
+			if (box) box.remove();
+			const title = document.querySelector('.va-page-title');
+			if (title) {
+				title.setAttribute('tabindex', '-1');
+				title.focus();
+			}
+			postAdminAjax('vireo_first_week', window.vireoDash.firstWeekNonce, {})
+				.catch(function () { /* best-effort; it can come back on the next load. */ });
+		});
+	}
+
 	// ---------------------------------------------------------------------
 	// Section reordering
 	//
@@ -1046,6 +1630,9 @@
 		saveTimer = window.setTimeout(function () {
 			postSectionOrder(SAVE_ACTION, sectionIds(grid));
 		}, 300);
+		// The layout is now the reader's own, so offer the way back.
+		const resetBtn = document.querySelector('[data-va-sections-reset]');
+		if (resetBtn) resetBtn.hidden = false;
 	}
 
 	function announceSectionMove(section, position, total) {
@@ -1182,7 +1769,9 @@
 
 		const resetBtn = document.querySelector('[data-va-sections-reset]');
 		if (resetBtn) {
-			resetBtn.hidden = false;
+			// Only when there is something to reset. On the default order the
+			// link sat under the cards doing nothing.
+			resetBtn.hidden = !resetBtn.hasAttribute('data-va-sections-custom');
 			resetBtn.addEventListener('click', function () {
 				postSectionOrder(RESET_ACTION, null)
 					.then(function () { window.location.reload(); });
@@ -1222,6 +1811,15 @@
 	// nodes and the notice comes back with them until it has been dismissed.
 	function initYearReview() {
 		document.addEventListener('click', function (ev) {
+			const bfcm = ev.target.closest('[data-va-bfcm-dismiss]');
+			if (bfcm) {
+				const box = bfcm.closest('[data-va-bfcm-notice]');
+				if (box) box.remove();
+				postAdminAjax('vireo_dismiss_bfcm', window.vireoDash.bfcmNonce)
+					.catch(function () { /* best-effort; it can come back on the next load. */ });
+				return;
+			}
+
 			const dismiss = ev.target.closest('[data-va-yir-dismiss]');
 			if (dismiss) {
 				const notice = dismiss.closest('[data-va-yir-notice]');
@@ -1233,7 +1831,9 @@
 				return;
 			}
 
-			if (ev.target.closest('[data-va-yir-print]')) {
+			// Every report has a print button; the browser's print dialog is
+			// also where "Save as PDF" lives, and print.css shapes the page.
+			if (ev.target.closest('[data-va-yir-print], [data-va-print]')) {
 				window.print();
 				return;
 			}
@@ -1263,11 +1863,15 @@
 	}
 
 	if (document.readyState === 'loading') {
-		document.addEventListener('DOMContentLoaded', function () { init(); initBotExplainer(); initReviewPrompt(); initYearReview(); });
+		document.addEventListener('DOMContentLoaded', function () { init(); initBotExplainer(); initBlockReferrer(); initRedirectSuggestions(); initStickyToolbar(); initReviewPrompt(); initFirstWeek(); initYearReview(); });
 	} else {
 		init();
 		initBotExplainer();
+		initBlockReferrer();
+		initRedirectSuggestions();
+		initStickyToolbar();
 		initReviewPrompt();
+		initFirstWeek();
 		initYearReview();
 	}
 
@@ -1275,6 +1879,7 @@
 	window.VireoAnalytics.Chart = VaChart;
 	window.VireoAnalytics.tweenNumber = tweenNumber;
 	window.VireoAnalytics.abbrev = abbrev;
+	window.VireoAnalytics.carryRange = carryRange;
 
 	/* Chart notes --------------------------------------------------------------
 	 *
@@ -1296,27 +1901,52 @@
 			errorEl.textContent = message || '';
 		}
 
+		function visibleNotes() {
+			return list ? list.querySelectorAll('[data-va-annotation]:not([hidden])').length : 0;
+		}
+
+		// The row leaves at once; the delete only goes to the server once the
+		// Undo window has passed, or when the page is closed first.
 		function bindRemove(button) {
 			button.addEventListener('click', function () {
 				const row = button.closest('[data-va-annotation]');
 				if (!row) return;
 				const id = row.getAttribute('data-va-annotation');
 
-				button.disabled = true;
-				postAdminAjax('vireo_annotation_delete', nonce, { id: id, site: window.vireoDash.site || 0 })
-					.then(function (res) {
-						if (!res || !res.success) {
-							throw new Error((res && res.data && res.data.message) || '');
-						}
-						row.remove();
-						if (emptyEl && list && !list.children.length) {
-							emptyEl.hidden = false;
-						}
-					})
-					.catch(function (e) {
-						button.disabled = false;
-						showError(e.message || '');
-					});
+				showError('');
+				row.hidden = true;
+				if (emptyEl && !visibleNotes()) emptyEl.hidden = false;
+
+				let settled = false;
+				function restore() {
+					row.hidden = false;
+					if (emptyEl) emptyEl.hidden = true;
+				}
+				function commit() {
+					if (settled) return;
+					settled = true;
+					window.removeEventListener('pagehide', commit);
+					postAdminAjax('vireo_annotation_delete', nonce, { id: id, site: window.vireoDash.site || 0 })
+						.then(function (res) {
+							if (!res || !res.success) {
+								throw new Error((res && res.data && res.data.message) || '');
+							}
+							row.remove();
+						})
+						.catch(function (e) {
+							restore();
+							showError(e.message || __('Couldn\'t remove the note. Try again.', 'vireo-analytics'));
+						});
+				}
+				const timer = window.setTimeout(commit, 6000);
+				window.addEventListener('pagehide', commit);
+				showToast(__('Note removed.', 'vireo-analytics'), __('Undo', 'vireo-analytics'), function () {
+					if (settled) return;
+					settled = true;
+					window.clearTimeout(timer);
+					window.removeEventListener('pagehide', commit);
+					restore();
+				}, 6000);
 			});
 		}
 
@@ -1348,7 +1978,7 @@
 
 					const dateSpan = document.createElement('span');
 					dateSpan.className = 'va-annotation-date';
-					dateSpan.textContent = res.data.date;
+					dateSpan.textContent = fmtDateMedium(res.data.date);
 
 					const labelSpan = document.createElement('span');
 					labelSpan.className = 'va-annotation-label';
@@ -1362,6 +1992,11 @@
 					remove.className = 'va-annotation-remove';
 					// Same hook the server-rendered rows carry.
 					remove.setAttribute('data-va-annotation-remove', '');
+					remove.setAttribute('aria-label', sprintf(
+						/* translators: %s: the date a note is pinned to. */
+						__('Remove the note for %s', 'vireo-analytics'),
+						fmtDateMedium(res.data.date)
+					));
 					remove.textContent = '×';
 
 					li.appendChild(dateSpan);
@@ -1483,5 +2118,40 @@
 				});
 		});
 	});
+
+	// ---------------------------------------------------------------------
+	// Last hour: refreshed every minute while the tab is in view.
+	// ---------------------------------------------------------------------
+
+	(function () {
+		if (!window.vireoDash || !window.vireoDash.lastHourUrl) return;
+
+		function refresh() {
+			const card = document.querySelector('[data-va-last-hour]');
+			if (!card || document.hidden) return;
+			fetch(window.vireoDash.lastHourUrl, {
+				credentials: 'same-origin',
+				headers: { 'X-WP-Nonce': window.vireoDash.restNonce },
+			})
+				.then(function (resp) {
+					if (!resp.ok) throw new Error('HTTP ' + resp.status);
+					return resp.json();
+				})
+				.then(function (data) {
+					const num = card.querySelector('[data-va-last-hour-num]');
+					const bars = card.querySelectorAll('.va-last-hour-bar');
+					if (!num || !Array.isArray(data.series) || data.series.length !== bars.length) return;
+					num.textContent = fmtInt(data.pageviews);
+					const peak = Math.max(1, Math.max.apply(null, data.series));
+					bars.forEach(function (bar, i) {
+						bar.style.height = Math.max(4, Math.round((100 * data.series[i]) / peak)) + '%';
+						bar.title = fmtInt(data.series[i]);
+					});
+				})
+				.catch(function () {});
+		}
+
+		window.setInterval(refresh, 60000);
+	})();
 
 })();

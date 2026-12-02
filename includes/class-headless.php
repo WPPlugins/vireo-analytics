@@ -35,6 +35,9 @@ final class Headless {
 	/** Matched origin for the response in flight, '' when same-site. */
 	private static string $response_origin = '';
 
+	/** Answer the CORS headers with `*`: the request came from an opaque origin that no header could name. */
+	private static bool $any_origin = false;
+
 	/** @var array<string,int> path => post_id, for one aggregator run. */
 	private static array $resolved = [];
 
@@ -251,12 +254,24 @@ final class Headless {
 		return self::$response_origin;
 	}
 
+	/**
+	 * Answer this request's CORS headers with `*` instead of an origin.
+	 *
+	 * For a sandboxed iframe, whose Origin is the literal "null", `*` is the
+	 * only value a browser accepts without credentials, and the beacon sends
+	 * none. The response is empty either way; this only keeps the browser
+	 * from logging a CORS error the pixel would ignore.
+	 */
+	public static function allow_any_origin(): void {
+		self::$any_origin = true;
+	}
+
 	/** Emit the CORS headers for the request in flight, if it was cross-origin. */
 	public static function send_cors_headers( bool $preflight = false ): void {
 		if ( '' === self::$response_origin || headers_sent() ) {
 			return;
 		}
-		foreach ( self::cors_headers( self::$response_origin, $preflight ) as $name => $value ) {
+		foreach ( self::cors_headers( self::$any_origin ? '*' : self::$response_origin, $preflight ) as $name => $value ) {
 			header( $name . ': ' . $value );
 		}
 	}

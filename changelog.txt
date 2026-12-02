@@ -2,6 +2,316 @@
 
 The full history of Vireo Analytics. The plugin's readme lists the most recent versions.
 
+= 0.32.1 =
+* Translations: every string added in 0.32.0 is translated in all nine languages, including the editor Stats panel, Your posts, Public counters and the Visitor opt-out block.
+* Fix: a setting saved while the tracking config was being refreshed takes effect right away.
+
+= 0.32.0 =
+* New: a Stats panel in the block editor shows the post's views, visitors, top referrers and search queries for the last 30 days.
+* New: Settings, General, Roles that see their own posts. Users in a ticked role get a Your posts screen, the Pages report and post stats limited to the posts they wrote.
+* New: Public counters can show the view count under posts of the types you pick, with no shortcode. The View count box in the editor adds a number to the count visitors see on that post.
+* New: the Visitor opt-out block and `[vireo_opt_out]` shortcode give visitors a checkbox to stop their visits being counted. The choice is kept in their browser, with no cookie, and passed to the WP Consent API when a consent plugin is active.
+* New: Tag Manager and gtag events, under Settings, records the events your site already sends through `gtag('event', ...)` or `dataLayer.push()` as Vireo events, up to 30 a page load.
+* New: Filters take exclude, contains and number conditions under More filters, and saved views keep them.
+* New: a Most viewed posts variation of the Query Loop block lists the posts with the most views over the last 7, 30 or 90 days in your theme's own post template.
+* New: bounce rate, pages per visit and time on page for each referrer, source, country and device, and both engagement cards stay on a filtered Overview.
+* Change: the tracking endpoint records a visit from a settings file without connecting to the database.
+* Change: front-end page loads boot only the code a visitor's page needs; admin, REST, cron and MCP code loads where it's used.
+
+= 0.31.4 =
+* Fix: events sent from WP-Cron, WP-CLI or an Action Scheduler job are counted without a visitor. Conversion plugins that queue their deliveries no longer show the server as one or two unique visitors behind every event.
+
+= 0.31.3 =
+* Change: a day-long flood of one-page visits is caught sooner. The daily limit for Bursts of one-page visits is now five times a browser's usual day, with a floor of 300; the hourly limit stays at ten times. Developers can set it with `day_multiplier` in the `vireo_burst_thresholds` filter.
+* Fix: visits counted as bots no longer add Core Web Vitals samples or time on page.
+* New: the `vireo_pageview_filtered` action fires for every pageview counted as a bot, with its category, date, path and visitor hash, so add-ons can leave it out too.
+* Fix: on sites where Cloudflare sits in front of the host's own proxy, visitors' countries come from Cloudflare's country header again instead of showing as unknown.
+* New: a DB-IP country database installed from Settings is refreshed every month. If a download fails, the current file stays in place.
+
+= 0.31.2 =
+* New: bot filtering catches bursts of one-page visits. When one page gets a flood of direct visits from one kind of browser and device, far above its usual level, with nearly every visitor leaving after that page, the excess counts as bot traffic under Bursts of one-page visits. Visits with a referrer, surges spread across devices, and readers who go on to a second page all keep counting. The `vireo_burst_thresholds` filter tunes the limits.
+* Change: opening Vireo Analytics from elsewhere in wp-admin shows this site. A connected site you pick stays selected while you move around the dashboard.
+* Change: Vireo runs its MCP server on its own prefixed copy of the MCP adapter, so another plugin's copy can't replace it.
+
+= 0.31.1 =
+* New: Settings > General > Views column picks the period the Views column on the Posts and Pages screens covers: the last 7, 30 or 90 days, or all time. Sorting by the column follows the same period. Developers can set any number of days with the `vireo_posts_column_days` filter.
+
+= 0.31.0 =
+* Change: buttons, form controls and the admin screens follow the WP RSS Aggregator v5 admin style, so Vireo sits next to it without a visual break.
+* Change: the Astro install snippet and the update notice name the @jgnpm/vireo-astro package, translated in all nine languages.
+
+= 0.30.1 =
+* Translations: every string added in 0.30.0 is translated in all nine languages, including the new Other sites and Troubleshooting settings tabs.
+
+= 0.30.0 =
+* Change: the top of the Overview is one card: the headline and its cause, the AI read when Pro is active, then the week's facts. On wide screens the week sits beside the headline.
+* New: What changed leads with the channels (Search, Other sites, Direct, AI assistants, Social, Email) as before and after, biggest change first, each opening to the sites that moved. Pages and sources that moved follow on one shared scale, small moves fold into one line, a page published in the period is listed as new, and suspected junk referrers are left out.
+* New: every card header names the range it covers, with both periods' dates on hover. The range and filters stay pinned under the admin bar while scrolling, as one chip naming the range on phones and tablets.
+* New: referrers show the source's logo from a bundled icon set, with nothing fetched from outside the site. Browsers and operating systems get theirs too.
+* Change: today is drawn as a day still in progress: a dashed last segment on the sparklines, a lighter bar marked "so far", and Average daily traffic over complete days only.
+* Change: the daily chart's scale fits the current period; a prior-period day above it is marked at the top instead of shrinking every bar.
+* Change: Top countries is a table with flags, changes and visitors. Technology shows device types, browsers and operating systems side by side.
+* Change: a share that moved by a point or more shows its change as a percentage with an arrow, and the tooltip spells out the points and the earlier share.
+* New: the dashboard widget switches its 7, 30 and 90 day figures between pageviews and visitors and remembers the choice, draws today lighter, and folds www. into the bare host in its referrer list.
+* New: a Shopify store can be a connected site. Choose A Shopify store when you connect it and Vireo gives you a custom pixel to add under Settings, Customer events in the Shopify admin; the store's visits show on the dashboard under its own name. The pixel sets no cookies, keeps nothing in the browser and sends no customer details. It also sends completed checkouts, which Vireo Analytics Pro adds to Revenue as orders.
+* New: links from your pages to a connected Shopify store carry the page they were clicked on, so Pro can credit a store order to the post that sent the buyer.
+* Fix: with Automatic, the visitor's address is read from Cloudflare's CF-Connecting-IP only when the request came through Cloudflare. Behind any other proxy on the same server or network it follows X-Forwarded-For from the nearest hop back, and X-Real-IP is read only when you pick it.
+* Fix: country headers other than Cloudflare's are believed only from proxy ranges you name with the vireo_geo_trusted_proxies filter, and Cloudflare's only from Cloudflare.
+* New: a Proxy addresses setting next to Visitor IP source. A named header such as X-Forwarded-For is now believed only when the request arrives from a private network, Cloudflare or an address listed there, so a visitor reaching the server directly can't choose their own address. Sites behind another CDN should add its ranges.
+* Fix: the daily pageview limit per address treats an IPv6 network (/64) as one address.
+* Fix: the daily limit on new pages applies to pages that aren't a real post, and a post ID only earns the per-post allowance on that post's own address. Site Health says when the limit is reached and how to raise it with the vireo_max_new_paths_per_day filter.
+* Fix: pages of a connected site count against the daily limit on new pages like the site's own.
+* Change: the email sent when recording stops is on for new installs. Sites that were already running keep it off until they turn it on under Settings.
+* Fix: when Jetpack Stats is turned off, the Jetpack import says to turn it on while the import runs, in place of WordPress.com's raw error.
+* Fix: All time opens with the total and the day it starts from, and a range before Vireo started recording says so with the date, in place of the new-install "Collecting data" line.
+* Change: Settings has two new tabs. Other sites holds connected sites and the headless front end, and Troubleshooting holds "Why wasn't my visit counted?" and the bot filter test, so Tracking is only about what gets counted. Links to the old places still open the right tab.
+* Fix: the Privacy check's "Open setting" links stay on one line.
+
+= 0.29.4 =
+* Security: public dashboards and the referrers shortcode list a referring site once it has sent at least five visitors on two or more days, so a one-off spam referrer stays off public pages. The public list says so while it's empty.
+* Security: abilities whose results carry text that visitors chose, such as referrer hosts, page paths, link labels, search queries and event values, tell AI assistants to treat that text as data, and their results follow declared output schemas.
+* Fix: blocking a referrer refreshes the dashboard straight away and keeps the site's other cached data.
+* Fix: the public dashboard no longer logs a PHP warning when it rebuilds.
+* Translations: every string is now translated in all nine languages: German, Spanish, French, Italian, Japanese, Dutch, Portuguese (Brazil and Portugal) and Russian.
+
+= 0.29.3 =
+* Fix: search engines, social networks, AI assistants, email and the site's own subdomains are no longer shown as suspected junk referrers, including on sites that have just started using Vireo or keep only a short stats history.
+
+= 0.29.2 =
+* New: add-ons can add their own sections to the Search Console & API settings tab.
+* Fix: when the Search Console or Google Analytics Data API is switched off in the Google Cloud project, the error names the API and links the page that turns it on.
+* Fix: referrers whose visits are all single pageviews spread thinly across many pages now show as suspected junk, with the Block button beside them.
+
+= 0.29.1 =
+* Fix: imported Jetpack history matches Jetpack's own daily pageview totals, including views Jetpack doesn't credit to a single post.
+
+= 0.29.0 =
+* New: add-ons can register extra overview filters. The filter bar, its chips and Clear all, the cached results and the totals, Top pages and Referrers cards pick them up. While one is active the Visitors figure and the daily chart show pageviews only.
+* Fix: the daily chart draws its days when an add-on adds a series to it.
+
+= 0.28.1 =
+* Fix: the import pages fit narrow phone screens, including the Plausible and backup file pickers and the summary above each form.
+
+= 0.28.0 =
+* New: while an import runs, its progress replaces the form, with Stop and Stop and undo beside it. Stop keeps the days already imported, and Stop and undo removes what the run wrote.
+* New: comparisons work on imported history. A range and its prior period that are both imported show their change as usual, on the dashboard and in the dashboard widget.
+
+= 0.27.2 =
+* New: Astro sites show their setup snippet under Settings, next to the HTML one, for both connected sites and the headless front end.
+* New: each connected site shows when it last reported a pageview.
+* New: a notice appears on a connected site whose tracker is older than the one this version ships, with the steps to update it.
+
+= 0.27.1 =
+* New: a Black Friday notice on the Overview for sites without Pro, 17 November to 1 December 2026. It links to the pricing page, can be dismissed per user, and is hidden when Pro is active.
+* Translations: German, Spanish, French, Italian, Japanese, Dutch, Brazilian and European Portuguese and Russian are complete again.
+
+= 0.27.0 =
+* Fixed: every cell in a CSV, Excel or TSV export now gets the spreadsheet formula guard, including the date and country columns that were written as they came from the database.
+* New: automatic chart notes. Vireo pins the likely cause of a spike or dip on the chart: a post or page published or substantially updated, a plugin activated or updated, a theme switched or updated, a WordPress update, and changes to Vireo's own settings. Only titles, names and version numbers are noted. A burst of updates on one day becomes one note, and the notes appear in the REST API and the get-annotations ability marked with source "auto". Turn them off under Settings, General, Chart notes.
+* Changed: automatic chart notes are on by default after you upgrade. Switch them off under Settings, General, Chart notes.
+* New: a Privacy check tab under Settings. It reads the site's current settings and lists IP shortening, Do Not Track and Global Privacy Control, data retention, consent mode, excluded roles and IP addresses, and what is stored, each marked Good or Worth a look with a link to the setting. Below it, a "what this site collects" statement written from the same settings can be copied into a privacy policy, with a link to the suggested policy text.
+* New: form submissions and signups from Jetpack Forms, SureForms, Kadence Blocks forms, WS Form, MailPoet forms and Mailchimp for WP forms are recorded as form_success events, with the form's id and title and nothing the visitor typed. New FluentCRM contacts who join through a public sign-up are counted too. Spam, drafts and submissions that failed validation are not counted.
+* New: bot stats list AI assistants that fetch a page because a reader asked (ChatGPT-User, Claude-User, Perplexity-User, MistralAI-User, Amzn-User, Meta-ExternalFetcher and Google's user-triggered agents) apart from the AI crawlers that read the web on their own. The crawler-to-reader ratio counts crawlers only, and the bot stats ability returns `ai_user_fetch_requests` next to `ai_crawler_requests`. Days recorded before this update keep their fetcher requests under AI crawlers.
+* New: "Why wasn't my visit counted?" under Settings, Tracking. One click checks the browser you are using against your excluded roles, IP addresses, paths and countries, Do Not Track and Global Privacy Control, the bot filter and consent, loads a page to confirm the tracker is in it and that no optimisation plugin delays it, and tests that the collector answers. It lists each reason with the setting to change, or confirms the visit would be counted. Nothing about you is stored.
+* New: more ways to leave visits out of your numbers. Settings, Tracking, Exclusions now takes specific users (by username or ID), capabilities for logged-in people, user agent text for your own uptime checkers and monitors, and browser language prefixes. They apply to pageviews, events and speed measurements, and are included in settings backups.
+* New: choose the export format. The CSV export now offers Excel-friendly CSV (UTF-8 with a byte order mark and semicolons, which Excel opens correctly in many European locales) and a tab-separated file, and stays plain CSV by default.
+* New: the Shortcodes screen can list extra reports added by other plugins through the `vireo_shortcode_reports` filter. Only aggregate totals can be added, and visitors see one only when its author allows it and Public counters is on.
+* Fixed: Site Health no longer shows raw database error text.
+* New: on a site connected to Jetpack, the Jetpack Stats import reads your stats through that connection, with no API key to paste in.
+* Fixed: deleting the plugin now removes its cached dashboard figures and two leftover settings, including on sites that also run Pro.
+
+= 0.26.1 =
+* Changed: the dashboard uses the width of large screens, with sections side by side from about 1700px.
+
+= 0.26.0 =
+* New: a Shortcodes screen under Vireo Analytics builds a report shortcode for you with a live preview. Pick popular posts, a post's view count, site visitors or top referrers, then copy the result into a page. Top referrers are new as `[vireo_top_referrers]`, and the popular posts and view shortcodes take a label.
+* New: most-clicked links and buttons. Turn on Clicked links and buttons under Settings, Auto-events, and the Campaigns tab lists the internal links and buttons visitors click most, with the page they were on and the change since the previous period. Nothing visitors type and no query strings are recorded. It's off until you turn it on.
+
+= 0.25.1 =
+* Fixed: the Revenue and Ad spend screens in Vireo Analytics Pro open again.
+
+= 0.25.0 =
+* New: import your history from Matomo. Connect a self-hosted Matomo or Matomo Cloud with its address, site ID and an auth token, or read a Matomo for WordPress install straight from this site's database. Daily pageviews and visitors, pages, referrers, countries and device types come across.
+* New: import your history from Fathom Analytics with an API token: daily pageviews and visitors, pages, referrers, countries, browsers, operating systems and device types.
+* New: import your history from Simple Analytics with an API key: daily pageviews and visitors, pages, referrers, countries and device types.
+* New: import your history from Cloudflare Web Analytics with an API token, account ID and website: daily visits and pageviews, pages, referrers, countries, browsers, systems and device types.
+* New: import your history from Clicky with the site ID and sitekey: daily visitors and pageviews, pages, referrers, countries and browsers. With the Clicky plugin installed, the site ID is filled in for you.
+* New: import your history from Post Views Counter. Each day's views come across for the whole site and for every post, and the import is found automatically on sites that use the plugin.
+* New: every new import has Undo this import and skips days already imported, like the other sources.
+* New: the Top countries, Technology and hourly cards now work while the dashboard is filtered by source (Direct, Search, AI assistants, Social, Email, Other sites). They're shown by source from the first day after the update.
+* New: fix a broken link from the Broken links report. Redirect sends visitors to another page on your site with a permanent (301) redirect, and the link is marked Fixed. Redirects go into Safe Redirect Manager, Redirection or Rank Math when one is active, and into Vireo Analytics otherwise, where they're listed under Redirects from this report with a Remove button.
+* New: connect your own MaxMind account under Settings, Geo-location and Vireo downloads the GeoLite2 Country database, checks it, and keeps it up to date every day.
+* New: backups carry your settings. Restoring a backup can bring back exclusions, retention, the email digest, auto-events, blocked referrers and the redirects made from the Broken links report, validated the same way the Settings screen saves them. Backups also hold the by-source country, technology and hourly figures. API keys, license keys and connected sites stay on this install.
+* Fixed: Burst and SlimStat imports place each day correctly across daylight saving time changes.
+* Fixed: Matomo for WordPress imports use your site's timezone for each day and bring in days that have page totals.
+* Fixed: Fathom Analytics days with very many pages keep each page's exact daily visitors.
+* Fixed: when an API source returns a partial day, the import stops and says so, so only complete days are marked as imported.
+* Fixed: a redirect from the Broken links report that would loop back through other redirects is refused.
+* Changed: the Cloudflare, Matomo, Clicky and Google Analytics 4 imports remove the saved API credentials once the import completes.
+* Changed: shared dashboard links keep their range and filters. The range carries into the post, referrer and event screens, which share one set of presets, and phones get a range menu on each of them.
+* Changed: a change chip appears once the previous period has data to compare with, and All time shows totals without a comparison.
+* Changed: large numbers read in exact form up to 999,999, then 1.2M and 1.2B. Pages and hosts in other alphabets show in their own characters.
+* Changed: Settings and the importers share the dashboard's header and accent. Unsaved edits are protected when you leave Settings, and a rejected key stays in its field.
+* Changed: larger tap targets for checkboxes and radio buttons on phones, an undo after removing a note, and names for the built-in events.
+* Changed: backups restore public sharing, email recipients and the front-end address only when you choose to bring them back.
+
+= 0.24.2 =
+* Fixed: on a site that serves many URLs through one page, such as property listings under a single Properties page, the dashboard widget listed every one of them under that page's title. Pages that share a title now show their own paths.
+
+= 0.24.1 =
+* Fixed: an import that brought in no views, for example after an API key from the wrong account, no longer marks its days as imported, so running it again with the right key imports them. The import now says when a source had no new views.
+* Translated: the new import screens, including import history, Undo this import and Replace these days, in all nine languages.
+
+= 0.24.0 =
+* New: Undo this import. Each import on a source's history list can be taken back out, leaving Vireo's own counts and your other imports as they are, and its days can then be imported again.
+* New: every importer skips the days already imported, from any tool, so running an import again only adds what's missing, and a run that stopped partway picks up where it left off.
+* New: Replace these days, for Plausible. Upload a corrected export and its figures replace the earlier ones for the same days.
+* New: sites running Analytify are pointed to the Google Analytics 4 import.
+* Changed: each day's visitor secret is created a day ahead, so recording a pageview reads from the database and doesn't write to it. Old secrets are still deleted on schedule.
+* Fixed: on sites with a persistent object cache, recording a pageview no longer repeats a database write after the first one each day.
+
+= 0.23.0 =
+* New: a Shorten IP addresses setting in the Geo-location settings. When it's on, Vireo removes the last part of each visitor's address before it tells visitors apart, looks up their country or stores anything. It's built for the condition in the French regulator CNIL's guidance on analytics without consent. Off by default.
+* Changed: the Google Analytics 4 and Jetpack importers bring in the whole history, with no dates to pick. Running an import again skips the days already imported.
+
+= 0.22.1 =
+* Fixed: a goal on the `form_success` event, or on any other event recorded by a form plugin or by code on the server, now counts completions. Before, only events sent from the browser completed goals.
+* New: a `vireo_form_success` action that runs after each accepted form submission is counted, with the form's id and title.
+
+= 0.22.0 =
+* New: each post's stats screen shows its Search Console clicks next to the visits from Google that Vireo counted, with the usual reasons the two differ.
+* New: after Vireo's first week, the Overview sums up what it kept out of your numbers and explains the most unusual referrer, such as a payment page sending buyers back to your site.
+* Changed: referrer labels use plain words. "Top referrers" is now "Where visitors come from", and "Referral" is now "Other sites".
+
+= 0.21.0 =
+* New: first visits from hosting and cloud networks with no referrer are counted as bots under Hosting networks. You can switch this off under Settings, Exclusions.
+* New: a `vireo_chart_extra_series` filter for drawing extra series on the dashboard widget and Overview traffic charts.
+* Changed: 404 pages no longer count as pageviews. Vireo still records them in the 404 report.
+* Changed: explanatory notes under the dashboard cards are gone. The useful ones show when you hover over the figure.
+
+= 0.20.1 =
+* Fixed: when Jetpack Stats refuses an import, Vireo now shows the reason, such as an API key from a WordPress.com account that isn't an administrator of the site, instead of "Unexpected (non-JSON) response".
+
+= 0.20.0 =
+* New: an Email channel in Top referrers and the source filter. Links tagged `utm_medium=email` or `utm_medium=newsletter` are counted there under their `utm_source` instead of as direct traffic, along with visits from Gmail, Outlook, Yahoo Mail, Proton Mail and Fastmail on the web and from the Gmail and Outlook Android apps. Earlier Gmail app visits move from Referral to Email.
+
+= 0.19.1 =
+* New: a Settings link in Vireo's row on the Plugins screen.
+* Fixed: the Jetpack and GA4 import forms now default to ending the day before Vireo's own data starts, matching the notice beside them, and that notice is clearer.
+* Translations: German, Spanish, French, Italian, Japanese, Dutch, Brazilian and European Portuguese and Russian are complete again.
+
+= 0.19.0 =
+* New: form submissions from Ninja Forms, Formidable Forms and Forminator are recorded as form_success events, with the form's id and title and nothing the visitor typed. Drafts, spam, failed submissions and builder previews are not counted.
+* Changed: the MainWP child-site integration moves to Vireo Analytics Pro. The free plugin no longer answers a MainWP dashboard, and the `vireo_mainwp_enabled` filter now belongs to Pro.
+
+= 0.18.0 =
+* New: a last-hour pageview count on the dashboard.
+* New: the [vireo_views] shortcode can show views for the whole site or an archive.
+* New: group the chart by week, month or year.
+* New: this week, last week, last year and all time date presets, and a default period you can save.
+* New: an optional public dashboard, off until you switch it on in Settings.
+* New: reset all statistics from Settings.
+* New: wp vireo aggregate, prune and migrate commands.
+* New: suggested privacy policy text for the Privacy Policy Guide.
+* New: add data-vireo-event to any element to record its clicks as events.
+* New: AMP support.
+
+= 0.17.1 =
+* Fixed: the dashed previous-period line on the Overview chart drops to the baseline on days with no visits, instead of skipping them and drawing a diagonal across the gap.
+
+= 0.17.0 =
+* New: a Pages tab that lists every page with traffic in the date range you pick, with pageviews, visitors and average time. Sort by any column, search by title or path, and page through the full list.
+* New: a "View all pages" link on the Overview's Top pages card opens the Pages tab for the same range.
+
+= 0.16.4 =
+* Fixed: on sites that imported history, Vireo could take the first imported day as the day it started recording, so the Overview and dashboard widget still compared against the gap. It now works this out from what Vireo itself collected, and corrects a wrong date saved by 0.16.2 or 0.16.3.
+
+= 0.16.3 =
+* Changed: the dashboard widget uses the full width when there's room, with today's and the 7, 30 and 90 day figures in one row and a 30-day chart beside your top pages and referrers.
+* Changed: the widget chart shows pageviews as bars and visitors as a line, with zero days visible and more date labels.
+* Fixed: the widget no longer shows a drop for periods that start before Vireo began recording, and no longer shows an empty badge when there's nothing to compare.
+
+= 0.16.2 =
+* Fixed: after importing history from another analytics tool, the Overview no longer reports a drop for a period that starts before Vireo began recording. It says when Vireo started recording, and comparisons begin once a full period is in.
+
+= 0.16.1 =
+* Changed: the plugin's homepage link now points to vireowp.com, and the statistics tag replaces cookieless.
+
+= 0.16.0 =
+* Added: AI visibility scan, under Search & AI beside the AI assistants card. Press Run the scan and Vireo fetches a page of your site, your robots.txt, llms.txt and sitemap the way an AI crawler would, and requests the page as GPTBot, ClaudeBot and PerplexityBot. It scores crawler access, readable content, structured data and discovery files, and every failed check says what to change. The scan's own requests carry a one-time token and are left out of the crawler figures, the missing pages report and your pageviews.
+* Changed: the readme now says who Vireo is for (bloggers, publishers, shops, small businesses and agencies) and backs its search tags in the description.
+
+= 0.15.0 =
+* Added: the email digest can go daily, weekly or monthly. Daily arrives each morning with the day before, monthly on the first with the month before; weekly keeps its chosen day. The email takes a logo, an accent colour and whether Vireo is named in its footer from the vireo_email_brand filter, which Vireo Pro's white-label settings fill in.
+* Added: choose which roles are not counted. Settings, General lists every role on the site; tick editors, authors, shop managers or anyone else whose own browsing should stay out of the reports. Administrators stay ticked by default, as before.
+* Added: form submissions that went through. Contact Form 7, WPForms, Gravity Forms, Fluent Forms and Elementor Pro forms record a form_success event from the plugin's own hook when a submission is accepted, carrying the form's id and title and nothing the visitor typed. Breakdance forms get a "Vireo Analytics" action to tick under Actions after submission. The optional form_submit auto-event leaves these forms alone, so an attempt that failed validation is no longer counted beside the one that sent.
+* Added: Print / Save as PDF on the Overview and on each post, referrer and event view. The printed page drops the menus and controls, keeps the report, and says which site it is and when it was printed; "Save as PDF" in the print dialog is the PDF export.
+* Added: backup and restore. Settings, Import & export downloads everything Vireo has recorded as one file, and Restore from a backup loads it on another install, or back onto this one. Merge replaces the days in the file and keeps the rest; Replace empties the tables first. Loading the same file twice gives the same numbers.
+* Changed: the tracker and Core Web Vitals scripts are shipped minified, about a third of the size on the wire. The readable source ships beside them in assets/js/src.
+
+= 0.14.0 =
+* Added: compare with the same dates a year earlier, not only the previous period. Imported history makes the comparison available from the day you switch. The compared figure and its dates sit under each headline number and say when they come from an import, and the chart draws the compared period as a continuous line.
+* Added: filter the Overview by a page or a referrer, from the funnel on any card row. Active filters show as chips such as "Page is Pricing". Every number on the page answers the same filter, and a combination the data cannot answer says so instead of showing a figure from the wrong table. Under any filter the hourly chart shows days.
+* Added: saved views. Name a date range, comparison and filter set and come back to it from the Overview. Views are per user.
+* Added: referrer spam. Hits from hosts on the bundled referrer-spam list are counted under Referrer spam in the bot panel and never reach the totals. A referrer whose visits show no engagement is tagged as suspected junk in the Referrers card with a one-click Block, and left out of What changed and the weekly highlights until you decide. Blocked referrers are listed under Settings.
+* Added: automated browsers. A first visit of the day from a browser twelve or more major versions out of date, arriving with no outside referrer, is counted under Automated browsers (previously Headless browsers) in the bot panel and kept out of the totals. Readers on a slightly older browser, enterprise long-term releases and anyone browsing on from a second page are left alone.
+* Fixed: a site's own address was listed among its referrers, often at the top, because every click from one page to another arrived with the site as the referrer. Your own hosts, connected sites, headless origins, localhost and bare IP addresses are never referrers now, and rows already stored that way are left out of the Referrers card, the channel totals, What changed, the widget and the year in review. Those visits count as Direct.
+* Fixed: Today includes the hits still waiting to be folded in, so the dashboard widget, the Overview and the chart no longer show 0 for the first minutes after midnight or on sites that fold on a system cron. The today-versus-yesterday figure compares with yesterday up to the same hour, instead of scaling the whole of yesterday and reading a quiet morning as a collapse.
+* Fixed: after an update that arrived while nobody was in wp-admin, visits folded by the scheduled run were stored before the update had created its new tables, so time-on-page reports from that window were dropped and bounce counting started a day later than it needed to. The update now completes on the first scheduled run as well.
+* Fixed: Jetpack Stats imports reported the home page and archives as a page called "/?p=0", or dropped them. They are kept as one row named "Home page and archives (imported)". Live tracking's own home-page row is unchanged.
+* Fixed: a visit whose country was never resolved is no longer ranked as "Unknown", which put it first on sites with imported history. When only part of the range has country data, the Countries card says "Country known for N% of visitors", and the year in review ranks countries over the days that have one and says from which date.
+* Changed: when Time on page or Bounce rate has nothing to show, the card says why and from which day it counts, such as "starts counting Oct 16" or "no views timed in this range", instead of a dash with "no visitors counted yet".
+
+= 0.13.0 =
+* Added: average time on page and bounce rate on the Overview, compared with the previous period like the other headline numbers, and each page's average time in Top pages. Time on page counts only while the tab is in front of the reader, up to 30 minutes a view, averaged over the views that sent a time. Bounce rate is the share of a day's visitors who viewed one page, with visitors counted the same way as on the Visitors card. Time on page starts counting when you update, bounce rate the day after.
+* Added: AI assistants and the REST API get both numbers with the traffic totals, and each page's time with the top pages. The CSV export has them too.
+* Changed: the tracker sends one more small request when a reader leaves a page or switches away from it, with the seconds they spent there. It sets no cookies and stores nothing in the browser, and it respects Do Not Track, Global Privacy Control and your consent setup the same way pageviews do. Headless front ends and connected sites get it with the same script.
+* Fixed: when the first two visits to a newly connected site arrived together, one of them got an error back and wasn't counted. Both are counted now.
+* Fixed: Core Web Vitals history was kept forever, whatever the data retention setting said. It's trimmed with everything else now.
+
+= 0.12.5 =
+* Fixed: with Rank Math or another plugin that serves its tools through the MCP Adapter's shared server, activating Vireo made that plugin's MCP endpoint disappear, even if you never used Vireo's own. Vireo switched off the shared server whenever it started the adapter itself, and it couldn't see that Rank Math had started it already. It now leaves the shared server alone whenever any other plugin uses the adapter, and only turns it off on sites where nothing but Vireo uses the adapter.
+* Fixed: a site that changed the beacon rate limiter's shard count, the size cap on unprocessed visits, or the list of bot signatures through their filters still used the fast tracking endpoint, where those filters never run, so the change had no effect. The plugin checked for a misspelled name and missed the other two. Setting any of them now keeps the site on the standard route, where they apply.
+
+= 0.12.4 =
+* Fixed: a MainWP dashboard asking this site for a report with a date range or any other argument got "The tool input must be a JSON object" back, because WordPress had escaped the quotes in the request before the plugin read it. Arguments from the dashboard are now read as sent.
+
+= 0.12.3 =
+* Fixed: with a language pack from translate.wordpress.org installed, the dashboard and settings showed English wherever the pack was still incomplete, because WordPress loads the pack instead of the full catalogue shipped with the plugin. The plugin now adds its own catalogue underneath the pack: the pack's wording stays wherever a translator approved one, and the bundled translation covers the rest.
+* Fixed: on PHP 7.4, activating the plugin stopped with a type error, because WordPress passes the network flag as null and the hook demanded a boolean. Every PHP version the plugin supports can activate it again.
+
+= 0.12.2 =
+* Security: the text an AI assistant reads from Vireo (paths, referrers, search terms, event values, error messages) is now cleaned of invisible Unicode characters, direction overrides, line separators and look-alike brackets as well as the ASCII ones, so a crafted visit can't slip an instruction past the cleaning.
+* Added: a MainWP dashboard running the Vireo Analytics for MainWP add-on can ask this site for any of its read-only reports over the connection MainWP already signs, so an assistant connected to the dashboard can read each child site by name. Only Vireo's own read-only reports are available, the connected user needs the Vireo capability, the site's `vireo_mainwp_enabled` opt-out still applies, and nothing about a child's own connected sites is passed up.
+
+= 0.12.1 =
+* Fixed: on phones, the three traffic cards each took a screen of their own before the chart. Each is now one compact band, and on tablets they sit three across.
+* Fixed: the filter chips wrapped into two ragged rows on phones. Each now takes a full row.
+* Fixed: the Mobile/Desktop switch on the Page speed tab sat across the card from the button it changes. It follows the heading now.
+* Fixed: change chips said their sign twice, or not at all. The arrow is the sign, and it now shows on every chip.
+* Fixed: on PHP 8.2 and later, every MCP call with arguments logged a deprecation notice from the bundled MCP adapter. The adapter is updated to a version that doesn't.
+
+= 0.12.0 =
+* Added: an MCP server, so Claude, Cursor and other AI assistants can answer questions about your traffic from your real numbers: what changed this week, which pages are growing, what people searched for, which assistants send readers, which links are broken. Open Settings, Search Console & API and copy the ready-made configuration for your client. The assistant signs in with an application password you create on your profile, sees only what that user can see in the dashboard, and can read but never change anything.
+* Added: every dashboard view can now be asked for by an AI assistant, over the REST API or through WordPress abilities: what changed against the previous period, weekly highlights, hourly traffic, traffic by channel, one referrer in depth, AI assistant traffic, Search Console queries site-wide or for one page, one event in depth, missing pages, bot traffic, Core Web Vitals, chart notes and the year in review. Text that visitors can set, such as paths, referrers and search terms, is flattened before it reaches an assistant.
+* Changed: the Overview opens with the traffic chart, and Issues & campaigns is now three tabs: Content, Campaigns and Issues. What changed shows five rows a side with a Show all link, and the card titles, comparison note and bot note take less room.
+* Changed: on phones, the date range is one select instead of ten wrapping buttons, the report tabs scroll in one row, chart dates stay readable, nothing runs past the edge of the screen, and every control is a comfortable tap target.
+* Changed: Settings is laid out as cards, the email day and hour share one row, the REST reference is folded away, and the import picker separates sources that can always run from plugins whose data wasn't found on this site. Importer screens lead back to Import & export and keep the Vireo menu open.
+* Changed: Year in review marks the month in progress as "so far", lists the months as rows on phones, and tells a fresh site the review fills in on its own. The WordPress dashboard widget's chart keeps its labels readable on a phone and each day has a tooltip.
+* Fixed: the AI assistants card divided crawler requests by readers over the whole range even when crawler counting had started part-way through it, which made the ratio look five times smaller than it was. All three numbers now cover the days crawlers were counted, and the card says since when. Readers sent counts visitors, not pageviews.
+* Fixed: Today's average-daily card and the dashboard widget compared a day in progress against a whole one, so every morning opened on a red -59%. Both now weight the comparison by the time elapsed, like the Overview.
+* Fixed: a German admin's page labels could turn up in an English admin's What changed list, and the other way round. Cached labels are now kept per language.
+* Fixed: referrer detail listed the whole site's top pages under a referrer's name. It lists the posts that referrer sent people to.
+* Fixed: admin notices landed between a page's title and its dates; the widget's single phone column cut off page counts; the Vireo menu closed on importer screens; muted text and delta chips didn't pass AA contrast.
+* Fixed: on a site with WooCommerce, the first page load after activating it logged a "translation loading triggered too early" notice from Vireo's cron schedule label.
+* Changed: for developers, abilities that answered with a list (daily stats, top pages, top referrers, countries, events) now answer with an object holding a `rows` list, which is what MCP clients require. The REST routes for those keep their original shape. Arguments an ability doesn't document are refused instead of ignored.
+
+= 0.11.1 =
+* Added: a Settings option to hide today's pageviews from the admin toolbar. It's on by default. Developers can decide per user with the `vireo_show_admin_bar` filter. Thanks to Paul Fleury for the suggestion.
+
+= 0.11.0 =
+* Added: test your homepage or any post with Google's PageSpeed Insights, from the Page speed tab and each post's stats screen, on mobile or desktop. Out of the box the button opens the test on the PageSpeed Insights website. Add your own free Google API key under Settings, Search Console & API and the test runs from the dashboard instead, showing the performance score, the lab timings and the five fixes Google expects to save the most, next to your real-visitor numbers. A test runs only when you press the button, and results are kept for a day.
+
 = 0.10.3 =
 * Fixed: notices from Vireo Analytics Pro were hidden on Vireo's own screens along with other plugins' notices, so Pro's Freemius revenue set-up card never appeared on the Settings page.
 * Changed: the cache that remembers which country an address belongs to, and the fallback used to tell visitors apart, now key on a hash that cannot be reproduced without the site's own secret, instead of a plain MD5 of the address. The old cache rows are cleared on update and rebuild as visits arrive.
@@ -148,7 +458,7 @@ Hardening and import safety, from an independent review of the 0.7.0 code.
 * Fixed: the tracking endpoint believed a forwarded IP header from anyone who sent one, once proxy trust was switched on. A visitor could claim any address, which sidesteps the per-address rate limit and the excluded-IP rules and invents a new visitor on demand. Headers are now read only when the connection itself came from a known proxy, and the list of those can be set with the `vireo_trusted_proxies` filter. Cloudflare's ranges and the private ranges are trusted by default, so a site behind either keeps working unchanged.
 * Fixed: around the day boundary two visitors could be issued different daily salts, because rotation read, generated and wrote without claiming anything first. Only one salt survived, so visitors hashed under the others were counted a second time. A day's salt is now claimed once and shared. Salts older than yesterday are still deleted, so old hashes stay unrecoverable.
 * Fixed: the buffer's size limit applied to each file rather than to the directory. A burst arriving while no buffer existed could create several, each with its own allowance. There is now a ceiling across the directory, and the aggregator drains every buffer it finds in a tick rather than the first one.
-* Added: imports record what they brought in. Asking for dates already imported now says which run covers them and asks you to confirm, rather than adding the numbers on top in silence. Importing still cannot be undone, so the confirmation is the protection.
+* Added: imports record what they brought in. Asking for dates already imported now says which run covers them and asks you to confirm, rather than adding the numbers on top in silence.
 * Added: setup instructions for the Google Analytics import and for Search Console now name each screen, both Google products involved, and which property ID is the right one.
 * Fixed: the import progress bar reports itself to screen readers, and results and errors are announced instead of appearing silently.
 

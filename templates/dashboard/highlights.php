@@ -1,6 +1,7 @@
 <?php
 /**
- * This week's highlights, on the default Overview only.
+ * This week's highlights, the last part of the opening card, on the default
+ * Overview only.
  *
  * Locals: $va_highlights (Highlights::for_week() output), $va_highlights_week
  * ([start, end] of the last seven full days). Empty highlights render nothing.
@@ -12,9 +13,9 @@ if ( empty( $va_highlights ) ) {
 	return;
 }
 ?>
-<div class="va-card va-highlights">
+<div class="va-highlights">
 	<div class="va-highlights-head">
-		<h2 class="va-yir-title"><?php esc_html_e( 'This week', 'vireo-analytics' ); ?></h2>
+		<h3 class="va-highlights-title"><?php esc_html_e( 'This week', 'vireo-analytics' ); ?></h3>
 		<span class="va-highlights-range">
 			<?php
 			echo esc_html(

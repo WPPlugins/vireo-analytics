@@ -15,6 +15,12 @@ final class Installer {
 
 	public const CAPABILITY = 'view_vireo_analytics';
 
+	/** The first date bounce counting is complete for. See Aggregator::bounce_counted(). */
+	public const BOUNCE_SINCE_OPTION = 'vireo_bounce_since';
+
+	/** The first day Vireo recorded hits itself, as opposed to imported history. Set on a fresh install only. */
+	public const TRACKING_SINCE_OPTION = 'vireo_tracking_since';
+
 	/**
 	 * Install on every site of a network.
 	 *
@@ -50,6 +56,10 @@ final class Installer {
 	}
 
 	public static function activate(): void {
+		// Read before it is overwritten below: an existing install that is
+		// reactivated has already seen today's visitors.
+		$fresh = '' === (string) get_option( 'vireo_db_version', '' );
+
 		self::create_tables();
 		self::schedule_cron();
 		self::register_capability();
@@ -75,6 +85,25 @@ final class Installer {
 		}
 		self::schedule_cron();
 		update_option( 'vireo_db_version', self::schema_version(), false );
+
+		self::start_bounce_counting( $fresh );
+
+		if ( $fresh ) {
+			add_option( self::TRACKING_SINCE_OPTION, vireo_bucket_date() );
+			add_option( 'vireo_alert_email_default', 1 );
+		}
+	}
+
+	/**
+	 * Record the first day bounce counting is complete for, once.
+	 *
+	 * A new install has seen nobody yet, so that is today. On a site that was
+	 * already recording, today's visitors were marked as seen before the
+	 * counter existed, so it starts tomorrow. See Aggregator::bounce_counted().
+	 */
+	private static function start_bounce_counting( bool $fresh ): void {
+		$today = vireo_bucket_date();
+		add_option( self::BOUNCE_SINCE_OPTION, $fresh ? $today : gmdate( 'Y-m-d', (int) strtotime( $today . ' +1 day UTC' ) ) );
 	}
 
 	/**
@@ -122,7 +151,137 @@ final class Installer {
 		if ( '' !== $current && version_compare( $current, '11', '<' ) ) {
 			self::purge_ip_cache();
 		}
+		// Schema 12 counts bounces.
+		self::start_bounce_counting( '' === $current );
+		self::backfill_tracking_since( '' === $current );
+		// Schema 13 sets the start on installs already on 12, which never ran
+		// the backfill above, and lifts a start 0.16.2 took from the weak path.
+		if ( '' !== $current && version_compare( $current, '13', '<' ) ) {
+			self::repair_tracking_since();
+		}
 		update_option( 'vireo_db_version', $target, false );
+	}
+
+	/**
+	 * Work out the first day Vireo recorded on a site that installed before the
+	 * option existed.
+	 *
+	 * The importers write the totals, page, referrer, country, device, event, 404
+	 * and bot rollups, so those can't say when tracking began. Nothing imports
+	 * hourly totals, time on page, bounce counts or vitals, so the earliest of
+	 * those is trusted as it stands, unless a backup restore is on record: a
+	 * restore writes them with the backup's own dates.
+	 *
+	 * Without them the import history decides, and it treats any imported day it
+	 * can't place (a run recorded without its range, or rows written outside the
+	 * importers) as Vireo's own, which can be years before Vireo was installed.
+	 * That weak answer, and a restored one, is never earlier than
+	 * tracking_floor(). On a site that was recording before the floor existed
+	 * that is later than the real start, which only holds comparisons back for
+	 * a period; a start that is too early shows a drop against imported history.
+	 *
+	 * With no live rows yet the option stays unset, unless $today_if_empty (a
+	 * fresh install, or the first flush) says nothing has been recorded before
+	 * today.
+	 */
+	public static function backfill_tracking_since( bool $today_if_empty = false ): void {
+		if ( '' !== (string) get_option( self::TRACKING_SINCE_OPTION, '' ) ) {
+			return;
+		}
+
+		$first = self::first_recorded_day( $today_if_empty );
+		if ( '' !== $first ) {
+			add_option( self::TRACKING_SINCE_OPTION, $first );
+		}
+	}
+
+	/**
+	 * Move a start stored by 0.16.2 or 0.16.3 to what the backfill gives now,
+	 * once, and only later. Those versions floored nothing, so the weak answer
+	 * could be years early. A stored value doesn't say where it came from, so
+	 * this only touches one the live-only tables don't back up: they are empty,
+	 * or start more than a day after it. A start the live rows confirm stays.
+	 */
+	public static function repair_tracking_since(): void {
+		$since = (string) get_option( self::TRACKING_SINCE_OPTION, '' );
+		if ( 1 !== preg_match( '/^\d{4}-\d{2}-\d{2}$/', $since ) ) {
+			return;
+		}
+
+		$live = self::live_only_start();
+		if ( '' !== $live && $live <= gmdate( 'Y-m-d', (int) strtotime( $since . ' +1 day UTC' ) ) ) {
+			return;
+		}
+
+		$fixed = self::first_recorded_day( false );
+		if ( '' === $fixed ) {
+			$fixed = self::no_earlier_than_floor( $since );
+		}
+		if ( $fixed > $since ) {
+			update_option( self::TRACKING_SINCE_OPTION, $fixed );
+		}
+	}
+
+	/** The backfill's answer, as backfill_tracking_since() describes, or ''. */
+	private static function first_recorded_day( bool $today_if_empty ): string {
+		$live = self::live_only_start();
+		if ( '' !== $live && ! self::backup_restored() ) {
+			return $live;
+		}
+
+		$first = $live;
+		if ( '' === $first && class_exists( Import_History::class ) ) {
+			$first = (string) Import_History::own_data_start();
+		}
+		if ( '' === $first && $today_if_empty ) {
+			$first = vireo_bucket_date();
+		}
+
+		return '' === $first ? '' : self::no_earlier_than_floor( $first );
+	}
+
+	/** The earliest day in the tables only live tracking (or a restore) fills, or ''. */
+	private static function live_only_start(): string {
+		global $wpdb;
+
+		$days = [];
+		foreach ( [ 'hour_stats' => 'pageviews', 'page_time' => 'samples', 'bounce_stats' => 'visitors', 'vitals_stats' => 'samples' ] as $name => $column ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- runs once, on upgrade
+			$days[] = $wpdb->get_var( $wpdb->prepare( 'SELECT MIN(date) FROM %i WHERE %i > 0', Sites::table( $name ), $column ) );
+		}
+
+		return self::earliest_day( $days );
+	}
+
+	/** Whether a Vireo backup was restored here, so the live-only rows may be the backup's. */
+	private static function backup_restored(): bool {
+		return class_exists( Import_History::class ) && [] !== Import_History::all( 'backup' );
+	}
+
+	/**
+	 * The earliest day Vireo can have recorded on this site: when bounce
+	 * counting started. Activation sets that to the install day; on a site that
+	 * was already recording, schema 12 set it to the day after the upgrade.
+	 * Neither a restore nor an import touches it. '' when it was never set.
+	 */
+	private static function tracking_floor(): string {
+		$floor = (string) get_option( self::BOUNCE_SINCE_OPTION, '' );
+		return 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $floor ) ? $floor : '';
+	}
+
+	/** $day, raised to the floor, and never later than today. */
+	private static function no_earlier_than_floor( string $day ): string {
+		$floor = self::tracking_floor();
+		if ( '' !== $floor && $day < $floor ) {
+			$day = $floor;
+		}
+		return min( $day, vireo_bucket_date() );
+	}
+
+	/** The earliest valid Y-m-d in a list of query results, or ''. */
+	public static function earliest_day( array $days ): string {
+		$days = array_filter( $days, static fn( $d ): bool => is_string( $d ) && 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $d ) );
+		return $days ? min( $days ) : '';
 	}
 
 	/** Empty the country-lookup cache for the main site and every connected site. */
@@ -285,6 +444,8 @@ final class Installer {
 				id bigint unsigned NOT NULL AUTO_INCREMENT,
 				date date NOT NULL,
 				label varchar(160) NOT NULL DEFAULT '',
+				source varchar(10) NOT NULL DEFAULT 'manual',
+				ref varchar(64) NOT NULL DEFAULT '',
 				created_by bigint unsigned NOT NULL DEFAULT 0,
 				created_at bigint unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (id),
@@ -320,6 +481,45 @@ final class Installer {
 				dedupe_key char(32) NOT NULL,
 				hits int unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (date,dedupe_key)",
+
+			// Active time on page, per day and path: how many views reported a
+			// time, and the seconds they reported between them. The average is
+			// worked out on read, so the row count stays one per page per day
+			// however many people read it. path_id is va_paths, as in post_stats.
+			'page_time' => "
+				date date NOT NULL,
+				path_id int unsigned NOT NULL,
+				samples int unsigned NOT NULL DEFAULT 0,
+				seconds bigint unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY  (date,path_id)",
+
+			// The bounce rate's two counts per day: visitors, and the visitors
+			// among them who viewed a second page. Separate from site_stats so
+			// importers, which only know the totals, never leave a day looking
+			// like everyone bounced. See Aggregator::apply_bounce_totals().
+			'bounce_stats' => "
+				date date NOT NULL,
+				visitors int unsigned NOT NULL DEFAULT 0,
+				multi_page int unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY  (date)",
+
+			// The same engagement numbers per referrer host, source, country,
+			// device type, browser and system, so those cards and a filtered
+			// Overview can show bounce rate, pages per visit and time on page.
+			// A visitor's day is credited to the referrer they landed from and
+			// to their own country and device. One row per (day, dimension,
+			// value); the visitor-to-dimension link lives only in
+			// va_visitor_load for the day. See Aggregator::fold_engagement().
+			'engagement_dims' => "
+				date date NOT NULL,
+				dim varchar(10) NOT NULL DEFAULT '',
+				dim_value varchar(190) NOT NULL DEFAULT '',
+				visitors int unsigned NOT NULL DEFAULT 0,
+				multi_page int unsigned NOT NULL DEFAULT 0,
+				pageviews int unsigned NOT NULL DEFAULT 0,
+				samples int unsigned NOT NULL DEFAULT 0,
+				seconds bigint unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY  (date,dim,dim_value)",
 
 			'paths' => "
 				id int unsigned NOT NULL AUTO_INCREMENT,
@@ -401,6 +601,22 @@ final class Installer {
 				PRIMARY KEY  (date,event_name,event_value),
 				KEY date_count (date,count)",
 
+			// Clicks on this site's own links and on buttons, per page. click_hash
+			// stands in for (page, target, kind) in the primary key, which would
+			// otherwise run past InnoDB's key length. For a link, target is the
+			// destination path; for a button, its label folded to lowercase.
+			// No query string, fragment or typed text is ever stored here.
+			'click_stats' => "
+				date date NOT NULL,
+				click_hash char(32) NOT NULL DEFAULT '',
+				page varchar(255) NOT NULL DEFAULT '',
+				target varchar(255) NOT NULL DEFAULT '',
+				label varchar(100) NOT NULL DEFAULT '',
+				kind varchar(10) NOT NULL DEFAULT 'link',
+				clicks int unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY  (date,click_hash),
+				KEY date_clicks (date,clicks)",
+
 			// Hourly site rollup — written alongside daily rollup by the aggregator,
 			// purged after a short window. Powers the "Hour" toggle on the main chart.
 			'hour_stats' => "
@@ -421,6 +637,56 @@ final class Installer {
 				visitors int unsigned NOT NULL DEFAULT 0,
 				PRIMARY KEY  (date,post_id,url_id),
 				KEY post_id (post_id)",
+
+			// The country, device and hour rollups again, split by the visit's
+			// source (direct, search, ai, social, email, referral), so those
+			// cards can answer while a source filter is on. Written forward
+			// only; days before they existed have no split.
+			'source_geo_stats' => "
+				date date NOT NULL,
+				source varchar(10) NOT NULL DEFAULT '',
+				country_code char(2) NOT NULL DEFAULT '',
+				pageviews int unsigned NOT NULL DEFAULT 0,
+				visitors int unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY  (date,source,country_code)",
+
+			'source_device_stats' => "
+				date date NOT NULL,
+				source varchar(10) NOT NULL DEFAULT '',
+				browser varchar(50) NOT NULL DEFAULT '',
+				os varchar(50) NOT NULL DEFAULT '',
+				device_type varchar(20) NOT NULL DEFAULT '',
+				pageviews int unsigned NOT NULL DEFAULT 0,
+				visitors int unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY  (date,source,browser,os,device_type)",
+
+			'source_hour_stats' => "
+				date date NOT NULL,
+				source varchar(10) NOT NULL DEFAULT '',
+				hour tinyint unsigned NOT NULL DEFAULT 0,
+				pageviews int unsigned NOT NULL DEFAULT 0,
+				visitors int unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY  (date,source,hour)",
+
+			// What each import run added to each report row, so the run can be
+			// undone exactly. See Import_Ledger: i1/i2/s1/s2/s3 hold the report
+			// row's key columns, c1/c2 its two counts. row_hash stands in for
+			// the key columns in the primary key, which would otherwise run
+			// past InnoDB's key length. Main site only: imports write there.
+			'import_rows' => "
+				run char(19) NOT NULL,
+				tbl varchar(32) NOT NULL,
+				date date NOT NULL,
+				row_hash char(32) NOT NULL,
+				i1 bigint unsigned NOT NULL DEFAULT 0,
+				i2 bigint unsigned NOT NULL DEFAULT 0,
+				s1 varchar(100) NOT NULL DEFAULT '',
+				s2 varchar(100) NOT NULL DEFAULT '',
+				s3 varchar(50) NOT NULL DEFAULT '',
+				c1 bigint unsigned NOT NULL DEFAULT 0,
+				c2 bigint unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY  (run,tbl,date,row_hash),
+				KEY tbl_date (tbl,date)",
 
 		];
 	}
@@ -499,6 +765,9 @@ final class Installer {
 		if ( class_exists( Salt_Manager::class ) ) {
 			Salt_Manager::schedule_cron();
 		}
+		if ( class_exists( Geo_Lookup::class ) ) {
+			Geo_Lookup::ensure_dbip_scheduled();
+		}
 
 		if ( ! wp_next_scheduled( 'vireo_weekly_email' ) ) {
 			wp_schedule_event( time(), 'hourly', 'vireo_weekly_email' );
@@ -520,6 +789,8 @@ final class Installer {
 		wp_clear_scheduled_hook( 'vireo_weekly_email' );
 		wp_clear_scheduled_hook( 'vireo_purge_hour_stats' );
 		wp_clear_scheduled_hook( 'vireo_purge_old_data' );
+		wp_clear_scheduled_hook( 'vireo_maxmind_update' );
+		wp_clear_scheduled_hook( 'vireo_dbip_update' );
 
 		if ( class_exists( Salt_Manager::class ) ) {
 			Salt_Manager::unschedule_cron();

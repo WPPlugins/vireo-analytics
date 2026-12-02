@@ -21,7 +21,7 @@ function vireo_country_flag_emoji( string $code ): string {
 	}
 	// Regional indicator symbols live at U+1F1E6 (for 'A') through U+1F1FF ('Z').
 	$offset = 0x1F1E6 - ord( 'A' );
-	return mb_chr( ord( $code[0] ) + $offset, 'UTF-8' ) . mb_chr( ord( $code[1] ) + $offset, 'UTF-8' );
+	return html_entity_decode( '&#' . ( ord( $code[0] ) + $offset ) . ';&#' . ( ord( $code[1] ) + $offset ) . ';', ENT_QUOTES, 'UTF-8' );
 }
 
 /**
@@ -133,6 +133,45 @@ function vireo_path_matches_rules( string $path, array $rules ): bool {
 }
 
 /**
+ * Does the user agent contain any of the given substrings? Case-insensitive.
+ *
+ * @param string[] $rules
+ */
+function vireo_user_agent_matches_rules( string $ua, array $rules ): bool {
+	if ( '' === $ua ) {
+		return false;
+	}
+	foreach ( $rules as $rule ) {
+		$rule = trim( $rule );
+		if ( '' !== $rule && false !== stripos( $ua, $rule ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Does the browser's preferred language start with any of the given prefixes?
+ * Only the first tag of an Accept-Language header counts: "zh" matches
+ * "zh-CN,en;q=0.8", and "en" does not match "fr-CH,en;q=0.8".
+ *
+ * @param string[] $rules
+ */
+function vireo_language_matches_rules( string $accept_language, array $rules ): bool {
+	$first = strtolower( trim( explode( ',', explode( ';', $accept_language, 2 )[0], 2 )[0] ) );
+	if ( '' === $first ) {
+		return false;
+	}
+	foreach ( $rules as $rule ) {
+		$rule = strtolower( trim( $rule ) );
+		if ( '' !== $rule && 0 === strpos( $first, $rule ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
  * Parse a textarea value (one entry per line) into a trimmed array.
  * Ignores empty lines and '#'-prefixed comments.
  *
@@ -156,7 +195,7 @@ function vireo_parse_lines( string $text ): array {
 /**
  * Parsed exclusion settings, cached per-request. Only call inside WP context.
  *
- * @return array{ips: string[], paths: string[], exclude_logged_in_admins: bool}
+ * @return array{users: string[], caps: string[], user_agents: string[], languages: string[], ips: string[], paths: string[], countries: string[], roles: string[], exclude_logged_in_admins: bool}
  */
 function vireo_get_exclusions(): array {
 	static $cache = null;
@@ -165,12 +204,49 @@ function vireo_get_exclusions(): array {
 	}
 	$settings = function_exists( 'vireo_get_settings' ) ? vireo_get_settings() : [];
 	$cache    = [
+		'users'                    => array_map( 'strtolower', vireo_parse_lines( (string) ( $settings['excluded_users'] ?? '' ) ) ),
+		'caps'                     => vireo_parse_lines( (string) ( $settings['excluded_caps'] ?? '' ) ),
+		'user_agents'              => vireo_parse_lines( (string) ( $settings['excluded_user_agents'] ?? '' ) ),
+		'languages'                => vireo_parse_lines( (string) ( $settings['excluded_languages'] ?? '' ) ),
 		'ips'                      => vireo_parse_lines( (string) ( $settings['excluded_ips'] ?? '' ) ),
 		'paths'                    => vireo_parse_lines( (string) ( $settings['excluded_paths'] ?? '' ) ),
 		'countries'                => array_map( 'strtoupper', vireo_parse_lines( (string) ( $settings['excluded_countries'] ?? '' ) ) ),
+		'roles'                    => array_values( array_map( 'strval', (array) ( $settings['excluded_roles'] ?? [] ) ) ),
 		'exclude_logged_in_admins' => ! empty( $settings['exclude_logged_in_admins'] ),
 	];
 	return $cache;
+}
+
+/**
+ * Is this request from a logged-in user with a role the owner chose not to
+ * count?
+ *
+ * Only ever true inside full WordPress. The SHORTINIT endpoint has no user
+ * functions, which is why the tracker is withheld from excluded users on the
+ * page itself rather than refused at the beacon.
+ */
+function vireo_user_is_excluded(): bool {
+	if ( ! function_exists( 'is_user_logged_in' ) || ! is_user_logged_in() || ! function_exists( 'wp_get_current_user' ) ) {
+		return false;
+	}
+	$rules = vireo_get_exclusions();
+	$user  = wp_get_current_user();
+	if ( ! empty( $rules['roles'] ) && [] !== array_intersect( (array) ( $user->roles ?? [] ), $rules['roles'] ) ) {
+		return true;
+	}
+	if ( ! empty( $rules['users'] ) ) {
+		$id    = (string) ( $user->ID ?? '' );
+		$login = strtolower( (string) ( $user->user_login ?? '' ) );
+		if ( in_array( $id, $rules['users'], true ) || ( '' !== $login && in_array( $login, $rules['users'], true ) ) ) {
+			return true;
+		}
+	}
+	foreach ( $rules['caps'] as $cap ) {
+		if ( $user->has_cap( $cap ) ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /**
@@ -202,6 +278,71 @@ function vireo_canonical_host( string $url_or_host ): string {
 }
 
 /**
+ * The name a page is listed under: its title, or Home for "/", or the path.
+ * Pure, so the dashboard, the widget, the email and the year in review agree.
+ *
+ * Jetpack reports post 0 for "Home page / Archives" and the importer stores
+ * that under one fixed path; it is shown as what Jetpack meant rather than as
+ * a bare "/?p=0".
+ */
+function vireo_page_label( string $title, string $path ): string {
+	if ( '/' === $path && ( '' === $title || '/' === $title ) ) {
+		return __( 'Home', 'vireo-analytics' );
+	}
+	if ( '/?p=0' === $path && ( '' === $title || $path === $title ) ) {
+		return __( 'Home page and archives (imported)', 'vireo-analytics' );
+	}
+	return '' !== $title ? $title : vireo_display_path( $path );
+}
+
+/**
+ * A stored path as people read it: percent-encoded bytes of a non-Latin slug
+ * turned back into characters. Display only; links and titles keep the stored
+ * value.
+ */
+function vireo_display_path( string $path ): string {
+	if ( false === strpos( $path, '%' ) ) {
+		return $path;
+	}
+	$decoded = rawurldecode( $path );
+	return 1 === preg_match( '//u', $decoded ) && 0 === preg_match( '/[\x00-\x1f\x7f]/', $decoded ) ? $decoded : $path;
+}
+
+/**
+ * A stored referrer host as people read it: punycode turned back into Unicode
+ * when the intl extension is there. Display only.
+ */
+function vireo_display_host( string $host ): string {
+	if ( false === stripos( $host, 'xn--' ) || ! function_exists( 'idn_to_utf8' ) ) {
+		return $host;
+	}
+	$decoded = idn_to_utf8( $host, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46 );
+	return is_string( $decoded ) && '' !== $decoded ? $decoded : $host;
+}
+
+/**
+ * Labels for a list of pages, where a title shared by several different paths
+ * is replaced by each path. Sites that route many URLs through one template
+ * page (property listings and detail pages under a single "Properties" page)
+ * would otherwise list them all under the same name.
+ *
+ * @param array<int,array{label:string,path:string}> $items
+ * @return array<int,string> Same keys, display labels.
+ */
+function vireo_distinct_page_labels( array $items ): array {
+	$paths = [];
+	foreach ( $items as $item ) {
+		$paths[ $item['label'] ][ $item['path'] ] = true;
+	}
+	$out = [];
+	foreach ( $items as $i => $item ) {
+		$shared    = count( $paths[ $item['label'] ] ) > 1;
+		$out[ $i ] = ( $shared && '' !== $item['path'] ) ? $item['path'] : $item['label'];
+	}
+	return $out;
+}
+
+/**
  * Android apps that open links in their own browser send the referrer
  * `android-app://<package>/`, so the stored host is a package name. These are
  * the common ones, with the name and bucket they show under. Stored data keeps
@@ -217,7 +358,11 @@ function vireo_app_referrers(): array {
 		],
 		'com.google.android.gm'                   => [
 			'label' => 'Gmail',
-			'type'  => 'referral',
+			'type'  => 'email',
+		],
+		'com.microsoft.office.outlook'            => [
+			'label' => 'Outlook',
+			'type'  => 'email',
 		],
 		'com.linkedin.android'                    => [
 			'label' => 'LinkedIn',
@@ -247,17 +392,37 @@ function vireo_app_referrers(): array {
 }
 
 /**
+ * Webmail hosts, by the name a reader knows them under.
+ *
+ * @return array<string,string>
+ */
+function vireo_webmail_labels(): array {
+	return [
+		'mail.google.com'       => 'Gmail',
+		'outlook.live.com'      => 'Outlook',
+		'outlook.office.com'    => 'Outlook',
+		'outlook.office365.com' => 'Outlook',
+		'mail.yahoo.com'        => 'Yahoo Mail',
+		'mail.proton.me'        => 'Proton Mail',
+	];
+}
+
+/**
  * The name a stored referrer host is shown under: the app's or assistant's
  * name when it is one we know, otherwise the host itself.
  */
 function vireo_referrer_label( string $host ): string {
-	$app = vireo_app_referrers()[ strtolower( $host ) ]['label'] ?? '';
+	$host = strtolower( $host );
+	$app  = vireo_app_referrers()[ $host ]['label'] ?? vireo_webmail_labels()[ $host ] ?? '';
 	if ( '' !== $app ) {
 		return $app;
 	}
+	if ( 1 === preg_match( '~^([a-z0-9-]+)\.email$~', $host, $m ) ) {
+		return ucfirst( str_replace( '-', ' ', $m[1] ) );
+	}
 
 	$assistant = \VireoAnalytics\AI_Sources::classify( $host );
-	return '' !== $assistant ? $assistant : $host;
+	return '' !== $assistant ? $assistant : vireo_display_host( $host );
 }
 
 /**
@@ -269,7 +434,7 @@ function vireo_referrer_subtitle( string $host ): string {
 	if ( isset( vireo_app_referrers()[ strtolower( $host ) ] ) ) {
 		return '';
 	}
-	return vireo_referrer_label( $host ) !== $host ? $host : '';
+	return vireo_referrer_label( $host ) !== vireo_display_host( $host ) ? vireo_display_host( $host ) : '';
 }
 
 /**
@@ -284,10 +449,17 @@ function vireo_referrer_subtitle( string $host ): string {
  * AI_Sources, and are checked before these.
  */
 const VIREO_SEARCH_PATTERN = '(^|\.)(google|bing|yahoo|duckduckgo|baidu|yandex|ecosia|startpage|brave|qwant)\.';
+/**
+ * Webmail hosts, and the `<utm_source>.email` host the tracker records for a
+ * link tagged utm_medium=email or newsletter, which usually arrives with no
+ * referrer at all. Checked before search, which would claim mail.google.com
+ * and mail.yahoo.com.
+ */
+const VIREO_EMAIL_PATTERN = '\.email$|^webmail\.|^mail\.(google|yahoo|aol|proton|zoho)\.|^outlook\.(live|office|office365)\.com$|(^|\.)fastmail\.com$';
 const VIREO_SOCIAL_PATTERN = '(^|\.)(facebook|fb|instagram|twitter|x|t|linkedin|lnkd|reddit|ycombinator|producthunt|pinterest|tiktok|youtube|youtu|mastodon[a-z0-9-]*|threads|bsky|bluesky|fediverse|discord|slack|tumblr|vk|wechat|weibo)\.';
 
 /**
- * The source bucket for a stored referrer host: ai, search, social or
+ * The source bucket for a stored referrer host: ai, email, search, social or
  * referral, and direct for no host at all. The SQL source filter applies the
  * same checks in the same order.
  */
@@ -310,6 +482,9 @@ function vireo_source_type( string $host ): string {
 		return 'ai';
 	}
 
+	if ( preg_match( '~' . VIREO_EMAIL_PATTERN . '~', $host ) ) {
+		return 'email';
+	}
 	if ( preg_match( '~' . VIREO_SEARCH_PATTERN . '~', $host ) ) {
 		return 'search';
 	}
@@ -343,30 +518,10 @@ function vireo_classify_source( string $referrer ): array {
 }
 
 /**
- * Networks whose forwarding headers are believed, when the connection
- * actually came from one of them.
- *
- * Loopback and the private ranges cover a front-end on the same host or on
- * the same LAN. The Cloudflare ranges are included because a Cloudflare-fronted
- * site sees an edge address in REMOTE_ADDR, and without them every visitor
- * would collapse onto a handful of edge IPs: the per-address rate limit would
- * then throttle the site's own recording rather than an abuser.
- *
- * Override with the `vireo_trusted_proxies` filter to name your own, for
- * instance a load balancer that is not on a private range.
- *
- * @return array<int,string> CIDRs and bare addresses.
+ * Cloudflare's published edge ranges. CF-Connecting-IP is believed only from these.
  */
-function vireo_trusted_proxies(): array {
-	$defaults = [
-		'127.0.0.0/8',
-		'::1/128',
-		'10.0.0.0/8',
-		'172.16.0.0/12',
-		'192.168.0.0/16',
-		'169.254.0.0/16',
-		'fc00::/7',
-		'fe80::/10',
+function vireo_cloudflare_ranges(): array {
+	return [
 		// Cloudflare, from cloudflare.com/ips as of 2026-09-15.
 		'173.245.48.0/20',
 		'103.21.244.0/22',
@@ -391,29 +546,50 @@ function vireo_trusted_proxies(): array {
 		'2a06:98c0::/29',
 		'2c0f:f248::/32',
 	];
+}
+
+/**
+ * Networks whose forwarding headers are believed, when the connection
+ * actually came from one of them.
+ *
+ * Loopback and the private ranges cover a front-end on the same host or on
+ * the same LAN. The Cloudflare ranges are included because a Cloudflare-fronted
+ * site sees an edge address in REMOTE_ADDR, and without them every visitor
+ * would collapse onto a handful of edge IPs: the per-address rate limit would
+ * then throttle the site's own recording rather than an abuser.
+ *
+ * Override with the `vireo_trusted_proxies` filter to name your own, for
+ * instance a load balancer that is not on a private range.
+ *
+ * @return array<int,string> CIDRs and bare addresses.
+ */
+function vireo_trusted_proxies(): array {
+	$defaults = [
+		'127.0.0.0/8',
+		'::1/128',
+		'10.0.0.0/8',
+		'172.16.0.0/12',
+		'192.168.0.0/16',
+		'169.254.0.0/16',
+		'fc00::/7',
+		'fe80::/10',
+	];
+
+	$defaults = array_merge( $defaults, vireo_cloudflare_ranges() );
 
 	return (array) apply_filters( 'vireo_trusted_proxies', $defaults );
 }
 
 /**
- * Resolve the client's IP. Defaults to REMOTE_ADDR only.
+ * Resolve the client's IP, following the "Visitor IP source" setting.
  *
- * Sites behind a reverse proxy (Cloudflare, an nginx front-end, a load
- * balancer) opt in to proxy-header trust:
- *
- *     add_filter( 'vireo_trust_proxy_headers', '__return_true' );
- *
- * Opting in used to mean believing the first syntactically valid address in
- * CF-Connecting-IP, X-Forwarded-For or X-Real-IP, whoever sent it. Any visitor
- * could then forge a header and claim to be any address, which bypasses the
- * per-address rate limit and the excluded-IP rules and manufactures a fresh
- * visitor identity on demand. The headers are now read only when the
- * connection itself arrived from a network in vireo_trusted_proxies().
- *
- * X-Forwarded-For is a chain appended to by each hop, so it is walked from the
- * nearest hop backwards, skipping addresses that are themselves trusted
- * proxies. The first address that is not one of ours is the client. Reading it
- * left to right would return whatever the client put there first.
+ * A visitor who reaches PHP can send any header, so a forwarding header is
+ * believed only when the connection itself came from a proxy: Cloudflare,
+ * a private-network hop, an address in vireo_trusted_proxies(), or one the
+ * owner listed under "Proxy addresses". Automatic reads CF-Connecting-IP
+ * from Cloudflare only, and from any other proxy walks X-Forwarded-For from
+ * the nearest hop back, skipping proxies. X-Real-IP and the other single-value
+ * headers are read only when the owner names them.
  */
 function vireo_get_client_ip( ?array $headers = null ): string {
 	$headers = $headers ?? $_SERVER;
@@ -421,43 +597,134 @@ function vireo_get_client_ip( ?array $headers = null ): string {
 	$remote = isset( $headers['REMOTE_ADDR'] ) ? trim( (string) $headers['REMOTE_ADDR'] ) : '';
 	$remote = filter_var( $remote, FILTER_VALIDATE_IP ) ? $remote : '';
 
-	if ( ! (bool) apply_filters( 'vireo_trust_proxy_headers', false ) ) {
+	$source = vireo_ip_source();
+	if ( 'remote' === $source || '' === $remote ) {
 		return $remote;
 	}
 
-	$trusted = vireo_trusted_proxies();
-
-	// The hop that actually connected has to be one we put there.
-	if ( '' === $remote || ! vireo_ip_matches_rules( $remote, $trusted ) ) {
+	$proxies = vireo_proxy_rules();
+	if ( ! vireo_ip_matches_rules( $remote, $proxies ) ) {
 		return $remote;
 	}
 
-	// Single-value headers set by the edge itself.
-	foreach ( [ 'HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP' ] as $key ) {
-		if ( empty( $headers[ $key ] ) ) {
-			continue;
-		}
-		$candidate = trim( (string) $headers[ $key ] );
-		if ( filter_var( $candidate, FILTER_VALIDATE_IP ) ) {
-			return $candidate;
-		}
+	if ( 'auto' !== $source ) {
+		$ip = vireo_header_ip( $headers, 'HTTP_' . strtoupper( str_replace( '-', '_', $source ) ), $proxies );
+		return '' !== $ip ? $ip : $remote;
 	}
 
-	if ( ! empty( $headers['HTTP_X_FORWARDED_FOR'] ) ) {
-		$chain = array_map( 'trim', explode( ',', (string) $headers['HTTP_X_FORWARDED_FOR'] ) );
-		for ( $i = count( $chain ) - 1; $i >= 0; $i-- ) {
-			$candidate = $chain[ $i ];
-			if ( ! filter_var( $candidate, FILTER_VALIDATE_IP ) ) {
-				continue;
-			}
-			if ( vireo_ip_matches_rules( $candidate, $trusted ) ) {
-				continue;
-			}
-			return $candidate;
+	$keys = vireo_ip_matches_rules( $remote, vireo_cloudflare_ranges() ) ? [ 'HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR' ] : [ 'HTTP_X_FORWARDED_FOR' ];
+	foreach ( $keys as $key ) {
+		$ip = vireo_header_ip( $headers, $key, $proxies );
+		if ( '' !== $ip ) {
+			return $ip;
 		}
 	}
 
 	return $remote;
+}
+
+/**
+ * Addresses whose forwarding headers are believed: vireo_trusted_proxies()
+ * plus the owner's "Proxy addresses" setting.
+ *
+ * @return string[]
+ */
+function vireo_proxy_rules(): array {
+	$extra = preg_split( '/\s+/', (string) ( vireo_get_settings()['proxy_addresses'] ?? '' ), -1, PREG_SPLIT_NO_EMPTY );
+
+	return array_merge( vireo_trusted_proxies(), $extra ?: [] );
+}
+
+/**
+ * The address in one proxy header, or ''. X-Forwarded-For is a chain appended
+ * to by each hop, so it is walked from the nearest hop backwards, skipping
+ * addresses that are themselves trusted proxies. The first one that isn't is
+ * the client; reading left to right would return whatever the client put there.
+ *
+ * @param array<string,mixed> $headers
+ * @param string[]            $trusted
+ */
+function vireo_header_ip( array $headers, string $key, array $trusted ): string {
+	if ( empty( $headers[ $key ] ) ) {
+		return '';
+	}
+
+	$chain = array_map( 'trim', explode( ',', (string) $headers[ $key ] ) );
+	if ( 'HTTP_X_FORWARDED_FOR' !== $key ) {
+		$chain = array_slice( $chain, 0, 1 );
+	}
+
+	for ( $i = count( $chain ) - 1; $i >= 0; $i-- ) {
+		if ( filter_var( $chain[ $i ], FILTER_VALIDATE_IP ) && ! vireo_ip_matches_rules( $chain[ $i ], $trusted ) ) {
+			return $chain[ $i ];
+		}
+	}
+
+	return '';
+}
+
+/**
+ * Where the visitor's address is read from: 'auto' (a proxy header, but only
+ * when the connection came from a known proxy such as Cloudflare), 'remote'
+ * (the connecting address only), or the name of one header. The
+ * vireo_trust_proxy_headers filter still forces 'auto'.
+ */
+function vireo_ip_source(): string {
+	if ( (bool) apply_filters( 'vireo_trust_proxy_headers', false ) ) {
+		return 'auto';
+	}
+
+	$source = (string) ( vireo_get_settings()['ip_source'] ?? 'auto' );
+
+	return in_array( $source, [ 'remote', 'cf-connecting-ip', 'x-forwarded-for', 'x-real-ip', 'true-client-ip' ], true ) ? $source : 'auto';
+}
+
+/**
+ * Zero the host part of an address: the last octet of IPv4, everything after
+ * the first 48 bits of IPv6. An IPv4 address carried in IPv6 (::ffff:a.b.c.d)
+ * comes back as the shortened IPv4 address, so both spellings of one visitor
+ * hash the same. Anything that is not an address comes back as ''.
+ */
+function vireo_shorten_ip( string $ip ): string {
+	if ( '' === $ip || ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+		return '';
+	}
+
+	$packed = inet_pton( $ip );
+	if ( false === $packed ) {
+		return '';
+	}
+
+	if ( 16 === strlen( $packed ) && 0 === strncmp( $packed, "\0\0\0\0\0\0\0\0\0\0\xff\xff", 12 ) ) {
+		$packed = substr( $packed, 12 );
+	}
+
+	$short = 4 === strlen( $packed )
+		? substr( $packed, 0, 3 ) . "\0"
+		: substr( $packed, 0, 6 ) . str_repeat( "\0", 10 );
+
+	return (string) inet_ntop( $short );
+}
+
+/**
+ * Whether addresses are shortened before Vireo hashes, buffers or geolocates
+ * them. Comparisons that keep nothing (excluded IPs, bot and datacentre
+ * ranges, the rate limiter) always see the full address.
+ */
+function vireo_shorten_ip_enabled(): bool {
+	$settings = vireo_get_settings();
+
+	/**
+	 * Force IP shortening on or off, whatever the setting says.
+	 *
+	 * @param bool $shorten The "Shorten IP addresses" setting.
+	 */
+	return (bool) apply_filters( 'vireo_shorten_ip', ! empty( $settings['shorten_ip'] ) );
+}
+
+/** The address as Vireo may keep or send it: shortened when the setting is on. */
+function vireo_maybe_shorten_ip( string $ip ): string {
+	return '' !== $ip && vireo_shorten_ip_enabled() ? vireo_shorten_ip( $ip ) : $ip;
 }
 
 /**
@@ -486,6 +753,42 @@ function vireo_beacon_rate_limit_ok( string $ip ): bool {
 	if ( $budget <= 0 ) {
 		return true;
 	}
+
+	return vireo_rate_limit_ok( $ip, $budget );
+}
+
+/**
+ * Limit on order beacons from one address to one connected store.
+ *
+ * The key sits in the pixel's code, so anyone can send an order under it.
+ * The budget is per key and address, never per key alone: a shared budget
+ * on a public key would let one sender use it up and push every real
+ * checkout out, which is a way to blank a store's revenue from one machine.
+ * Nobody completes five checkouts a minute from one address; a flood from
+ * one is dropped while another address's order is still counted. The
+ * per-IP beacon limit above applies as well. Tune via
+ * `vireo_order_rate_limit_per_minute`.
+ */
+function vireo_order_rate_limit_ok( string $site_key, string $ip ): bool {
+	if ( '' === $site_key || '' === $ip ) {
+		return true;
+	}
+
+	$budget = (int) apply_filters( 'vireo_order_rate_limit_per_minute', 5 );
+	if ( $budget <= 0 ) {
+		return true;
+	}
+
+	return vireo_rate_limit_ok( 'order:' . $site_key . ':' . vireo_rate_limit_key( $ip ), $budget );
+}
+
+/**
+ * Count one request for a subject against a budget per minute.
+ *
+ * @param string $subject An IP, or any other string a limit applies to.
+ */
+function vireo_rate_limit_ok( string $subject, int $budget ): bool {
+	$ip = $subject;
 
 	// Object cache is the cheapest counter when there is one. Transients are
 	// deliberately NOT used as a fallback: without a persistent object cache they
@@ -518,7 +821,7 @@ function vireo_beacon_rate_limit_ok( string $ip ): bool {
 	}
 
 	if ( function_exists( 'apcu_enabled' ) && apcu_enabled() ) {
-		$key = 'vireo_rl_' . substr( hash( 'sha256', $ip ), 0, 32 ) . '_' . (int) floor( time() / MINUTE_IN_SECONDS );
+		$key = 'vireo_rl_' . substr( hash( 'sha256', vireo_rate_limit_key( $ip ) ), 0, 32 ) . '_' . (int) floor( time() / MINUTE_IN_SECONDS );
 		$new = apcu_inc( $key, 1, $ok, MINUTE_IN_SECONDS * 2 );
 		return ! $ok || (int) $new <= $budget;
 	}
@@ -537,6 +840,13 @@ if ( ! function_exists( 'vireo_rate_limit_key' ) ) {
 	function vireo_rate_limit_key( string $ip ): string {
 		$packed = @inet_pton( $ip ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged -- malformed input falls through below
 		if ( false === $packed || 16 !== strlen( $packed ) ) {
+			return $ip;
+		}
+		// An IPv4 address carried in IPv6 (mapped, or NAT64) is one client, not a /64 of them.
+		if ( 0 === strncmp( $packed, "\0\0\0\0\0\0\0\0\0\0\xff\xff", 12 ) ) {
+			return (string) inet_ntop( substr( $packed, 12 ) );
+		}
+		if ( 0 === strncmp( $packed, "\0\x64\xff\x9b\0\0\0\0\0\0\0\0", 12 ) ) {
 			return $ip;
 		}
 		// First 8 bytes = the /64 prefix.
@@ -657,20 +967,55 @@ function vireo_get_settings(): array {
 		'track_logged_in_admins'   => false,
 		'retention_days'           => 730,
 		'admin_bar_enabled'        => true,
+		'auto_annotations'         => true,
+		// The range the dashboard opens on; a Dashboard::PRESETS key.
+		'default_period'           => 'last_30',
+		// Days the Views column on the posts and pages lists covers; 0 is all time.
+		'posts_column_days'        => 30,
+		// A read-only copy of the Overview for anyone with the link.
+		'public_dashboard'         => false,
+		// [vireo_views global] and archive counters, for authors who can view stats.
+		'public_counters'          => false,
+		// Post types that get the view count under their content, behind public_counters.
+		'auto_counter_types'       => [],
 
 		// Exclusions.
 		'excluded_ips'             => '',
 		'excluded_paths'           => "/wp-admin/*\n/wp-login.php",
 		'excluded_countries'       => '',
-		// Kept for backwards-compat with the Phase 1 tracker; new code reads
-		// `track_logged_in_admins` (inverted) instead.
+		// Logged-in users never counted, by login name or user ID.
+		'excluded_users'           => '',
+		// Logged-in users holding any of these capabilities are not counted.
+		'excluded_caps'            => '',
+		// Requests whose user agent contains any of these are not counted.
+		'excluded_user_agents'     => '',
+		// Requests whose browser language starts with any of these are not counted.
+		'excluded_languages'       => '',
+		// Count first pageviews with no outside referrer from hosting networks as bots.
+		'datacenter_filter'        => true,
+		// Zero the last part of each address before it is hashed, buffered or geolocated.
+		'shorten_ip'               => false,
+		// Where the visitor's address comes from: auto, remote, or one proxy header.
+		'ip_source'                => 'auto',
+		// Proxy or CDN addresses (one per line, CIDR allowed) whose forwarding headers are believed.
+		'proxy_addresses'          => '',
+		// Wait for statistics consent from a WP Consent API banner before recording.
+		'require_consent'          => false,
+		// Logged-in users with any of these roles are not counted.
+		'excluded_roles'           => [ 'administrator' ],
+		// Kept for backwards-compat with the Phase 1 tracker and Pro's live
+		// tracker; derived from `excluded_roles` below.
 		'exclude_logged_in_admins' => true,
 
-		// Weekly email digest.
+		// Email digest.
 		'email_enabled'            => false,
 		'email_recipients'         => '',
-		'email_day'                => 1,  // 1 = Mon, 7 = Sun.
+		'email_frequency'          => 'weekly', // daily | weekly | monthly.
+		'email_day'                => 1,  // 1 = Mon, 7 = Sun; weekly only.
 		'email_hour'               => 9,  // 0-23, site TZ.
+		// Email the recipients when recording stops. On for installs made since
+		// the alert existed; a site that was already running opts in.
+		'alert_email'              => (bool) get_option( 'vireo_alert_email_default', false ),
 
 		// Auto-event tracking. Off by default — site owners opt in from
 		// Settings → Auto-events. Pro's Outbound_Tracker has a richer version
@@ -682,17 +1027,36 @@ function vireo_get_settings(): array {
 		'auto_event_tel'           => false,
 		'auto_event_outbound'      => false,
 
+		// Most-clicked links and buttons: this site's own links and buttons,
+		// counted per page. On by default, since the report has nothing else to
+		// read from.
+		'auto_event_clicks'        => false,
+
+		// Events the site already sends to Google Tag Manager (dataLayer) or
+		// gtag, recorded as Vireo events under the same name.
+		'auto_event_tagmanager'    => false,
+
 		// Headless front end: the one other origin allowed to send beacons,
 		// as scheme://host[:port]. Empty means none.
 		'headless_origin'          => '',
 	];
 
-	$settings = get_option( 'vireo_settings', [] );
-	$settings = wp_parse_args( is_array( $settings ) ? $settings : [], $defaults );
+	$stored   = get_option( 'vireo_settings', [] );
+	$stored   = is_array( $stored ) ? $stored : [];
+	$settings = wp_parse_args( $stored, $defaults );
 
-	// Keep the two admin-tracking keys coherent. `track_logged_in_admins` is
-	// the UI-facing flag; legacy `exclude_logged_in_admins` is its inverse.
-	$settings['exclude_logged_in_admins'] = empty( $settings['track_logged_in_admins'] );
+	// A site that saved its settings before roles could be chosen only has
+	// the administrator flag. Read the list from it, so nothing changes for
+	// that site until it saves again.
+	if ( ! isset( $stored['excluded_roles'] ) || ! is_array( $stored['excluded_roles'] ) ) {
+		$settings['excluded_roles'] = empty( $settings['track_logged_in_admins'] ) ? [ 'administrator' ] : [];
+	}
+	$settings['excluded_roles'] = array_values( array_unique( array_map( 'strval', $settings['excluded_roles'] ) ) );
+
+	// The two admin flags follow the list. Pro's live and outbound trackers
+	// still read `exclude_logged_in_admins`.
+	$settings['exclude_logged_in_admins'] = in_array( 'administrator', $settings['excluded_roles'], true );
+	$settings['track_logged_in_admins']   = ! $settings['exclude_logged_in_admins'];
 
 	return $settings;
 }

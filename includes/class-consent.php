@@ -48,17 +48,16 @@ final class Consent {
 	/**
 	 * Should the tracker wait for consent before recording?
 	 *
-	 * Off unless the site asks for it. Filter rather than a setting for now:
-	 * a site strict enough to want this has someone who can add a filter, and
-	 * a checkbox implying the plugin needs consent to be lawful would be
-	 * misleading on a tracker that sets no cookies.
+	 * Off unless the site asks for it, with the Settings checkbox or the
+	 * filter. Only offered when a consent plugin is active, since there is
+	 * nothing to wait on otherwise.
 	 */
 	public static function required(): bool {
 		if ( ! self::api_active() ) {
 			return false;
 		}
 
-		return (bool) apply_filters( 'vireo_require_consent', false );
+		return (bool) apply_filters( 'vireo_require_consent', ! empty( vireo_get_settings()['require_consent'] ) );
 	}
 
 	/**

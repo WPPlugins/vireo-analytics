@@ -1,0 +1,25 @@
+.vireo-report__label {
+	margin: 0 0 0.5em;
+	font-weight: 600;
+}
+
+.vireo-report--inline .vireo-report__label {
+	margin: 0;
+}
+
+.vireo-top-referrers__list {
+	margin: 0;
+	padding-left: 1.4em;
+}
+
+.vireo-top-referrers__item {
+	margin: 0 0 0.5em;
+	overflow-wrap: anywhere;
+}
+
+.vireo-top-referrers__views {
+	display: block;
+	opacity: 0.7;
+	font-size: 0.875em;
+	font-variant-numeric: tabular-nums;
+}

@@ -2,10 +2,9 @@
 /**
  * The lede. What matters, before any number.
  *
- * This used to render a single grey sentence between the filters and the hero
- * row, while the fuller version of the same thought sat inside the "What
- * changed" card far below the fold. Both are generated from the same range, so
- * the richer one leads here and the card no longer repeats it.
+ * The first part of the opening card: the headline and its cause. The Pro
+ * narrative and the week's highlights follow it inside the same card, so the
+ * top of the page reads as one statement rather than three boxes.
  *
  * Locals: $insight (string), $drivers (array), $start, $end (Y-m-d), $compare (bool).
  */
@@ -31,16 +30,25 @@ if ( '' === $va_head ) {
 // don't print the same sentence twice on one screen.
 $va_insight_promoted = true;
 
-// The dates are already printed under the page title, by a helper that resolves
-// them in the site's timezone. Repeating them here produced a second, different
-// range on the same screen, so this line says only the thing the header doesn't:
-// what the numbers are measured against.
-$va_range = ! empty( $compare ) ? __( 'Compared with the period before', 'vireo-analytics' ) : '';
+// What the numbers are measured against goes in the title: "compared with the
+// period before, up to the same time of day" is true of every comparison on
+// the page and was the third line of the headline card.
+$va_lede_has_data = (int) ( $hero['pageviews'] ?? 0 ) > 0 && (int) ( $hero['prior']['pageviews'] ?? 0 ) > 0;
+$va_partial       = \VireoAnalytics\Dashboard::compare_weight( (string) $start, (string) $end ) < 1.0;
+$va_year          = 'year' === \VireoAnalytics\Dashboard::compare_mode();
+if ( empty( $compare ) || ! $va_lede_has_data ) {
+	$va_range = '';
+} elseif ( $va_year ) {
+	$va_range = $va_partial
+		? __( 'Compared with the same period last year, up to the same time of day.', 'vireo-analytics' )
+		: __( 'Compared with the same period last year.', 'vireo-analytics' );
+} else {
+	$va_range = $va_partial
+		? __( 'Compared with the period before, up to the same time of day.', 'vireo-analytics' )
+		: __( 'Compared with the period before.', 'vireo-analytics' );
+}
 ?>
-<div class="va-card va-lede">
-	<?php if ( '' !== $va_range ) : ?>
-		<div class="va-lede-range"><?php echo esc_html( $va_range ); ?></div>
-	<?php endif; ?>
+<div class="va-lede<?php echo $va_lede_has_data ? '' : ' va-lede-quiet'; ?>"<?php echo '' !== $va_range ? ' title="' . esc_attr( $va_range ) . '"' : ''; ?>>
 	<h2 class="va-lede-head"><?php echo esc_html( $va_head ); ?></h2>
 	<?php if ( '' !== $va_detail ) : ?>
 		<p class="va-lede-detail"><?php echo esc_html( $va_detail ); ?></p>

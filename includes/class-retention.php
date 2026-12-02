@@ -28,14 +28,26 @@ final class Retention {
 		'post_referrer_stats',
 		'geo_stats',
 		'device_stats',
+		'source_geo_stats',
+		'source_device_stats',
 		'404_stats',
 		'event_stats',
+		'click_stats',
 		'bot_stats',
 		// Search Console rows were never pruned. The sync only rewrites the
 		// window it fetches, so every older day stayed forever, and the
 		// per-page table multiplies that by the number of pages a search hit.
 		'gsc_stats',
 		'gsc_pages',
+		// Core Web Vitals histograms were left out when they were added, so
+		// their rows were kept forever whatever the retention setting said.
+		'vitals_stats',
+		'page_time',
+		'bounce_stats',
+		'engagement_dims',
+		// What imports added to the rows above. Purged with them, so it never
+		// holds amounts for rows that are gone.
+		'import_rows',
 	];
 
 	/**

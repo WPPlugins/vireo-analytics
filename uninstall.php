@@ -24,6 +24,13 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
  * behind on every site.
  */
 function vireo_uninstall_rmdir( string $dir ): void {
+	// A root that is itself a link goes as a link, before is_dir() follows it
+	// into a folder outside the plugin's own.
+	if ( '' !== $dir && is_link( $dir ) ) {
+		wp_delete_file( $dir );
+		return;
+	}
+
 	if ( '' === $dir || ! is_dir( $dir ) ) {
 		return;
 	}
@@ -40,7 +47,9 @@ function vireo_uninstall_rmdir( string $dir ): void {
 
 		$path = $dir . '/' . $entry;
 
-		if ( is_dir( $path ) ) {
+		// A link goes as a link: following one into a folder would delete
+		// files outside the plugin's own.
+		if ( is_dir( $path ) && ! is_link( $path ) ) {
 			vireo_uninstall_rmdir( $path );
 		} else {
 			wp_delete_file( $path );
@@ -49,6 +58,44 @@ function vireo_uninstall_rmdir( string $dir ): void {
 
 	// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
 	@rmdir( $dir );
+}
+
+/**
+ * Whether Pro is still installed, in either its own folder or the Freemius
+ * premium one. Its options share the vireo_ prefix.
+ */
+function vireo_uninstall_pro_installed(): bool {
+	foreach ( [ 'vireo-analytics-pro', 'vireo-analytics-pro-premium' ] as $folder ) {
+		if ( is_file( WP_PLUGIN_DIR . '/' . $folder . '/vireo-analytics-pro.php' ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Delete every vireo_ row in an options-style table except the ones Pro owns,
+ * which Pro's own uninstaller removes. Catches options added after the named
+ * delete_option() calls below were written. Skipped while Pro is installed.
+ */
+function vireo_uninstall_sweep( string $table, string $column ): void {
+	global $wpdb;
+
+	if ( vireo_uninstall_pro_installed() ) {
+		return;
+	}
+
+	$pro_exact = [ 'vireo_funnels', 'vireo_goals', 'vireo_click_goals' ];
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- uninstall sweep, table and column are fixed by the caller
+	$wpdb->query(
+		$wpdb->prepare(
+			"DELETE FROM {$table} WHERE {$column} LIKE %s AND {$column} NOT LIKE %s AND {$column} NOT IN (%s, %s, %s)",
+			$wpdb->esc_like( 'vireo_' ) . '%',
+			$wpdb->esc_like( 'vireo_pro_' ) . '%',
+			...$pro_exact
+		)
+	);
 }
 
 /**
@@ -69,7 +116,11 @@ function vireo_uninstall(): void {
 		'va_ip_cache',
 		'va_404_stats',
 		'va_event_stats',
+		'va_click_stats',
 		'va_hour_stats',
+		'va_source_geo_stats',
+		'va_source_device_stats',
+		'va_source_hour_stats',
 		'va_post_referrer_stats',
 		'va_visitor_seen',
 		'va_visitor_load',
@@ -87,6 +138,10 @@ function vireo_uninstall(): void {
 		'va_gsc_stats',
 		'va_gsc_pages',
 		'va_vitals_stats',
+		'va_page_time',
+		'va_bounce_stats',
+		'va_engagement_dims',
+		'va_import_rows',
 	];
 
 	foreach ( $tables as $table ) {
@@ -114,10 +169,36 @@ function vireo_uninstall(): void {
 		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', (string) $full ) );
 	}
 	delete_option( 'vireo_connected_sites' );
+	delete_option( 'vireo_store_new_paths' );
+
+	// The dashboard capability sits on the roles, not in a Vireo option. Pro
+	// uses the same one, so it stays while Pro is active.
+	$active_plugins = array_merge( (array) get_option( 'active_plugins', [] ), array_keys( (array) get_site_option( 'active_sitewide_plugins', [] ) ) );
+	$pro_active     = (bool) preg_grep( '~^vireo-analytics-pro(-premium)?/vireo-analytics-pro\.php$~', $active_plugins );
+	if ( ! $pro_active ) {
+		foreach ( wp_roles()->role_objects as $role ) {
+			$role->remove_cap( 'view_vireo_analytics' );
+		}
+	}
+	// The own-posts capability is the free plugin's alone.
+	foreach ( wp_roles()->role_objects as $role ) {
+		$role->remove_cap( 'view_own_vireo_analytics' );
+	}
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- uninstall sweep, no caching layer to use
+	$wpdb->query(
+		$wpdb->prepare(
+			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
+			$wpdb->esc_like( 'vireo_site_hit_' ) . '%'
+		)
+	);
 	delete_metadata( 'user', 0, 'vireo_selected_site', '', true );
 
 	delete_option( 'vireo_settings' );
+	delete_option( 'vireo_404_redirects' );
 	delete_option( 'vireo_db_version' );
+	delete_option( 'vireo_bounce_since' );
+	delete_option( 'vireo_tracking_since' );
+	delete_option( 'vireo_alert_email_default' );
 	// Holds a WordPress.com API key on installs that ran a Jetpack import.
 	delete_option( 'vireo_jetpack_import_params' );
 	delete_transient( 'vireo_jetpack_import_params' );
@@ -126,6 +207,14 @@ function vireo_uninstall(): void {
 	delete_option( 'vireo_css_hash' );
 	delete_option( 'vireo_last_aggregation_at' );
 	delete_option( 'vireo_visitor_salt' );
+	// One option per day, named after the date, so none can be deleted by name.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- uninstall sweep, no caching layer to use
+	$wpdb->query(
+		$wpdb->prepare(
+			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
+			$wpdb->esc_like( 'vireo_visitor_salt_' ) . '%'
+		)
+	);
 	delete_option( 'vireo_pro_schema_version' );
 
 	// These two hold a Google service-account PRIVATE KEY. Leaving them meant
@@ -133,10 +222,17 @@ function vireo_uninstall(): void {
 	// where it outlives the plugin, travels in every database export, and is
 	// readable by anything that runs later on the site.
 	delete_option( 'vireo_ga4_import_params' );
+	delete_option( 'vireo_cloudflare_import_params' );
+	delete_option( 'vireo_clicky_import_params' );
+	delete_option( 'vireo_fathom_import_params' );
+	delete_option( 'vireo_simple_analytics_import_params' );
+	delete_option( 'vireo_matomo_import_params' );
 	delete_option( 'vireo_gsc_settings' );
 	delete_option( 'vireo_gsc_state' );
 	delete_option( 'vireo_gsc_backfill' );
 	delete_option( 'vireo_psi_settings' );
+	delete_option( 'vireo_ai_scan' );
+	delete_transient( 'vireo_ai_scan_token' );
 
 	// Plausible uploads staged for import and never finished, one per run.
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- uninstall sweep, no caching layer to use
@@ -151,11 +247,35 @@ function vireo_uninstall(): void {
 	delete_option( 'vireo_endpoint_checked_at' );
 	delete_option( 'vireo_endpoint_usable' );
 	delete_option( 'vireo_geo_source' );
+	delete_option( 'vireo_maxmind_settings' );
+	delete_option( 'vireo_maxmind_state' );
+	delete_transient( 'vireo_maxmind_lock' );
 	delete_option( 'vireo_weekly_email_history' );
 	delete_option( 'vireo_dash_cache_gen' );
 	delete_option( 'vireo_retention_last_run' );
 	delete_option( 'vireo_uploads_basedir' );
 	delete_option( 'vireo_popular_gen' );
+	delete_option( 'vireo_realtime_minutes' );
+	delete_option( 'vireo_salt_oldest' );
+
+	// Dashboard figures and counters cached as transients. Named here because
+	// the vireo_ sweep below is skipped while Pro is installed.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- uninstall sweep, no caching layer to use
+	$wpdb->query(
+		$wpdb->prepare(
+			'DELETE FROM ' . $wpdb->options . ' WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s',
+			$wpdb->esc_like( '_transient_vireo_dash_' ) . '%',
+			$wpdb->esc_like( '_transient_timeout_vireo_dash_' ) . '%',
+			$wpdb->esc_like( '_transient_vireo_count_' ) . '%',
+			$wpdb->esc_like( '_transient_timeout_vireo_count_' ) . '%',
+			$wpdb->esc_like( '_transient_vireo_pending_' ) . '%',
+			$wpdb->esc_like( '_transient_timeout_vireo_pending_' ) . '%',
+			$wpdb->esc_like( '_transient_vireo_first_day_' ) . '%',
+			$wpdb->esc_like( '_transient_timeout_vireo_first_day_' ) . '%',
+			$wpdb->esc_like( '_transient_vireo_public_' ) . '%',
+			$wpdb->esc_like( '_transient_timeout_vireo_public_' ) . '%'
+		)
+	);
 	delete_option( 'widget_vireo_popular_posts' );
 
 	// Popular posts lists and view counts, one transient per query.
@@ -170,6 +290,7 @@ function vireo_uninstall(): void {
 		)
 	);
 
+	delete_metadata( 'post', 0, '_vireo_count_offset', '', true );
 	delete_metadata( 'user', 0, 'vireo_review_prompt', '', true );
 	delete_metadata( 'user', 0, 'va_year_review_dismissed', '', true );
 
@@ -199,11 +320,13 @@ function vireo_uninstall(): void {
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- uninstall sweep, no caching layer to use
 	$wpdb->query(
 		$wpdb->prepare(
-			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s",
+			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s",
 			$wpdb->esc_like( 'vireo_import_done_' ) . '%',
 			$wpdb->esc_like( 'vireo_import_cutoff_' ) . '%',
 			$wpdb->esc_like( '_transient_vireo_import_own_' ) . '%',
-			$wpdb->esc_like( '_transient_timeout_vireo_import_own_' ) . '%'
+			$wpdb->esc_like( '_transient_timeout_vireo_import_own_' ) . '%',
+			$wpdb->esc_like( '_transient_vireo_import_replace_' ) . '%',
+			$wpdb->esc_like( '_transient_timeout_vireo_import_replace_' ) . '%'
 		)
 	);
 
@@ -215,6 +338,8 @@ function vireo_uninstall(): void {
 	wp_clear_scheduled_hook( 'vireo_purge_old_data' );
 	wp_clear_scheduled_hook( 'vireo_woo_purge_events' );
 	wp_clear_scheduled_hook( 'vireo_gsc_sync' );
+	wp_clear_scheduled_hook( 'vireo_maxmind_update' );
+	wp_clear_scheduled_hook( 'vireo_dbip_update' );
 	wp_clear_scheduled_hook( 'vireo_gsc_backfill' );
 	wp_clear_scheduled_hook( 'vireo_purge_page_vitals' );
 	wp_clear_scheduled_hook( 'vireo_verify_endpoint' );
@@ -255,6 +380,8 @@ function vireo_uninstall(): void {
 		$buffer_dir = '';
 	}
 	vireo_uninstall_rmdir( $buffer_dir );
+
+	vireo_uninstall_sweep( $wpdb->options, 'option_name' );
 }
 
 /**
@@ -282,6 +409,7 @@ function vireo_uninstall_everywhere(): void {
 	}
 
 	delete_site_option( 'vireo_network_rollup' );
+	vireo_uninstall_sweep( $GLOBALS['wpdb']->sitemeta, 'meta_key' );
 }
 
 vireo_uninstall_everywhere();

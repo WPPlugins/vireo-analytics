@@ -36,8 +36,11 @@ $label_list    = static function ( array $reports ) use ( $report_labels ): stri
 	return implode( ', ', array_map( static fn( string $r ): string => $report_labels[ $r ] ?? $r, $reports ) );
 };
 ?>
-<div class="wrap va-import-wrap">
+<div class="wrap va-import">
+	<?php include VIREO_DIR . 'templates/admin/import-brand.php'; ?>
 	<h1><?php esc_html_e( 'Import from Plausible Analytics', 'vireo-analytics' ); ?></h1>
+
+	<?php include VIREO_DIR . 'templates/admin/import-undo-notice.php'; ?>
 
 	<?php if ( '' !== $vireo_import_error ) : ?>
 		<div class="notice notice-error"><p><?php echo esc_html( $vireo_import_error ); ?></p></div>
@@ -61,7 +64,7 @@ $label_list    = static function ( array $reports ) use ( $report_labels ): stri
 					<?php
 					printf(
 						/* translators: %s: list of reports */
-						esc_html__( 'Not imported, because Vireo Analytics has nowhere to keep them: %s.', 'vireo-analytics' ),
+						esc_html__( 'These stay in the export file: %s.', 'vireo-analytics' ),
 						esc_html( $label_list( $staged['skipped'] ) )
 					);
 					?>
@@ -84,11 +87,11 @@ $label_list    = static function ( array $reports ) use ( $report_labels ): stri
 		<?php if ( $va_plausible_done ) : ?>
 			<details class="va-import-again" data-va-import-before>
 				<summary><?php esc_html_e( 'Import another export', 'vireo-analytics' ); ?></summary>
-				<p><?php esc_html_e( 'For an export covering dates not imported yet. Dates already imported are refused unless you confirm them below.', 'vireo-analytics' ); ?></p>
+				<p><?php esc_html_e( 'Days already imported, from any tool, are skipped, so running it again adds only the new days.', 'vireo-analytics' ); ?></p>
 		<?php endif; ?>
 
 		<p class="va-import-info">
-			<?php esc_html_e( 'Brings across daily pageviews and visitors, your pages, referrers, countries, device types, and goals and custom events from a Plausible export. Outbound link clicks, file downloads and form submissions become the same events Vireo Analytics records itself, and 404 events are listed under missing pages. Browsers and operating systems are not imported: Plausible exports them separately from device type, and Vireo Analytics stores the three together, so for imported days they show as Unknown.', 'vireo-analytics' ); ?>
+			<?php esc_html_e( 'Brings across daily pageviews and visitors, your pages, referrers, countries, device types, and goals and custom events from a Plausible export. Outbound link clicks, file downloads and form submissions become the same events Vireo Analytics records itself, and 404 events are listed under missing pages. Device types come across day by day; browsers and operating systems come from Vireo Analytics\' own tracking.', 'vireo-analytics' ); ?>
 		</p>
 
 		<details class="va-import-help">
@@ -99,13 +102,13 @@ $label_list    = static function ( array $reports ) use ( $report_labels ): stri
 				<li><?php esc_html_e( 'Download the zip and upload it here as it is. If you have already unzipped it, select the CSV files instead.', 'vireo-analytics' ); ?></li>
 			</ol>
 			<p>
-				<?php esc_html_e( 'The file is read once and deleted. Nothing is sent to Plausible and no account details are needed.', 'vireo-analytics' ); ?>
+				<?php esc_html_e( 'The file is read once and deleted. The import works from the file alone, so your Plausible account stays out of it.', 'vireo-analytics' ); ?>
 			</p>
 		</details>
 
 		<?php if ( ! $can_read_zip ) : ?>
 			<div class="notice notice-warning inline">
-				<p><?php esc_html_e( 'This server cannot open zip files. Unzip the export on your computer and upload the CSV files instead.', 'vireo-analytics' ); ?></p>
+				<p><?php esc_html_e( 'On this server, unzip the export on your computer first and upload the CSV files.', 'vireo-analytics' ); ?></p>
 			</div>
 		<?php endif; ?>
 
@@ -128,39 +131,29 @@ $label_list    = static function ( array $reports ) use ( $report_labels ): stri
 				</span>
 			</p>
 
-			<p>
-				<label for="va-plausible-start"><?php esc_html_e( 'From', 'vireo-analytics' ); ?></label>
-				<input type="date" id="va-plausible-start" name="date_start" value="" />
-
-				<label for="va-plausible-end"><?php esc_html_e( 'To', 'vireo-analytics' ); ?></label>
-				<input type="date" id="va-plausible-end" name="date_end" value="" />
-				<br /><span class="description"><?php esc_html_e( 'Optional. Leave both empty to import every day in the export.', 'vireo-analytics' ); ?></span>
-			</p>
+			<div class="va-import-field-row">
+				<div class="va-import-field">
+					<label for="va-plausible-start"><strong><?php esc_html_e( 'Start date', 'vireo-analytics' ); ?></strong></label>
+					<input type="date" id="va-plausible-start" name="date_start" value="" />
+				</div>
+				<div class="va-import-field">
+					<label for="va-plausible-end"><strong><?php esc_html_e( 'End date', 'vireo-analytics' ); ?></strong></label>
+					<input type="date" id="va-plausible-end" name="date_end" value="" />
+				</div>
+			</div>
+			<p class="description"><?php esc_html_e( 'Optional. Leave both empty to import every day in the export.', 'vireo-analytics' ); ?></p>
 
 			<?php include VIREO_DIR . 'templates/admin/import-own-data.php'; ?>
 
-			<p class="va-import-warning">
-				<?php esc_html_e( 'Importing the same dates twice adds the numbers twice, and that cannot be undone. If a run stops partway, set the dates to what is missing rather than starting again from the beginning.', 'vireo-analytics' ); ?>
-			</p>
-
-			<?php
-			$va_plausible_history = \VireoAnalytics\Import_History::all( 'plausible' );
-			if ( ! empty( $va_plausible_history ) ) :
-				?>
-				<div class="va-import-history">
-					<p><strong><?php esc_html_e( 'Already imported', 'vireo-analytics' ); ?></strong></p>
-					<ul>
-						<?php foreach ( array_slice( $va_plausible_history, 0, 5 ) as $va_plausible_run ) : ?>
-							<li><?php echo esc_html( \VireoAnalytics\Import_History::summary( $va_plausible_run ) ); ?></li>
-						<?php endforeach; ?>
-					</ul>
-					<p>
-						<label>
-							<input type="checkbox" name="confirm_overlap" value="1" />
-							<?php esc_html_e( 'Import these dates again anyway, adding to what is already stored.', 'vireo-analytics' ); ?>
-						</label>
-					</p>
-				</div>
+			<?php if ( ! $va_plausible_done ) : ?>
+				<p>
+					<?php esc_html_e( 'Days already imported, from any tool, are skipped, so running it again adds only the new days.', 'vireo-analytics' ); ?>
+				</p>
+			<?php else : ?>
+				<label class="va-import-checkbox">
+					<input type="checkbox" name="replace_days" value="1" />
+					<?php esc_html_e( 'Replace these days. Where an earlier Plausible import holds a day in this export, its figures come out and this file\'s go in. Use it for a corrected export.', 'vireo-analytics' ); ?>
+				</label>
 			<?php endif; ?>
 
 			<p>

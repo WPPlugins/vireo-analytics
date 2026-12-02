@@ -4,6 +4,8 @@ namespace VireoAnalytics;
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-search-console-admin.php';
+
 /**
  * What people searched for before they arrived.
  *
@@ -52,7 +54,7 @@ final class Search_Console {
 	private const LAG_DAYS = 3;
 
 	/** How far back a routine sync re-reads, since recent days keep changing. */
-	private const REFRESH_DAYS = 7;
+	public const REFRESH_DAYS = 7;
 
 	/**
 	 * Days per background slice. A 90-day pull took over 70 seconds once the
@@ -219,7 +221,9 @@ final class Search_Console {
 	 *                     recent day Google treats as settled. Background
 	 *                     slices pass an older one to walk history backwards.
 	 */
-	public static function sync( int $days = 0, string $end = '' ) {
+	public static function sync( $days = 0, $end = '' ) {
+		$days = (int) $days;
+		$end  = (string) $end;
 		if ( ! self::configured() ) {
 			return new \WP_Error( 'vireo_gsc_unconfigured', __( 'Search Console is not connected yet.', 'vireo-analytics' ) );
 		}
@@ -712,7 +716,15 @@ final class Search_Console {
 				$message = is_array( $decoded ) ? (string) ( $decoded['error']['message'] ?? '' ) : '';
 
 				if ( 403 === $code ) {
-					$message = __( 'Google refused the request. Check the service account has access to this Search Console property.', 'vireo-analytics' );
+					// A switched-off API also arrives as a 403 PERMISSION_DENIED,
+					// told apart only by SERVICE_DISABLED in error.details. Google's
+					// message for it names the API and links the page that turns it
+					// on, so keep it and use our wording for the access case only.
+					$details  = is_array( $decoded ) ? (array) ( $decoded['error']['details'] ?? [] ) : [];
+					$disabled = in_array( 'SERVICE_DISABLED', array_column( array_filter( $details, 'is_array' ), 'reason' ), true );
+					if ( ! $disabled || '' === $message ) {
+						$message = __( 'Google refused the request. Check the service account has access to this Search Console property.', 'vireo-analytics' );
+					}
 				} elseif ( 404 === $code ) {
 					$message = __( 'Search Console has no property with that address. Copy it exactly as it appears there.', 'vireo-analytics' );
 				}
@@ -856,49 +868,14 @@ final class Search_Console {
 	// Admin actions
 	// -------------------------------------------------------------------------
 
-	/** Where the flash message for the current user is parked between requests. */
-	private static function flash_key(): string {
-		return 'vireo_gsc_flash_' . get_current_user_id();
-	}
-
-	/**
-	 * Hand the message over in a transient rather than in the URL.
-	 *
-	 * The text used to travel as a query argument and was rendered straight
-	 * into an admin notice. It was escaped, so nothing executed, but anyone
-	 * could still hand an administrator a link that put their words in a red
-	 * box on the settings screen, which is a serviceable phishing primitive.
-	 * A nonce would fix it; not putting attacker-reachable text in the URL at
-	 * all fixes it better.
-	 */
-	private static function settings_redirect( string $notice, string $message = '' ): void {
-		if ( '' !== $message ) {
-			set_transient( self::flash_key(), $message, 60 );
-		}
-
-		wp_safe_redirect( Settings::url( 'integrations', [ 'vireo_gsc' => $notice ] ) . '#vireo-gsc' );
-		exit;
-	}
-
-	/** Read and clear the flash message, if this user has one waiting. */
+	/** Kept on Search_Console for its callers; Search_Console_Admin::take_flash() does the work. */
 	public static function take_flash(): string {
-		$message = get_transient( self::flash_key() );
-
-		if ( ! is_string( $message ) || '' === $message ) {
-			return '';
-		}
-
-		delete_transient( self::flash_key() );
-
-		return $message;
+		return Search_Console_Admin::take_flash();
 	}
 
-	private static function guard( string $nonce_action ): void {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Forbidden.', 'vireo-analytics' ), '', [ 'response' => 403 ] );
-		}
-
-		check_admin_referer( $nonce_action );
+	/** Kept on Search_Console for its callers; Search_Console_Admin::take_rejected_key() does the work. */
+	public static function take_rejected_key(): string {
+		return Search_Console_Admin::take_rejected_key();
 	}
 
 	/**
@@ -962,57 +939,18 @@ final class Search_Console {
 		return is_array( get_option( self::BACKFILL_OPTION ) );
 	}
 
+	/** Kept on Search_Console for its callers; Search_Console_Admin::handle_save() does the work. */
 	public static function handle_save(): void {
-		self::guard( 'vireo_gsc_save' );
-
-		// The key is JSON with newlines inside the private key, so it must not
-		// go through sanitize_text_field(), which would flatten them and break
-		// every signature. It is validated by being parsed instead.
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked in guard()
-		$key = isset( $_POST['key_json'] ) ? trim( wp_unslash( (string) $_POST['key_json'] ) ) : '';
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked in guard()
-		$site = isset( $_POST['site_url'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['site_url'] ) ) : '';
-
-		$result = self::save_settings(
-			[
-				'key_json' => $key,
-				'site_url' => $site,
-			]
-		);
-
-		if ( is_wp_error( $result ) ) {
-			self::settings_redirect( 'error', $result->get_error_message() );
-		}
-
-		self::settings_redirect( 'saved' );
+		Search_Console_Admin::handle_save();
 	}
 
+	/** Kept on Search_Console for its callers; Search_Console_Admin::handle_sync() does the work. */
 	public static function handle_sync(): void {
-		self::guard( 'vireo_gsc_sync' );
-
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked in guard()
-		$days = isset( $_POST['days'] ) ? absint( $_POST['days'] ) : 0;
-		$days = $days > 0 ? min( 480, $days ) : self::REFRESH_DAYS;
-
-		// The recent week inline, so the click has something to show for it,
-		// and the rest in the background. Pulling all of it here outran the
-		// request time limit on plenty of hosts.
-		$result = self::sync( min( $days, self::REFRESH_DAYS ) );
-
-		if ( is_wp_error( $result ) ) {
-			self::settings_redirect( 'error', $result->get_error_message() );
-		}
-
-		if ( $days > self::REFRESH_DAYS ) {
-			self::start_backfill( $days, self::REFRESH_DAYS );
-		}
-
-		self::settings_redirect( 'synced' );
+		Search_Console_Admin::handle_sync();
 	}
 
+	/** Kept on Search_Console for its callers; Search_Console_Admin::handle_disconnect() does the work. */
 	public static function handle_disconnect(): void {
-		self::guard( 'vireo_gsc_disconnect' );
-		self::clear_settings();
-		self::settings_redirect( 'disconnected' );
+		Search_Console_Admin::handle_disconnect();
 	}
 }
